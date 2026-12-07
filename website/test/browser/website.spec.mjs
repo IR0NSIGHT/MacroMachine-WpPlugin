@@ -59,7 +59,7 @@ test('primary navigation exposes Get started, Documentation, GitHub, Discord, an
   await expect(nav.getByRole('link')).toHaveText(['Get started', 'Documentation', 'GitHub', 'Discord', 'Download']);
   await expect(nav.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/IR0NSIGHT/MacroMachine-WpPlugin');
   await expect(nav.getByRole('link', { name: 'Discord', exact: true })).toHaveAttribute('href', 'https://discord.gg/9kRJEMfGeE');
-  await expect(nav.getByRole('link', { name: 'Download', exact: true })).toHaveAttribute('href', downloads.installer);
+  await expect(nav.getByRole('link', { name: 'Download', exact: true })).toHaveAttribute('href', 'get-started.html#download');
 });
 
 test('macro references are nested documentation with a breadcrumb back to the Macros guide', async ({ page }) => {
@@ -230,11 +230,11 @@ test('guide image dialogs restore focus when closed', async ({ page }) => {
 
 test('landing download opens installation and feature links lead to real pages', async ({ page }) => {
   await page.goto('/get-started.html');
-  await expect(page.getByRole('link', { name: 'Download for Windows', exact: true })).toHaveAttribute('href', downloads.installer);
+  await expect(page.getByRole('link', { name: 'Download setup.exe for Windows', exact: true })).toHaveAttribute('href', downloads.installer);
   await page.goto('/');
   await page.getByRole('link', { name: 'Install MacroMachine', exact: true }).click();
   await expect(page).toHaveURL(/get-started\.html$/);
-  await expect(page.getByRole('link', { name: 'Download for Windows', exact: true })).toHaveAttribute('href', downloads.installer);
+  await expect(page.getByRole('link', { name: 'Download setup.exe for Windows', exact: true })).toHaveAttribute('href', downloads.installer);
   await page.goto('/');
   await page.locator('.feature-card[href="citylayer.html"]').click();
   await expect(page).toHaveURL(/citylayer\.html$/);

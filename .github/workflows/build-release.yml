@@ -97,7 +97,7 @@ jobs:
       - name: Run installer tests and compile release
         shell: pwsh
         run: |
-          ./installer/windows/tests/run-tests.ps1 -IsccPath '${{ steps.inno.outputs.iscc }}' -PluginJar '${{ steps.artifact.outputs.path }}' -Version '${{ steps.artifact.outputs.version }}'
+          ./installer/windows/tests/run-tests.ps1 -IsccPath '${{ steps.inno.outputs.iscc }}' -Version '${{ steps.artifact.outputs.version }}'
           ./installer/windows/build-installer.ps1 -PluginJar '${{ steps.artifact.outputs.path }}' -Version '${{ steps.artifact.outputs.version }}' -IsccPath '${{ steps.inno.outputs.iscc }}' -OutputDirectory target/installer
 
       - name: Upload Windows shaded JAR

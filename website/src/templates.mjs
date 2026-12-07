@@ -15,7 +15,7 @@ function header(active, features) {
       <a href="documentation.html" ${active === 'documentation' ? 'aria-current="page"' : features.some((feature) => feature.slug === active) ? 'class="nav-active"' : ''}>Documentation</a>
       <a href="${repository}">GitHub</a>
       <a href="${discord}">Discord</a>
-      <a class="nav-download" href="${downloads.installer}">Download</a>
+      <a class="nav-download" href="get-started.html#download">Download</a>
     </nav>
   </div></header>`;
 }
@@ -160,7 +160,7 @@ export function renderStart({ features, compatibility, installerScan }) {
       <p>If you run into a compatibility problem, contact IR0NSIGHT on <a href="${discord}">Discord</a>.</p><p>Free and open source under ${projectFacts.license}. No account, subscription, or activation key required.</p>
     </section>
     <section class="download-panel" id="download"><h2>Download MacroMachine</h2>
-      <a class="button button-primary" href="${downloads.installer}" aria-describedby="download-note">Download for Windows</a>
+      <a class="button button-primary" href="${downloads.installer}" aria-describedby="download-note">Download setup.exe for Windows</a>
       <p id="download-note" class="small-note">MacroMachine-Setup-${releaseVersion}.exe, the latest release. It is the only download needed to install the tools. Windows may report it as potentially unsafe. Verify that it came from the official release before choosing “More info” → “Run anyway”. Use the <a href="#install-manually">Install manually</a> guide if you do not want to run a .exe on your computer. I have decided against paying for a code-signing certificate.</p>
       ${renderInstallerReport(installerScan)}
       <p>For manual installation and checksums, visit the official GitHub release page. See the platform notes below before using the JAR on Linux or macOS.</p>

@@ -26,7 +26,7 @@ test('primary navigation has the agreed destinations and a distinct download act
   for (const [name, page] of html) {
     const nav = page.match(/<nav class="main-nav"[\s\S]*?<\/nav>/)[0];
     assert.deepEqual([...nav.matchAll(/<a[^>]*>([^<]+)<\/a>/g)].map((match) => match[1]), ['Get started', 'Documentation', 'GitHub', 'Discord', 'Download'], name);
-    assert.ok(nav.includes(`class="nav-download" href="${downloads.installer}"`));
+    assert.ok(nav.includes('class="nav-download" href="get-started.html#download"'), name);
     assert.match(nav, /href="https:\/\/github\.com\/IR0NSIGHT\/MacroMachine-WpPlugin"/);
     assert.match(nav, /href="https:\/\/discord\.gg\/9kRJEMfGeE"/);
     assert.match(page, /href="index\.html" aria-label="MacroMachine home"/);
@@ -115,6 +115,13 @@ test('the cleanup link in the Windows uninstaller points at an existing document
   const link = script.match(/#define CleanupUrl "https:\/\/ir0nsight\.github\.io\/MacroMachine-WpPlugin\/([\w-]+\.html)#([\w-]+)"/);
   assert.ok(link, 'CleanupUrl');
   assert.ok(html.get(link[1])?.includes(`id="${link[2]}"`), `${link[1]}#${link[2]}`);
+});
+
+test('installation downloads are offered only on the installation page', async () => {
+  const readme = await readFile(join(root, '../README.md'), 'utf8');
+  for (const [name, content] of [...html, ['README.md', readme]]) {
+    if (name !== 'get-started.html') assert.doesNotMatch(content, /\/releases\/(download|latest)/, name);
+  }
 });
 
 test('getting started download panel offers release and optional macros buttons', () => {
@@ -382,8 +389,8 @@ test('landing describes missing capabilities, not a World Machine integration', 
 });
 
 test('installer report appears on the installation page, not the landing page', () => {
-  // SHA-256 of MacroMachine-Setup-0.4.21.exe as published in that release's SHA256SUMS.txt
-  assert.equal(installerReport.sha256, '0d1799cb3529690c2c69a8001c123fb8ec05b1b424c19d22b41dfb17a64b38ff');
+  // SHA-256 of MacroMachine-Setup-0.4.22.exe as published in that release's SHA256SUMS.txt
+  assert.equal(installerReport.sha256, '72d9c41a3dcef00f5e7d96ea8fa2ba157702b4d0a851442f72f5469bb0632a2b');
   assert.ok(installerReport.url.includes(`/file/${installerReport.sha256}/`));
   assert.ok(installerReport.fileName.includes(installerReport.version));
   assert.doesNotMatch(html.get('index.html'), /Windows installer, version|ready-made macros|installer-report|Installer file and SHA-256|download-note/);
@@ -492,8 +499,11 @@ test('landing download leads to installation and release assets use the plugin v
     assert.doesNotMatch(content, /href="#"/, page);
   }
   const readme = await readFile(join(root, '../README.md'), 'utf8');
-  assert.ok(readme.includes(downloads.installer), 'README installer button');
-  assert.ok(readme.includes(downloads.macros), 'README macros button');
+  // README buttons lead to the website, which links the current release
+  for (const id of ['download', 'first-macro']) {
+    assert.ok(readme.includes(`href="https://ir0nsight.github.io/MacroMachine-WpPlugin/get-started.html#${id}"`), `README button #${id}`);
+    assert.ok(html.get('get-started.html').includes(`id="${id}"`), `get-started.html#${id}`);
+  }
   // no download link anywhere names another release
   for (const [name, content] of [...html, ['README.md', readme]]) {
     for (const [link, version, file] of content.matchAll(/releases\/download\/release-([^/"')\s]+)\/([^"')\s]+)/g)) {
