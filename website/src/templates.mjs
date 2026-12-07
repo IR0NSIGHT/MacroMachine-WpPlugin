@@ -15,7 +15,7 @@ function header(active, features) {
       <a href="documentation.html" ${active === 'documentation' ? 'aria-current="page"' : features.some((feature) => feature.slug === active) ? 'class="nav-active"' : ''}>Documentation</a>
       <a href="${repository}">GitHub</a>
       <a href="${discord}">Discord</a>
-      <a class="nav-download" href="${downloads.installer}">Download</a>
+      <a class="nav-download" href="get-started.html#download">Download</a>
     </nav>
   </div></header>`;
 }

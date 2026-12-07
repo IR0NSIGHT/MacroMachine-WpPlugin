@@ -59,7 +59,7 @@ test('primary navigation exposes Get started, Documentation, GitHub, Discord, an
   await expect(nav.getByRole('link')).toHaveText(['Get started', 'Documentation', 'GitHub', 'Discord', 'Download']);
   await expect(nav.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/IR0NSIGHT/MacroMachine-WpPlugin');
   await expect(nav.getByRole('link', { name: 'Discord', exact: true })).toHaveAttribute('href', 'https://discord.gg/9kRJEMfGeE');
-  await expect(nav.getByRole('link', { name: 'Download', exact: true })).toHaveAttribute('href', downloads.installer);
+  await expect(nav.getByRole('link', { name: 'Download', exact: true })).toHaveAttribute('href', 'get-started.html#download');
 });
 
 test('macro references are nested documentation with a breadcrumb back to the Macros guide', async ({ page }) => {

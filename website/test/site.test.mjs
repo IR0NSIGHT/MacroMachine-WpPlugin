@@ -26,7 +26,7 @@ test('primary navigation has the agreed destinations and a distinct download act
   for (const [name, page] of html) {
     const nav = page.match(/<nav class="main-nav"[\s\S]*?<\/nav>/)[0];
     assert.deepEqual([...nav.matchAll(/<a[^>]*>([^<]+)<\/a>/g)].map((match) => match[1]), ['Get started', 'Documentation', 'GitHub', 'Discord', 'Download'], name);
-    assert.ok(nav.includes(`class="nav-download" href="${downloads.installer}"`));
+    assert.ok(nav.includes('class="nav-download" href="get-started.html#download"'), name);
     assert.match(nav, /href="https:\/\/github\.com\/IR0NSIGHT\/MacroMachine-WpPlugin"/);
     assert.match(nav, /href="https:\/\/discord\.gg\/9kRJEMfGeE"/);
     assert.match(page, /href="index\.html" aria-label="MacroMachine home"/);
