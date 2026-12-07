@@ -30,10 +30,10 @@ Multi-user operation of a shared WorldPainter installation and classpaths in fil
 ```powershell
 mvn --batch-mode --no-transfer-progress verify
 $iscc = & .\installer\windows\get-inno-setup.ps1          # pinned Inno Setup 6.7.4, checksum-verified
-& .\installer\windows\tests\run-tests.ps1 -IsccPath $iscc -PluginJar .\target\Macro-Machine-Plugin-0.4.20.jar -Version 0.4.20
+& .\installer\windows\tests\run-tests.ps1 -IsccPath $iscc -Version 0.4.20
 & .\installer\windows\build-installer.ps1 -IsccPath $iscc -PluginJar .\target\Macro-Machine-Plugin-0.4.20.jar -Version 0.4.20
 ```
 
-The test installs into a temporary fake WorldPainter (per-user, with its own AppId). It checks Java 17 rejection, install/repair/uninstall, shared and legacy separate append lines, quoted paths, byte order mark, UTF-16 refusal, non-ASCII user folders, preservation of foreign paths and later user edits, rollback after injected failures and cancellation, and uninstall after WorldPainter was deleted. It takes about ten minutes. The release workflow runs the same test before publishing.
+The test installs into a temporary fake WorldPainter (per-user, with its own AppId). It checks Java 17 rejection, install/repair/uninstall, shared and legacy separate append lines, quoted paths, byte order mark, UTF-16 refusal, non-ASCII user folders, preservation of foreign paths and later user edits, rollback after injected failures and cancellation, and uninstall after WorldPainter was deleted. It takes about a minute because it installs a small stand-in JAR (setup never looks inside it); pass `-PluginJar` to test with a real build, which takes about eight minutes. The release workflow runs the same test before publishing.
 
 Not covered by the test (check manually once): the UAC restart for `Program Files`, and that WorldPainter really loads the plugin from the classpath line.

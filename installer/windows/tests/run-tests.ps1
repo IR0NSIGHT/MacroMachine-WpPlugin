@@ -4,8 +4,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $IsccPath,
-    [Parameter(Mandatory = $true)][string] $PluginJar,
-    [Parameter(Mandatory = $true)][string] $Version
+    [Parameter(Mandatory = $true)][string] $Version,
+    # Setup never looks inside the JAR, so a small stand-in is used unless a real one is given.
+    [string] $PluginJar
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -50,9 +51,15 @@ $script:originalOptions = "# comment kept`r`n-Xmx2G`r`n-Dsome.option=1"   # no t
 $jarDir = "$plugins\MacroMachine-Plugin"
 $installed = "$jarDir\Macro-Machine-Plugin-$Version.jar"
 $line = "-classpath/a $installed"
-$jar = (Get-Item -LiteralPath $PluginJar).FullName
 
 New-Item -ItemType Directory -Path $root | Out-Null
+if (-not $PluginJar) {
+    $PluginJar = Join-Path $root 'stand-in.jar'
+    $bytes = New-Object byte[] 65536
+    (New-Object Random 1).NextBytes($bytes)
+    [IO.File]::WriteAllBytes($PluginJar, $bytes)
+}
+$jar = (Get-Item -LiteralPath $PluginJar).FullName
 & $IsccPath /Q "/DAppVersion=$Version" "/DPluginJar=$jar" "/DOutputDirectory=$root" `
     "/DAppGuid=$guid" "/DUninstallDir=$uninstallDir" /DInstallerTestFaults=1 (Join-Path $PSScriptRoot '..\MacroMachine.iss')
 if ($LASTEXITCODE -ne 0) { Fail 'Compilation failed' }
