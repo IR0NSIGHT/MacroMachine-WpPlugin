@@ -30,10 +30,10 @@ export const playlist = 'https://youtube.com/playlist?list=PLyNqTiCLQP-gTNoBJlvT
 export const discord = 'https://discord.gg/9kRJEMfGeE';
 /** Report for this exact release asset; update all fields together when replacing it. */
 export const installerReport = {
-  version: '0.4.21',
-  fileName: 'MacroMachine-Setup-0.4.21.exe',
-  sha256: '0d1799cb3529690c2c69a8001c123fb8ec05b1b424c19d22b41dfb17a64b38ff',
-  url: 'https://www.virustotal.com/gui/file/0d1799cb3529690c2c69a8001c123fb8ec05b1b424c19d22b41dfb17a64b38ff/behavior',
+  version: '0.4.22',
+  fileName: 'MacroMachine-Setup-0.4.22.exe',
+  sha256: '72d9c41a3dcef00f5e7d96ea8fa2ba157702b4d0a851442f72f5469bb0632a2b',
+  url: 'https://www.virustotal.com/gui/file/72d9c41a3dcef00f5e7d96ea8fa2ba157702b4d0a851442f72f5469bb0632a2b/behavior',
 };
 export const sampleSchematic = {
   href: 'downloads/peasant_house_1.schem',

@@ -389,8 +389,8 @@ test('landing describes missing capabilities, not a World Machine integration', 
 });
 
 test('installer report appears on the installation page, not the landing page', () => {
-  // SHA-256 of MacroMachine-Setup-0.4.21.exe as published in that release's SHA256SUMS.txt
-  assert.equal(installerReport.sha256, '0d1799cb3529690c2c69a8001c123fb8ec05b1b424c19d22b41dfb17a64b38ff');
+  // SHA-256 of MacroMachine-Setup-0.4.22.exe as published in that release's SHA256SUMS.txt
+  assert.equal(installerReport.sha256, '72d9c41a3dcef00f5e7d96ea8fa2ba157702b4d0a851442f72f5469bb0632a2b');
   assert.ok(installerReport.url.includes(`/file/${installerReport.sha256}/`));
   assert.ok(installerReport.fileName.includes(installerReport.version));
   assert.doesNotMatch(html.get('index.html'), /Windows installer, version|ready-made macros|installer-report|Installer file and SHA-256|download-note/);
