@@ -6,10 +6,10 @@
 ;   3. Copy the plugin to %APPDATA%\WorldPainter\plugins\MacroMachine-Plugin\Macro-Machine-Plugin-X.Y.Z.jar.
 ;      The subfolder matters: WorldPainter checks the signature of every *.jar
 ;      directly in plugins\ and rejects this unsigned one ("not official").
-;   4. Add one line to worldpainter.vmoptions:  -classpath/a <that JAR>
+;   4. Merge that JAR into one shared -classpath/a line in worldpainter.vmoptions.
 ;      (the plugin is unsigned, so WorldPainter only loads it from the classpath).
 ;   5. Rename other/old MacroMachine JARs in the plugins folder to *.ignored.
-; Uninstall removes the JAR and that one vmoptions line. Nothing else is touched.
+; Uninstall removes our JAR and its classpath entry, keeping other plugins.
 ;
 ; Setup runs without admin rights. Only if worldpainter.vmoptions is not
 ; writable (e.g. Program Files) does it restart itself once with UAC.
@@ -80,11 +80,12 @@ FinishedLabel=MacroMachine is installed. Start WorldPainter as usual; MacroMachi
 FinishedLabelNoIcons=MacroMachine is installed. Start WorldPainter as usual; MacroMachine is loaded automatically.
 
 [Files]
-Source: "{#PluginJar}"; DestDir: "{code:GetJarDir}"; DestName: "Macro-Machine-Plugin-{#AppVersion}.jar"; Flags: ignoreversion
+; Extracted and atomically installed by PrepareToInstall, not copied by native setup.
+Source: "{#PluginJar}"; DestName: "Macro-Machine-Plugin-{#AppVersion}.jar"; Flags: dontcopy
 
-[InstallDelete]
-; Previous versions installed by this setup.
-Type: files; Name: "{code:GetJarDir}\Macro-Machine-Plugin-*.jar"
+[UninstallDelete]
+; Inno expands and records this exact path during installation, including after UAC.
+Type: files; Name: "{code:GetJarDir}\Macro-Machine-Plugin-{#AppVersion}.jar"
 
 [Run]
 Filename: "{app}\worldpainter.exe"; Description: "Open WorldPainter"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: not IsElevatedRelaunch
@@ -99,14 +100,54 @@ const
   JarSubfolder = 'MacroMachine-Plugin';
   JarName = 'Macro-Machine-Plugin-{#AppVersion}.jar';
 
+type
+  TLegacyRename = record
+    Source, Target: String;
+  end;
+  TInstallTransaction = record
+    Active, VmExisted, JarExisted, VmChanged: Boolean;
+    SnapshotDir, VmFile, JarFile, VmHash, JarHash, WrittenVmHash: String;
+    LegacyRenames: array of TLegacyRename;
+  end;
+
 var
   ElevatedRelaunch: Boolean;
   ClosingForRelaunch: Boolean;
   PluginsDir: String;
+  Transaction: TInstallTransaction;
 
 function ShellExecute(Wnd: HWND; Operation, FileName, Parameters, Directory: String;
   ShowCmd: Integer): Integer;
   external 'ShellExecuteW@shell32.dll stdcall';
+
+function ReplaceFileW(const ReplacedFileName, ReplacementFileName: String;
+  BackupFileName, Flags, Exclude, Reserved: LongWord): Integer;
+  external 'ReplaceFileW@kernel32.dll stdcall';
+
+function MoveFileExW(const ExistingFileName, NewFileName: String; Flags: LongWord): Integer;
+  external 'MoveFileExW@kernel32.dll stdcall';
+
+function GetTempFileNameW(const PathName, Prefix: String; Unique: LongWord; Buffer: String): LongWord;
+  external 'GetTempFileNameW@kernel32.dll stdcall';
+
+function CreateTempFile(const Dir: String): String;
+var
+  Buffer: String;
+begin
+  Buffer := StringOfChar(#0, 260);
+  if GetTempFileNameW(Dir, 'mm', 0, Buffer) = 0 then
+    RaiseException('Cannot stage a file in ' + Dir + ': ' + SysErrorMessage(DLLGetLastError));
+  Result := Copy(Buffer, 1, Pos(#0, Buffer) - 1);
+end;
+
+{ Fault injection is compiled into test installers only, never release installers. }
+procedure TestFault(const Stage: String);
+begin
+#ifdef InstallerTestFaults
+  if ExpandConstant('{param:MMTESTFAULT|}') = Stage then
+    RaiseException('Injected installer failure: ' + Stage);
+#endif
+end;
 
 function GetJarDir(Param: String): String;
 begin
@@ -292,31 +333,332 @@ end;
 
 { ---------- worldpainter.vmoptions ---------- }
 
-{ A single-entry -classpath/a line for a MacroMachine JAR: ours, from any
-  earlier version or location. Rewritten on every install, removed on uninstall. }
-function IsOurLine(const Line: String): Boolean;
+{ Keep untouched lines as raw bytes, including their original line endings. }
+function TrimBytes(const Text: AnsiString): AnsiString;
 var
-  S: String;
+  First, Last: Integer;
 begin
-  S := Trim(Line);
-  Result := (Pos('-classpath/a', Lowercase(S)) = 1) and (Pos(';', S) = 0) and
-    IsMacroMachineJarName(ExtractFileName(S));
+  First := 1;
+  Last := Length(Text);
+  while (First <= Last) and (Text[First] <= #32) do First := First + 1;
+  while (Last >= First) and (Text[Last] <= #32) do Last := Last - 1;
+  Result := Copy(Text, First, Last - First + 1);
 end;
 
-{ Works on the raw bytes so every other line stays byte-for-byte identical. }
-function RemoveOurLines(const Text: AnsiString): AnsiString;
+function AppendClassPathValue(const Line: AnsiString; var Value: AnsiString): Boolean;
+var
+  S: AnsiString;
+  PrefixLength: Integer;
+begin
+  S := TrimBytes(Line);
+  PrefixLength := Length('-classpath/a');
+  Result := (Length(S) > PrefixLength) and
+    (Lowercase(String(Copy(S, 1, PrefixLength))) = '-classpath/a') and
+    ((S[PrefixLength + 1] = ' ') or (S[PrefixLength + 1] = #9));
+  if Result then Value := TrimBytes(Copy(S, PrefixLength + 1, Length(S)));
+end;
+
+procedure AddClassPath(var Paths: AnsiString; const Entry: AnsiString);
+begin
+  if TrimBytes(Entry) = '' then Exit;
+  if Paths <> '' then Paths := Paths + ';';
+  Paths := Paths + Entry;
+end;
+
+{ Split only on unquoted semicolons. Foreign entries retain their bytes and order. }
+procedure CollectForeignClassPaths(const Value: AnsiString; var Paths: AnsiString;
+  var FoundOurEntry: Boolean);
 var
   Start, I: Integer;
-  Line: AnsiString;
+  Quoted, Boundary: Boolean;
+  Entry: AnsiString;
 begin
+  Start := 1;
+  Quoted := False;
+  for I := 1 to Length(Value) + 1 do begin
+    Boundary := I > Length(Value);
+    if not Boundary then begin
+      if Value[I] = '"' then Quoted := not Quoted;
+      Boundary := (Value[I] = ';') and not Quoted;
+    end;
+    if Boundary then begin
+      Entry := Copy(Value, Start, I - Start);
+      if IsMacroMachineJarName(ExtractFileName(RemoveQuotes(Trim(String(Entry))))) then
+        FoundOurEntry := True
+      else
+        AddClassPath(Paths, Entry);
+      Start := I + 1;
+    end;
+  end;
+end;
+
+{ The Windows launcher uses only the last -classpath/a line, not all of them.
+  Merge existing lines at the last one's position. An empty JarPath means uninstall. }
+function RewriteAppendClassPath(const Text: AnsiString; const JarPath: String): AnsiString;
+var
+  Start, I, LastClassPath: Integer;
+  Line, Value, Paths, Ending: AnsiString;
+  FoundOurEntry: Boolean;
+begin
+  Paths := '';
+  LastClassPath := 0;
+  FoundOurEntry := False;
+  Start := 1;
+  while Start <= Length(Text) do begin
+    I := Start;
+    while (I <= Length(Text)) and (Text[I] <> #10) do I := I + 1;
+    Line := Copy(Text, Start, I - Start + 1);
+    if AppendClassPathValue(Line, Value) then begin
+      LastClassPath := Start;
+      CollectForeignClassPaths(Value, Paths, FoundOurEntry);
+    end;
+    Start := I + 1;
+  end;
+  { If the user already removed MM, uninstall must not rewrite foreign settings. }
+  if (JarPath = '') and not FoundOurEntry then begin
+    Result := Text;
+    Exit;
+  end;
+  if JarPath <> '' then AddClassPath(Paths, AnsiString(JarPath));
+
   Result := '';
   Start := 1;
   while Start <= Length(Text) do begin
     I := Start;
     while (I <= Length(Text)) and (Text[I] <> #10) do I := I + 1;
     Line := Copy(Text, Start, I - Start + 1);
-    if not IsOurLine(String(Line)) then Result := Result + Line;
+    if not AppendClassPathValue(Line, Value) then
+      Result := Result + Line
+    else if (Start = LastClassPath) and (Paths <> '') then begin
+      Ending := #13#10;
+      if (Length(Line) > 0) and (Line[Length(Line)] = #10) then begin
+        Ending := #10;
+        if (Length(Line) > 1) and (Line[Length(Line) - 1] = #13) then Ending := #13#10;
+      end;
+      Result := Result + '-classpath/a ' + Paths + Ending;
+    end;
     Start := I + 1;
+  end;
+  if (LastClassPath = 0) and (Paths <> '') then begin
+    if (Result <> '') and (Result[Length(Result)] <> #10) then Result := Result + #13#10;
+    Result := Result + '-classpath/a ' + Paths + #13#10;
+  end;
+end;
+
+{ ---------- Verified backups and atomic file replacement ---------- }
+
+function CopyVerified(const Source, Destination: String): String;
+begin
+  Result := '';
+  try
+    if not CopyFile(Source, Destination, False) then
+      RaiseException('Cannot back up ' + Source + ' to ' + Destination);
+    if GetSHA256OfFile(Source) <> GetSHA256OfFile(Destination) then
+      RaiseException('Backup verification failed for ' + Source);
+  except
+    Result := GetExceptionMessage;
+  end;
+end;
+
+procedure ReplaceWithStagedFile(const FileName, Stage: String);
+var
+  Replaced: Integer;
+  Recovery, Problem, OriginalHash: String;
+begin
+  Recovery := '';
+  if FileExists(FileName) then begin
+    { ReplaceFileW can remove its target on a partial native failure. Keep a
+      verified independent recovery copy, including when called by uninstall. }
+    Recovery := CreateTempFile(ExtractFileDir(FileName));
+    Problem := CopyVerified(FileName, Recovery);
+    if Problem <> '' then begin
+      DeleteFile(Recovery);
+      RaiseException(Problem);
+    end;
+    OriginalHash := GetSHA256OfFile(Recovery);
+#ifdef InstallerTestFaults
+    if (ExpandConstant('{param:MMTESTFAULT|}') = 'replace-missing') and
+       (ExtractFileName(FileName) = VmOptionsName) then
+      if not DeleteFile(FileName) then RaiseException('Cannot inject missing replacement target');
+#endif
+    Replaced := ReplaceFileW(FileName, Stage, 0, 0, 0, 0);
+  end else
+    { MOVEFILE_WRITE_THROUGH; do not overwrite a file created concurrently. }
+    Replaced := MoveFileExW(Stage, FileName, 8);
+  if Replaced = 0 then begin
+    Problem := 'Cannot replace ' + FileName + ': ' + SysErrorMessage(DLLGetLastError);
+    if Recovery <> '' then begin
+      try
+        if not FileExists(FileName) then begin
+          if MoveFileExW(Recovery, FileName, 8) <> 0 then Recovery := '';
+        end else if GetSHA256OfFile(FileName) = OriginalHash then begin
+          DeleteFile(Recovery);
+          Recovery := '';
+        end;
+      except
+        Log('Native replacement recovery failed: ' + GetExceptionMessage);
+      end;
+      if Recovery <> '' then Problem := Problem + '. Recovery backup retained at ' + Recovery;
+    end;
+    RaiseException(Problem);
+  end;
+  if Recovery <> '' then DeleteFile(Recovery);
+end;
+
+function AtomicWriteFile(const FileName: String; const Text: AnsiString): String;
+var
+  Stage: String;
+  ReadBack: AnsiString;
+begin
+  Result := '';
+  Stage := '';
+  try
+    try
+      Stage := CreateTempFile(ExtractFileDir(FileName));
+      if not SaveStringToFile(Stage, Text, False) then RaiseException('Cannot stage ' + FileName);
+      if not LoadStringFromFile(Stage, ReadBack) or (ReadBack <> Text) then
+        RaiseException('Staged settings verification failed for ' + FileName);
+      TestFault('vm-stage');
+      ReplaceWithStagedFile(FileName, Stage);
+    except
+      Result := GetExceptionMessage;
+    end;
+  finally
+    if (Stage <> '') and FileExists(Stage) then DeleteFile(Stage);
+  end;
+end;
+
+procedure InstallPayload;
+var
+  Stage, Problem, Source: String;
+begin
+  ExtractTemporaryFile(JarName);
+  Source := ExpandConstant('{tmp}\') + JarName;
+  if not ForceDirectories(GetJarDir('')) then RaiseException('Cannot create plugin folder');
+  Stage := CreateTempFile(GetJarDir(''));
+  try
+    Problem := CopyVerified(Source, Stage);
+    if Problem <> '' then RaiseException(Problem);
+    TestFault('payload-stage');
+    ReplaceWithStagedFile(Transaction.JarFile, Stage);
+    if GetSHA256OfFile(Transaction.JarFile) <> GetSHA256OfFile(Source) then
+      RaiseException('Installed payload verification failed');
+    TestFault('payload-copied');
+  finally
+    if FileExists(Stage) then DeleteFile(Stage);
+  end;
+end;
+
+function RestoreSnapshot(const FileName, Snapshot, OriginalHash: String; Existed: Boolean): String;
+var
+  Stage: String;
+begin
+  Result := '';
+  Stage := '';
+  try
+    try
+      if not Existed then begin
+        if FileExists(FileName) and not DeleteFile(FileName) then
+          RaiseException('Cannot remove newly installed ' + FileName);
+        Exit;
+      end;
+      if FileExists(FileName) and (GetSHA256OfFile(FileName) = OriginalHash) then Exit;
+      if not ForceDirectories(ExtractFileDir(FileName)) then RaiseException('Cannot restore ' + FileName);
+      Stage := CreateTempFile(ExtractFileDir(FileName));
+      Result := CopyVerified(Snapshot, Stage);
+      if Result <> '' then Exit;
+      if GetSHA256OfFile(Stage) <> OriginalHash then RaiseException('Snapshot changed: ' + Snapshot);
+      ReplaceWithStagedFile(FileName, Stage);
+      Result := '';
+    except
+      Result := GetExceptionMessage;
+    end;
+  finally
+    if (Stage <> '') and FileExists(Stage) then DeleteFile(Stage);
+  end;
+end;
+
+procedure DeleteTransactionSnapshots;
+begin
+  if Transaction.SnapshotDir = '' then Exit;
+  DeleteFile(AddBackslash(Transaction.SnapshotDir) + 'worldpainter.vmoptions');
+  DeleteFile(AddBackslash(Transaction.SnapshotDir) + 'plugin.jar');
+  RemoveDir(Transaction.SnapshotDir);
+end;
+
+function BeginInstallTransaction(const Dir: String): String;
+var
+  BackupRoot, Probe: String;
+begin
+  Result := '';
+  if Transaction.Active then Exit;
+  try
+    Transaction.VmFile := AddBackslash(Dir) + VmOptionsName;
+    Transaction.JarFile := AddBackslash(GetJarDir('')) + JarName;
+    Transaction.VmExisted := FileExists(Transaction.VmFile);
+    Transaction.JarExisted := FileExists(Transaction.JarFile);
+    Transaction.VmChanged := False;
+    Transaction.WrittenVmHash := '';
+    SetArrayLength(Transaction.LegacyRenames, 0);
+    BackupRoot := ExpandConstant('{#UninstallDir}\rollback');
+    if not ForceDirectories(BackupRoot) then RaiseException('Cannot create backup folder ' + BackupRoot);
+    Probe := CreateTempFile(BackupRoot);
+    Transaction.SnapshotDir := Probe + '.dir';
+    if not DeleteFile(Probe) or not CreateDir(Transaction.SnapshotDir) then
+      RaiseException('Cannot create transaction backup folder');
+    TestFault('snapshot');
+    if Transaction.VmExisted then begin
+      Result := CopyVerified(Transaction.VmFile, AddBackslash(Transaction.SnapshotDir) + 'worldpainter.vmoptions');
+      if Result <> '' then RaiseException(Result);
+      Transaction.VmHash := GetSHA256OfFile(AddBackslash(Transaction.SnapshotDir) + 'worldpainter.vmoptions');
+    end;
+    if Transaction.JarExisted then begin
+      Result := CopyVerified(Transaction.JarFile, AddBackslash(Transaction.SnapshotDir) + 'plugin.jar');
+      if Result <> '' then RaiseException(Result);
+      Transaction.JarHash := GetSHA256OfFile(AddBackslash(Transaction.SnapshotDir) + 'plugin.jar');
+    end;
+    Transaction.Active := True;
+  except
+    Result := GetExceptionMessage;
+    DeleteTransactionSnapshots;
+  end;
+end;
+
+procedure RollbackInstallTransaction;
+var
+  I: Integer;
+  Problem, Errors: String;
+begin
+  if not Transaction.Active then Exit;
+  Errors := '';
+  for I := GetArrayLength(Transaction.LegacyRenames) - 1 downto 0 do
+    if not RenameFile(Transaction.LegacyRenames[I].Target, Transaction.LegacyRenames[I].Source) then
+      Errors := Errors + #13#10 + 'Cannot restore ' + Transaction.LegacyRenames[I].Source;
+  if Transaction.VmChanged then begin
+    try
+      if (Transaction.WrittenVmHash <> '') and FileExists(Transaction.VmFile) and
+         (GetSHA256OfFile(Transaction.VmFile) <> Transaction.WrittenVmHash) and
+         (GetSHA256OfFile(Transaction.VmFile) <> Transaction.VmHash) then
+        Problem := 'Settings changed after setup wrote them; refusing to overwrite newer edits'
+      else
+        Problem := RestoreSnapshot(Transaction.VmFile,
+          AddBackslash(Transaction.SnapshotDir) + 'worldpainter.vmoptions', Transaction.VmHash, Transaction.VmExisted);
+    except
+      Problem := 'Cannot restore settings: ' + GetExceptionMessage;
+    end;
+    if Problem <> '' then Errors := Errors + #13#10 + Problem;
+  end;
+  Problem := RestoreSnapshot(Transaction.JarFile,
+    AddBackslash(Transaction.SnapshotDir) + 'plugin.jar', Transaction.JarHash, Transaction.JarExisted);
+  if Problem <> '' then Errors := Errors + #13#10 + Problem;
+  Transaction.Active := False;
+  if Errors = '' then begin
+    Log('Rolled back MacroMachine installation');
+    DeleteTransactionSnapshots;
+  end else begin
+    Log('Rollback incomplete; backups retained in ' + Transaction.SnapshotDir + Errors);
+    SuppressibleMsgBox('Setup could not restore every file. Backups are retained in:' + #13#10 +
+      Transaction.SnapshotDir + #13#10 + Errors, mbError, MB_OK, IDOK);
   end;
 end;
 
@@ -327,22 +669,32 @@ var
 begin
   Result := '';
   FileName := AddBackslash(Dir) + VmOptionsName;
+  if FileExists(FileName) <> Transaction.VmExisted then begin
+    Result := 'WorldPainter settings changed during setup. Run setup again.';
+    Exit;
+  end;
+  if Transaction.VmExisted and (GetSHA256OfFile(FileName) <> Transaction.VmHash) then begin
+    Result := 'WorldPainter settings changed during setup. Run setup again.';
+    Exit;
+  end;
   Text := '';
   if FileExists(FileName) and not LoadStringFromFile(FileName, Text) then begin
     Result := 'Setup cannot read ' + FileName + '. Nothing was changed.';
     Exit;
   end;
-  Updated := RemoveOurLines(Text);
-  if (Updated <> '') and (Updated[Length(Updated)] <> #10) then Updated := Updated + #13#10;
-  Updated := Updated + AnsiString('-classpath/a ' + AddBackslash(GetJarDir('')) + JarName) + #13#10;
+  Updated := RewriteAppendClassPath(Text, AddBackslash(GetJarDir('')) + JarName);
   if Updated = Text then Exit;
   { One-time copy of the file as it was before MacroMachine ever touched it. }
-  if FileExists(FileName) and not FileExists(FileName + '.macromachine-backup') then
-    FileCopy(FileName, FileName + '.macromachine-backup', True);
-  if SaveStringToFile(FileName, Updated, False) then
-    Log('Added MacroMachine to ' + FileName)
-  else
-    Result := 'Setup cannot write ' + FileName + '. Nothing was changed.';
+  if FileExists(FileName) and not FileExists(FileName + '.macromachine-backup') then begin
+    Result := CopyVerified(FileName, FileName + '.macromachine-backup');
+    if Result <> '' then Exit;
+  end;
+  Transaction.VmChanged := True;
+  Result := AtomicWriteFile(FileName, Updated);
+  if Result = '' then begin
+    Transaction.WrittenVmHash := GetSHA256OfFile(FileName);
+    Log('Added MacroMachine to ' + FileName);
+  end;
 end;
 
 { ---------- Old plugin JARs ---------- }
@@ -366,9 +718,36 @@ begin
             Target := Path + '.' + IntToStr(N) + '.ignored';
             N := N + 1;
           end;
-          if RenameFile(Path, Target) then Log('Disabled ' + Path)
+          if RenameFile(Path, Target) then begin
+            N := GetArrayLength(Transaction.LegacyRenames);
+            SetArrayLength(Transaction.LegacyRenames, N + 1);
+            Transaction.LegacyRenames[N].Source := Path;
+            Transaction.LegacyRenames[N].Target := Target;
+            Log('Disabled ' + Path);
+          end
           else Result := Result + #13#10 + Path;
         end;
+      until not FindNext(Find);
+    finally
+      FindClose(Find);
+    end;
+end;
+
+procedure FinishInstallTransaction;
+var
+  Find: TFindRec;
+  Path: String;
+begin
+  Transaction.Active := False;
+  DeleteTransactionSnapshots;
+  { Old versions were kept intact until the new payload and settings succeeded. }
+  if FindFirst(AddBackslash(GetJarDir('')) + 'Macro-Machine-Plugin-*.jar', Find) then
+    try
+      repeat
+        Path := AddBackslash(GetJarDir('')) + Find.Name;
+        if (CompareText(Find.Name, JarName) <> 0) and
+           ((Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0) and not DeleteFile(Path) then
+          Log('Could not remove inactive old plugin: ' + Path);
       until not FindNext(Find);
     finally
       FindClose(Find);
@@ -382,7 +761,7 @@ var
   Params: String;
 begin
   if MsgBox('WorldPainter is installed in a protected folder:' + #13#10 + Dir + #13#10#13#10 +
-     'To enable MacroMachine, Setup must add one line to WorldPainter''s settings file ' +
+      'To enable MacroMachine, Setup must update the classpath in WorldPainter''s settings file ' +
      '(worldpainter.vmoptions) there. Windows will now ask for administrator permission.',
      mbInformation, MB_OKCANCEL) <> IDOK then Exit;
   Params := '/ALLUSERS /MMELEVATED=1 /DIR="' + Dir + '" /MMPLUGINS="' + PluginsDir + '"';
@@ -488,23 +867,35 @@ begin
         Result := CannotWriteAsAdmin(Dir)
       else
         Result := 'Setup cannot write to ' + Dir + '. Run setup again and allow administrator permission when Windows asks.';
-    { A classpath entry for a JAR that is not there (yet) is ignored by Java,
-      so editing this before copying the JAR cannot break WorldPainter. }
-    if Result = '' then Result := EnableInVmOptions(Dir);
+    if Result = '' then begin
+      Result := BeginInstallTransaction(Dir);
+      if Result = '' then
+        try
+          InstallPayload;
+          Result := EnableInVmOptions(Dir);
+          if Result <> '' then RaiseException(Result);
+          TestFault('vm-replaced');
+          Result := DisableOldJars;
+          if Result <> '' then RaiseException('Could not disable old MacroMachine files:' + Result);
+          TestFault('legacy-renamed');
+        except
+          Result := GetExceptionMessage;
+          RollbackInstallTransaction;
+        end;
+    end;
   end;
   if Result <> '' then Log('Stopped: ' + Result);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Failed: String;
 begin
-  if CurStep <> ssPostInstall then Exit;
-  Failed := DisableOldJars;
-  if Failed <> '' then
-    SuppressibleMsgBox('MacroMachine is installed, but these old MacroMachine files could not be disabled:' +
-      Failed + #13#10#13#10 + 'Delete them, otherwise WorldPainter loads MacroMachine twice.',
-      mbError, MB_OK, IDOK);
+  if (CurStep = ssDone) and Transaction.Active then
+    FinishInstallTransaction;
+end;
+
+procedure DeinitializeSetup;
+begin
+  RollbackInstallTransaction;
 end;
 
 { ---------- Uninstall ---------- }
@@ -522,18 +913,20 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  FileName: String;
+  FileName, Problem: String;
   Text, Updated: AnsiString;
 begin
   if CurUninstallStep <> usUninstall then Exit;
   { If WorldPainter is gone, there is nothing to clean; uninstall still succeeds. }
   FileName := ExpandConstant('{app}\') + VmOptionsName;
   if not FileExists(FileName) or not LoadStringFromFile(FileName, Text) then Exit;
-  Updated := RemoveOurLines(Text);
+  Updated := RewriteAppendClassPath(Text, '');
   if Updated = Text then Exit;
-  if SaveStringToFile(FileName, Updated, False) then
+  Problem := AtomicWriteFile(FileName, Updated);
+  if Problem = '' then
     Log('Removed MacroMachine from ' + FileName)
   else
     SuppressibleMsgBox('Could not remove MacroMachine from ' + FileName + '.' + #13#10 +
-      'WorldPainter still starts normally.', mbInformation, MB_OK, IDOK);
+      Problem + #13#10 + 'Check the settings and any reported recovery backup before starting WorldPainter.',
+      mbInformation, MB_OK, IDOK);
 end;

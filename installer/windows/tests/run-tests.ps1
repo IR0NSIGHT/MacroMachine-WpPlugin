@@ -39,8 +39,8 @@ function Invoke-Setup([string] $Exe, [string] $Log, [string[]] $Extra = @()) {
     return $p.ExitCode
 }
 
-function Install([string] $Log) {
-    Invoke-Setup $setup $Log @('/CURRENTUSER', "/DIR=`"$wp`"", "/MMPLUGINS=`"$plugins`"")
+function Install([string] $Log, [string[]] $Extra = @()) {
+    Invoke-Setup $setup $Log (@('/CURRENTUSER', "/DIR=`"$wp`"", "/MMPLUGINS=`"$plugins`"") + $Extra)
 }
 
 $script:originalOptions = "# comment kept`r`n-Xmx2G`r`n-Dsome.option=1"   # no trailing newline on purpose
@@ -51,7 +51,7 @@ $jar = (Get-Item -LiteralPath $PluginJar).FullName
 
 New-Item -ItemType Directory -Path $root | Out-Null
 & $IsccPath /Q "/DAppVersion=$Version" "/DPluginJar=$jar" "/DOutputDirectory=$root" `
-    "/DAppGuid=$guid" "/DUninstallDir=$uninstallDir" (Join-Path $PSScriptRoot '..\MacroMachine.iss')
+    "/DAppGuid=$guid" "/DUninstallDir=$uninstallDir" /DInstallerTestFaults=1 (Join-Path $PSScriptRoot '..\MacroMachine.iss')
 if ($LASTEXITCODE -ne 0) { Fail 'Compilation failed' }
 $setup = Join-Path $root "MacroMachine-Setup-$Version.exe"
 
@@ -102,6 +102,107 @@ try {
     $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
     if ((Invoke-Setup $uninstaller.FullName 'uninstall2') -ne 0) { Fail 'Uninstall without WorldPainter failed' }
     if (Test-Path $uninstallKey) { Fail 'Orphaned registration after WorldPainter removal' }
+
+    # --- Shared classpaths: install/repair/update/uninstall must keep other plugins ---
+    $base = "# comment kept`r`n-Xmx2G`r`n-classpath/p lib\prepend.jar`r`n"
+    $layerView = 'lib\plugins\WPLayerViewPlugin.jar'
+    $other = 'C:\Program Files\Other Plugin\other.jar'
+    $stale = 'C:\old\Macro-Machine-Plugin-0.0.1.jar'
+    $shared = "-classpath/a $layerView;$other"
+    $cases = @(
+        @{
+            Name = 'existing-shared-no-newline'
+            Before = $base + $shared
+            Installed = $base + "$shared;$installed`r`n"
+            Uninstalled = $base + "$shared`r`n"
+        },
+        @{
+            Name = 'legacy-separate-lines'
+            Before = $base + "-classpath/a $layerView`n# between`r`n-classpath/a $stale;$other`n-Dlast=kept`r`n"
+            Installed = $base + "# between`r`n$shared;$installed`n-Dlast=kept`r`n"
+            Uninstalled = $base + "# between`r`n$shared`n-Dlast=kept`r`n"
+        },
+        @{
+            Name = 'mm-in-shared-line'
+            Before = $base + "-classpath/a $layerView;$installed;$other;$stale`r`n"
+            Installed = $base + "$shared;$installed`r`n"
+            Uninstalled = $base + "$shared`r`n"
+        },
+        @{
+            Name = 'quoted-paths-and-semicolon'
+            Before = $base + "-classpath/a `"C:\Plugins; extra\LayerView.jar`";`"$stale`";`"$other`"`r`n"
+            Installed = $base + "-classpath/a `"C:\Plugins; extra\LayerView.jar`";`"$other`";$installed`r`n"
+            Uninstalled = $base + "-classpath/a `"C:\Plugins; extra\LayerView.jar`";`"$other`"`r`n"
+        },
+        @{
+            Name = 'tabs-and-option-prefix'
+            Before = $base + "-classpath/another keep.jar`r`n `t-classpath/a`t$layerView`r`n-classpath/a $stale`r`n"
+            Installed = $base + "-classpath/another keep.jar`r`n-classpath/a $layerView;$installed`r`n"
+            Uninstalled = $base + "-classpath/another keep.jar`r`n-classpath/a $layerView`r`n"
+        }
+    )
+    foreach ($case in $cases) {
+        $script:originalOptions = $case.Before
+        New-FakeWorldPainter '21.0.6'
+        if ((Install $case.Name) -ne 0) { Fail "$($case.Name): install failed" }
+        $actual = [IO.File]::ReadAllText("$wp\worldpainter.vmoptions")
+        if ($actual -cne $case.Installed) { Fail "$($case.Name): wrong installed classpath: $actual" }
+        if (([regex]::Matches($actual, '(?m)^-classpath/a ')).Count -ne 1) { Fail "$($case.Name): not exactly one append line" }
+        if ([IO.File]::ReadAllText("$wp\worldpainter.vmoptions.macromachine-backup") -cne $case.Before) { Fail "$($case.Name): wrong original backup" }
+
+        # A second install must neither duplicate entries nor modify the shared line.
+        if ((Install "$($case.Name)-repair") -ne 0) { Fail "$($case.Name): repair failed" }
+        if ([IO.File]::ReadAllText("$wp\worldpainter.vmoptions") -cne $case.Installed) { Fail "$($case.Name): repair changed classpath" }
+        # A plugin added to the shared line after setup must survive uninstall, too.
+        $withLaterPlugin = $case.Installed.Replace('-classpath/a ', '-classpath/a lib\plugins\LaterPlugin.jar;')
+        [IO.File]::WriteAllText("$wp\worldpainter.vmoptions", $withLaterPlugin, [Text.Encoding]::ASCII)
+        [IO.File]::AppendAllText("$wp\worldpainter.vmoptions", "-Duser.later=true`r`n")
+        $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
+        if ((Invoke-Setup $uninstaller.FullName "$($case.Name)-uninstall") -ne 0) { Fail "$($case.Name): uninstall failed" }
+        $expectedUninstalled = $case.Uninstalled.Replace('-classpath/a ', '-classpath/a lib\plugins\LaterPlugin.jar;') + "-Duser.later=true`r`n"
+        if ([IO.File]::ReadAllText("$wp\worldpainter.vmoptions") -cne $expectedUninstalled) { Fail "$($case.Name): uninstall changed foreign settings" }
+        if (Test-Path $uninstallKey) { Fail "$($case.Name): uninstall left registration" }
+    }
+
+    # If the user removed MM manually, uninstall must leave foreign lines alone.
+    $script:originalOptions = $base
+    New-FakeWorldPainter '21.0.6'
+    if ((Install 'manually-removed') -ne 0) { Fail 'Manual-removal install failed' }
+    $foreignOnly = $base + "-classpath/a $layerView`r`n-classpath/a $other`r`n"
+    [IO.File]::WriteAllText("$wp\worldpainter.vmoptions", $foreignOnly, [Text.Encoding]::ASCII)
+    $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
+    if ((Invoke-Setup $uninstaller.FullName 'manually-removed-uninstall') -ne 0) { Fail 'Manual-removal uninstall failed' }
+    if ([IO.File]::ReadAllText("$wp\worldpainter.vmoptions") -cne $foreignOnly) { Fail 'Uninstall rewrote foreign-only classpaths' }
+
+    # Snapshot/staging/post-copy failures must restore both settings and payload.
+    foreach ($fault in 'snapshot', 'backup-blocked', 'payload-copied', 'vm-stage', 'replace-missing', 'vm-replaced', 'legacy-renamed') {
+        $script:originalOptions = $base + "-classpath/a $layerView;$stale`r`n"
+        New-FakeWorldPainter '21.0.6'
+        New-Item -ItemType Directory -Path $jarDir | Out-Null
+        [IO.File]::WriteAllText($installed, 'previous payload')
+        [IO.File]::WriteAllText("$jarDir\Macro-Machine-Plugin-0.0.1.jar", 'previous version')
+        $previousHash = (Get-FileHash $installed).Hash
+        if ($fault -eq 'backup-blocked') {
+            New-Item -ItemType Directory -Path "$wp\worldpainter.vmoptions.macromachine-backup" | Out-Null
+        }
+        if ((Install "rollback-$fault" @("/MMTESTFAULT=$fault")) -eq 0) { Fail "$fault`: injected failure succeeded" }
+        if ([IO.File]::ReadAllText("$wp\worldpainter.vmoptions") -cne $originalOptions) { Fail "$fault`: settings not restored" }
+        if ((Get-FileHash $installed).Hash -cne $previousHash) { Fail "$fault`: previous payload not restored" }
+        if (-not (Test-Path "$jarDir\Macro-Machine-Plugin-0.0.1.jar")) { Fail "$fault`: old version deleted before success" }
+        foreach ($old in 'Macro-Machine-Plugin-0.4.14.jar', 'macromachine-0.4.16.jar') {
+            if (-not (Test-Path "$plugins\$old") -or (Test-Path "$plugins\$old.ignored")) { Fail "$fault`: legacy JAR not restored" }
+        }
+        if (Test-Path $uninstallKey) { Fail "$fault`: failed install left registration" }
+    }
+
+    # A native replacement failure during uninstall must not lose foreign settings.
+    $script:originalOptions = $base + "-classpath/a $layerView`r`n"
+    New-FakeWorldPainter '21.0.6'
+    if ((Install 'uninstall-recovery') -ne 0) { Fail 'Uninstall-recovery install failed' }
+    $beforeUninstallHash = (Get-FileHash "$wp\worldpainter.vmoptions").Hash
+    $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
+    if ((Invoke-Setup $uninstaller.FullName 'uninstall-recovery' @('/MMTESTFAULT=replace-missing')) -ne 0) { Fail 'Uninstall-recovery failed' }
+    if ((Get-FileHash "$wp\worldpainter.vmoptions").Hash -cne $beforeUninstallHash) { Fail 'Uninstall replacement failure lost settings' }
 
     Write-Host 'Installer tests passed.'
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
