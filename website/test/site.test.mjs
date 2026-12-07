@@ -71,22 +71,59 @@ test('documentation and every guide provide direct tool navigation before the co
   assert.doesNotMatch(html.get('index.html'), /doc-tool-nav/);
 });
 
-test('getting started derives requirements from the plugin build and starts with Auto Update', async () => {
+test('getting started follows the edited installation copy and derives requirements from the build', async () => {
   const compatibility = readCompatibility(await readFile(join(root, '../pom.xml'), 'utf8'));
   const start = html.get('get-started.html');
   assert.ok(start.includes(`WorldPainter ${compatibility.worldPainterVersion}`));
   assert.ok(start.includes(`Java ${compatibility.javaVersion} or newer`));
-  assert.match(start, /installer does not install Java or switch WorldPainter’s runtime/);
-  assert.match(start, /World Machine is not required/);
+  assert.match(start, /Windows installer setup\.exe or manually install the \.jar/);
+  assert.match(start, /href="https:\/\/www\.worldpainter\.net\/">Download WorldPainter/);
+  assert.match(start, /href="https:\/\/adoptium\.net\/temurin\/releases\/\?version=25">Download Java 25 LTS/);
   assert.match(start, /installer contains the plugin only: no macros, layers, or schematics/);
   assert.match(start, /Linux Mint 22, including 3D Preview/);
-  assert.match(start, /Windows release JAR contains OS-dependent native libraries/);
+  assert.match(start, /3D Preview requires Linux native libraries that are not included in the release JAR/);
   assert.match(start, /macOS has not been tested/);
-  assert.ok(start.indexOf('id="first-preview"') < start.indexOf('id="first-macro"'));
-  assert.match(start, /enable Auto Update/i);
-  assert.match(start, /click the M tool once to initialize/i);
+  assert.doesNotMatch(start, /id="first-preview"|My macro runs, but nothing changes|World Machine is not required|manual-install video/);
+  assert.match(start, /Optional: import and run a default macro/);
+  assert.ok(start.includes(`href="${repository}">Source code and build instructions on GitHub`));
+  assert.match(start, /WorldPainter Java setup guide/);
+  assert.doesNotMatch(start, /INSERT LINK|add download link button|localhost:4173/);
+  assert.match(start, /More info.*Run anyway/);
+  assert.match(start, /Verify that it came from the official release/);
   assert.throws(() => readCompatibility('<project/>'), /Website requirements/);
   assert.deepEqual(readCompatibility('<worldpainter.version> 2.26.3 </worldpainter.version><maven.compiler.release> 21 </maven.compiler.release>'), { worldPainterVersion: '2.26.3', javaVersion: '21' });
+});
+
+test('manual Windows installation offers the versioned JAR and safe VM options instructions', () => {
+  const start = html.get('get-started.html');
+  assert.equal(downloads.jar, `${repository}/releases/download/release-${releaseVersion}/Macro-Machine-Plugin-${releaseVersion}.jar`);
+  assert.match(start, /href="#install-manually">Install manually/);
+  const manual = start.match(/<section id="install-manually">([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(manual);
+  assert.ok(manual.includes(`href="${downloads.jar}"`));
+  assert.ok(manual.includes(`-classpath/a C:\\Users\\YOUR_USER\\AppData\\Roaming\\WorldPainter\\plugins\\MacroMachine-Plugin\\Macro-Machine-Plugin-${releaseVersion}.jar`));
+  assert.match(manual, /Back up.*worldpainter\.vmoptions/);
+  assert.match(manual, /Do not put the JAR directly in the plugins folder/);
+  assert.match(manual, /leave all other VM options unchanged/);
+  assert.match(manual, /For Linux and macOS/);
+  assert.ok(start.indexOf('id="install"') < start.indexOf('id="install-manually"'));
+  assert.ok(start.indexOf('id="install-manually"') < start.indexOf('id="first-macro"'));
+});
+
+test('the cleanup link in the Windows uninstaller points at an existing documentation section', async () => {
+  const script = await readFile(join(root, '../installer/windows/MacroMachine.iss'), 'utf8');
+  const link = script.match(/#define CleanupUrl "https:\/\/ir0nsight\.github\.io\/MacroMachine-WpPlugin\/([\w-]+\.html)#([\w-]+)"/);
+  assert.ok(link, 'CleanupUrl');
+  assert.ok(html.get(link[1])?.includes(`id="${link[2]}"`), `${link[1]}#${link[2]}`);
+});
+
+test('getting started download panel offers release and optional macros buttons', () => {
+  const panel = html.get('get-started.html').match(/<section class="download-panel" id="download">([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(panel);
+  assert.ok(panel.includes(`<a class="button button-primary" href="${downloads.releases}">GitHub release page</a>`));
+  assert.ok(panel.includes(`<a class="button button-primary" href="${downloads.macros}">Download default macros.zip</a>`));
+  assert.doesNotMatch(panel, /In development since/);
+  assert.doesNotMatch(panel, /public releases listed on GitHub|Help and bug reports are welcome|a GitHub account is not required/);
 });
 
 test('documentation is discoverable and every feature section has a direct contents link', () => {
@@ -229,7 +266,7 @@ test('landing uses a plain introduction, project facts, one tool catalog, and pr
   assert.ok(home.indexOf('class="intro-facts wrap"') < home.indexOf('id="tools"'));
   assert.ok(home.indexOf('id="tools"') < home.indexOf('id="project"'));
   assert.match(home, /<div class="home-preview" role="group"/);
-  assert.ok(home.includes(`id="download"><a class="button button-primary" href="${downloads.installer}"`));
+  assert.ok(home.includes('id="download"><a class="button button-primary" href="get-started.html"'));
   assert.equal([...home.matchAll(/<button[^>]*disabled/g)].length, 0);
   for (const content of html.values()) assert.doesNotMatch(content, /closing-cta|cta-orbit|world-window|window-chrome|art-ribbon|floating-label|gradient-text|card-arrow/);
   for (const feature of features) {
@@ -344,12 +381,13 @@ test('landing describes missing capabilities, not a World Machine integration', 
   assert.match(home, /<meta name="description" content="[^"]*reusable global operations/);
 });
 
-test('download areas link to the exact version-specific installer report without fabricated scan counts', () => {
+test('installer report appears on the installation page, not the landing page', () => {
   // SHA-256 of MacroMachine-Setup-0.4.21.exe as published in that release's SHA256SUMS.txt
   assert.equal(installerReport.sha256, '0d1799cb3529690c2c69a8001c123fb8ec05b1b424c19d22b41dfb17a64b38ff');
   assert.ok(installerReport.url.includes(`/file/${installerReport.sha256}/`));
   assert.ok(installerReport.fileName.includes(installerReport.version));
-  for (const page of ['index.html', 'get-started.html']) {
+  assert.doesNotMatch(html.get('index.html'), /Windows installer, version|ready-made macros|installer-report|Installer file and SHA-256|download-note/);
+  for (const page of ['get-started.html']) {
     const content = html.get(page);
     assert.ok(content.includes(`href="${installerReport.url}"`));
     assert.ok(content.includes(installerReport.sha256));
@@ -439,7 +477,7 @@ test('each page has exactly one H1, unique IDs, a title, language, and a descrip
   }
 });
 
-test('every download button points to the latest release: the plugin version in pom.xml', async () => {
+test('landing download leads to installation and release assets use the plugin version in pom.xml', async () => {
   const pom = await readFile(join(root, '../pom.xml'), 'utf8');
   assert.equal(releaseVersion, readReleaseVersion(pom));
   assert.equal(downloads.installer, `${repository}/releases/download/release-${releaseVersion}/MacroMachine-Setup-${releaseVersion}.exe`);
@@ -447,7 +485,8 @@ test('every download button points to the latest release: the plugin version in 
   assert.throws(() => readReleaseVersion('<project/>'), /plugin version/);
   for (const page of ['index.html', 'get-started.html']) {
     const content = html.get(page);
-    assert.ok(content.includes(`<a class="button button-primary" href="${downloads.installer}"`), page);
+    const target = page === 'index.html' ? 'get-started.html' : downloads.installer;
+    assert.ok(content.includes(`<a class="button button-primary" href="${target}"`), page);
     assert.doesNotMatch(content, /<button[^>]*disabled[^>]*aria-describedby="download-note"/, page);
     assert.doesNotMatch(content, /[Pp]laceholder/, page);
     assert.doesNotMatch(content, /href="#"/, page);
@@ -459,7 +498,7 @@ test('every download button points to the latest release: the plugin version in 
   for (const [name, content] of [...html, ['README.md', readme]]) {
     for (const [link, version, file] of content.matchAll(/releases\/download\/release-([^/"')\s]+)\/([^"')\s]+)/g)) {
       assert.equal(version, releaseVersion, `${name}: ${link}`);
-      assert.ok([`MacroMachine-Setup-${releaseVersion}.exe`, 'default-macros.zip'].includes(file), `${name}: ${link}`);
+      assert.ok([`MacroMachine-Setup-${releaseVersion}.exe`, `Macro-Machine-Plugin-${releaseVersion}.jar`, 'default-macros.zip'].includes(file), `${name}: ${link}`);
     }
   }
 });
@@ -480,7 +519,7 @@ test('project facts explain price, access, licensing, release history, and suppo
 });
 
 test('development history describes the continuous project since 2024', () => {
-  for (const name of ['index.html', 'get-started.html']) {
+  for (const name of ['index.html']) {
     const content = html.get(name);
     assert.ok(content.includes(`In development since ${projectFacts.developmentSince}`));
     assert.match(content, /In development since 2024(?:\.|<)/);

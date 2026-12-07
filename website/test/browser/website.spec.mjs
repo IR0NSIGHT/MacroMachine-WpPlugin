@@ -4,6 +4,38 @@ import { installerReport, downloads } from '../../src/content.mjs';
 
 const pages = ['index', 'citylayer', 'paths', '3d-preview', 'macros', 'gradient-editor', 'filters', 'get-started', 'documentation'];
 
+test('installation tabs show one method and support keyboard navigation and direct links', async ({ page }) => {
+  await page.goto('/get-started.html');
+  const setup = page.getByRole('tab', { name: 'Install with windows setup', exact: true });
+  const jar = page.getByRole('tab', { name: 'Install .jar manually', exact: true });
+  await expect(setup).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#install')).toBeVisible();
+  await expect(page.locator('#install-manually')).toBeHidden();
+  await jar.click();
+  await expect(jar).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#install')).toBeHidden();
+  await expect(page.locator('#install-manually')).toBeVisible();
+  await jar.press('ArrowLeft');
+  await expect(setup).toBeFocused();
+  await expect(page.locator('#install')).toBeVisible();
+  await setup.press('End');
+  await expect(jar).toBeFocused();
+  await jar.press('Home');
+  await expect(setup).toBeFocused();
+  await setup.press('ArrowLeft');
+  await expect(jar).toBeFocused();
+  await jar.press('ArrowRight');
+  await expect(setup).toBeFocused();
+  await page.locator('.start-aside a[href="#install-manually"]').click();
+  await expect(page.locator('#install-manually')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#install-manually')).toBeVisible();
+  await expect(page.locator('#install')).toBeHidden();
+  await page.locator('.start-aside a[href="#install"]').click();
+  await expect(page.locator('#install')).toBeVisible();
+  await expect(page.locator('#install-manually')).toBeHidden();
+});
+
 test('documentation directly opens each tool and allows switching tools without returning to the index', async ({ page }) => {
   await page.goto('/documentation.html');
   for (const [name, slug] of [['3D Preview', '3d-preview'], ['Path Tool', 'paths'], ['CityLayer', 'citylayer'], ['Macros', 'macros']]) {
@@ -45,7 +77,10 @@ test('macro references are nested documentation with a breadcrumb back to the Ma
 test('installer report links and expandable checksums are available without browser API requests', async ({ page }) => {
   const apiRequests = [];
   page.on('request', (request) => { if (request.url().startsWith('https://www.virustotal.com/api/')) apiRequests.push(request.url()); });
-  for (const slug of ['index', 'get-started']) {
+  await page.goto('/');
+  await expect(page.locator('.intro-download')).not.toContainText(/Windows installer|ready-made macros|VirusTotal|SHA-256/);
+  await expect(page.locator('.installer-report')).toHaveCount(0);
+  for (const slug of ['get-started']) {
     await page.goto(`/${slug}.html`);
     const report = page.locator('.installer-report');
     await expect(report.getByRole('link', { name: `VirusTotal report for installer ${installerReport.version}`, exact: true })).toHaveAttribute('href', installerReport.url);
@@ -88,10 +123,12 @@ test('CityLayer sample downloads directly with its creator and source visible', 
   expect((await response.body()).length).toBeGreaterThan(0);
 });
 
-test('first-use guide leads with Auto Update and support offers a reusable report', async ({ page }) => {
-  await page.goto('/get-started.html#first-preview');
-  await expect(page.locator('#first-preview')).toContainText(/enable Auto Update/i);
-  await expect(page.locator('#requirements')).toContainText('WorldPainter must run Java');
+test('installation guide offers prerequisite downloads and support offers a reusable report', async ({ page }) => {
+  await page.goto('/get-started.html#requirements');
+  await expect(page.locator('#requirements')).toContainText('Java 21 or newer');
+  await expect(page.getByRole('link', { name: 'Download WorldPainter', exact: true })).toHaveAttribute('href', 'https://www.worldpainter.net/');
+  await expect(page.getByRole('link', { name: 'Download Java 25 LTS', exact: true })).toHaveAttribute('href', 'https://adoptium.net/temurin/releases/?version=25');
+  await expect(page.locator('#first-preview')).toHaveCount(0);
   await page.goto('/documentation.html#help');
   await expect(page.locator('.report-template')).toContainText('When I [action or steps]');
   await expect(page.locator('.report-template')).toContainText('Instead, [what actually happens]');
@@ -191,11 +228,14 @@ test('guide image dialogs restore focus when closed', async ({ page }) => {
   await expect(image).toBeFocused();
 });
 
-test('download buttons link to the latest installer and feature links lead to real pages', async ({ page }) => {
+test('landing download opens installation and feature links lead to real pages', async ({ page }) => {
   await page.goto('/get-started.html');
   await expect(page.getByRole('link', { name: 'Download for Windows', exact: true })).toHaveAttribute('href', downloads.installer);
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Download MacroMachine', exact: true })).toHaveAttribute('href', downloads.installer);
+  await page.getByRole('link', { name: 'Install MacroMachine', exact: true }).click();
+  await expect(page).toHaveURL(/get-started\.html$/);
+  await expect(page.getByRole('link', { name: 'Download for Windows', exact: true })).toHaveAttribute('href', downloads.installer);
+  await page.goto('/');
   await page.locator('.feature-card[href="citylayer.html"]').click();
   await expect(page).toHaveURL(/citylayer\.html$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('CityLayer guide');
