@@ -8,8 +8,8 @@
 
 A WorldPainter plugin: reusable macros of global operations, CityLayer for placing schematics, the Path Tool for roads and rivers, and a live 3D export preview.
 
-<a href="https://github.com/IR0NSIGHT/MacroMachine-WpPlugin/releases/download/release-0.4.22/MacroMachine-Setup-0.4.22.exe"><img src="https://img.shields.io/badge/DOWNLOAD-MacroMachine_Installer-2ea44f?style=for-the-badge&logo=windows" alt="Download MacroMachine installer" height="40"></a>
-<a href="https://github.com/IR0NSIGHT/MacroMachine-WpPlugin/releases/download/release-0.4.22/default-macros.zip"><img src="https://img.shields.io/badge/DOWNLOAD-Ready--made_macros-2ea44f?style=for-the-badge" alt="Download ready-made macros" height="40"></a>
+<a href="https://ir0nsight.github.io/MacroMachine-WpPlugin/get-started.html#download"><img src="https://img.shields.io/badge/DOWNLOAD-MacroMachine_Installer-2ea44f?style=for-the-badge&logo=windows" alt="Download MacroMachine installer" height="40"></a>
+<a href="https://ir0nsight.github.io/MacroMachine-WpPlugin/get-started.html#first-macro"><img src="https://img.shields.io/badge/DOWNLOAD-Ready--made_macros-2ea44f?style=for-the-badge" alt="Download ready-made macros" height="40"></a>
 
 Help and bug reports: [Discord](https://discord.gg/9kRJEMfGeE) or [GitHub Issues](https://github.com/IR0NSIGHT/MacroMachine-WpPlugin/issues).
 

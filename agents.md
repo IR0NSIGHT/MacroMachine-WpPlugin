@@ -70,7 +70,7 @@ Troubleshooting
 
 Versioning and release process
 
-1. Update the project version in the root `pom.xml` using the next numeric version, for example `0.4.14` to `0.4.15`. In the same commit, change both DOWNLOAD button links in `README.md` to the new version (Maven Test fails otherwise).
+1. Update the project version in the root `pom.xml` using the next numeric version, for example `0.4.14` to `0.4.15`. The DOWNLOAD buttons in `README.md` link to the website and need no change.
 2. Verify the resolved Maven version with `mvn help:evaluate "-Dexpression=project.version" -q -DforceStdout`.
 3. Commit the version change and merge it into `master`.
 4. The `merge-release` GitHub Actions workflow compares the `master` version with the `release` branch. When it changes, the workflow creates and pushes the `release-X.Y.Z` tag, then updates the `release` branch to match `master`.

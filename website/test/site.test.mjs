@@ -492,8 +492,11 @@ test('landing download leads to installation and release assets use the plugin v
     assert.doesNotMatch(content, /href="#"/, page);
   }
   const readme = await readFile(join(root, '../README.md'), 'utf8');
-  assert.ok(readme.includes(downloads.installer), 'README installer button');
-  assert.ok(readme.includes(downloads.macros), 'README macros button');
+  // README buttons lead to the website, which links the current release
+  for (const id of ['download', 'first-macro']) {
+    assert.ok(readme.includes(`href="https://ir0nsight.github.io/MacroMachine-WpPlugin/get-started.html#${id}"`), `README button #${id}`);
+    assert.ok(html.get('get-started.html').includes(`id="${id}"`), `get-started.html#${id}`);
+  }
   // no download link anywhere names another release
   for (const [name, content] of [...html, ['README.md', readme]]) {
     for (const [link, version, file] of content.matchAll(/releases\/download\/release-([^/"')\s]+)\/([^"')\s]+)/g)) {
