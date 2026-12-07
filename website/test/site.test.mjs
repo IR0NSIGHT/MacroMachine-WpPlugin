@@ -117,6 +117,13 @@ test('the cleanup link in the Windows uninstaller points at an existing document
   assert.ok(html.get(link[1])?.includes(`id="${link[2]}"`), `${link[1]}#${link[2]}`);
 });
 
+test('installation downloads are offered only on the installation page', async () => {
+  const readme = await readFile(join(root, '../README.md'), 'utf8');
+  for (const [name, content] of [...html, ['README.md', readme]]) {
+    if (name !== 'get-started.html') assert.doesNotMatch(content, /\/releases\/(download|latest)/, name);
+  }
+});
+
 test('getting started download panel offers release and optional macros buttons', () => {
   const panel = html.get('get-started.html').match(/<section class="download-panel" id="download">([\s\S]*?)<\/section>/)?.[1];
   assert.ok(panel);

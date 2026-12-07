@@ -68,6 +68,12 @@ Troubleshooting
 - Formatting issues reported by `oxfmt` — run the formatter without `--check` to auto-apply fixes or run `npm run fmt` if present.
 - Lint failures — open the first error reported by the linter and suggest minimal code changes.
 
+Downloads
+
+- Installation downloads (Windows installer, plugin JAR, default macros) are offered ONLY on the website's installation page, `get-started.html`, next to the instructions.
+- Everywhere else (README, other website pages, the installer, posts and release texts) link to that page, never to a release file.
+- `website/test/site.test.mjs` enforces this for the website and `README.md`.
+
 Versioning and release process
 
 1. Update the project version in the root `pom.xml` using the next numeric version, for example `0.4.14` to `0.4.15`. The DOWNLOAD buttons in `README.md` link to the website and need no change.
