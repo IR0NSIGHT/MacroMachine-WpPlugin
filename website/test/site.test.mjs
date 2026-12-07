@@ -110,6 +110,13 @@ test('manual Windows installation offers the versioned JAR and safe VM options i
   assert.ok(start.indexOf('id="install-manually"') < start.indexOf('id="first-macro"'));
 });
 
+test('the cleanup link in the Windows uninstaller points at an existing documentation section', async () => {
+  const script = await readFile(join(root, '../installer/windows/MacroMachine.iss'), 'utf8');
+  const link = script.match(/#define CleanupUrl "https:\/\/ir0nsight\.github\.io\/MacroMachine-WpPlugin\/([\w-]+\.html)#([\w-]+)"/);
+  assert.ok(link, 'CleanupUrl');
+  assert.ok(html.get(link[1])?.includes(`id="${link[2]}"`), `${link[1]}#${link[2]}`);
+});
+
 test('getting started download panel offers release and optional macros buttons', () => {
   const panel = html.get('get-started.html').match(/<section class="download-panel" id="download">([\s\S]*?)<\/section>/)?.[1];
   assert.ok(panel);
