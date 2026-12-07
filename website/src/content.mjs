@@ -22,6 +22,7 @@ export const releaseVersion = readReleaseVersion(readFileSync(new URL('../../pom
 /** Direct downloads from the latest release: every download button links here. */
 export const downloads = {
   installer: `${repository}/releases/download/release-${releaseVersion}/MacroMachine-Setup-${releaseVersion}.exe`,
+  jar: `${repository}/releases/download/release-${releaseVersion}/Macro-Machine-Plugin-${releaseVersion}.jar`,
   macros: `${repository}/releases/download/release-${releaseVersion}/default-macros.zip`,
   releases: `${repository}/releases/latest`,
 };

@@ -21,6 +21,50 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+const installTabs = document.querySelector('.install-tabs');
+if (installTabs) {
+  const tabs = [...installTabs.querySelectorAll('[role="tab"]')];
+  const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls')));
+  function selectInstallTab(index, focus = false) {
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+      panels[i].hidden = i !== index;
+    });
+    if (focus) tabs[index].focus();
+  }
+  function selectInstallHash() {
+    const index = panels.findIndex((panel) => `#${panel.id}` === location.hash);
+    if (index !== -1) selectInstallTab(index);
+  }
+  panels.forEach((panel, i) => {
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tabs[i].id);
+    panel.tabIndex = 0;
+  });
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => {
+      selectInstallTab(index);
+      history.replaceState(null, '', `#${panels[index].id}`);
+    });
+    tab.addEventListener('keydown', (event) => {
+      let next;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+      if (event.key === 'Home') next = 0;
+      if (event.key === 'End') next = tabs.length - 1;
+      if (next === undefined) return;
+      event.preventDefault();
+      selectInstallTab(next, true);
+      history.replaceState(null, '', `#${panels[next].id}`);
+    });
+  });
+  window.addEventListener('hashchange', selectInstallHash);
+  selectInstallTab(0);
+  selectInstallHash();
+  installTabs.hidden = false;
+}
+
 const hero = document.querySelector('.home-preview');
 if (hero) {
   const slides = [...hero.querySelectorAll('[data-hero-slide]')];

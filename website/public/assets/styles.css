@@ -197,8 +197,17 @@ figcaption { color: var(--muted); font-size: var(--font-caption); line-height: 1
 .start-aside a:hover { color: var(--text); }
 .start-content > section { padding-block: 48px; border-top: 1px solid var(--line); }
 .start-content p { color: var(--muted); max-width: 75ch; }
+.start-content #requirements li { margin-block: 12px; }
 .start-content > .download-panel { padding: 28px; border: 1px solid var(--border); background: var(--surface); }
 .start-content .small-note { font-size: var(--font-caption); }
+.download-alternatives { display: flex; flex-wrap: wrap; gap: 12px; }
+.install-tabs:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 48px; border-bottom: 1px solid var(--line); }
+.install-tabs [role="tab"] { padding: 14px 18px; border: 1px solid var(--border); border-bottom: 3px solid transparent; background: var(--surface); color: var(--muted); font: inherit; cursor: pointer; }
+.install-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--swing-selection); }
+.install-tabs [role="tab"]:hover { color: var(--text); }
+.install-tabs [role="tab"]:focus-visible { outline: 2px solid var(--swing-selection); outline-offset: 3px; }
+.start-content > [role="tabpanel"] { border-top: 0; padding-top: 28px; }
+.start-content [role="tabpanel"] pre { max-width: 100%; overflow-x: auto; }
 .start-content .screenshot { max-width: 520px; margin-block: 25px; }
 .doc-task-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .doc-task-grid > section { min-width: 0; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
