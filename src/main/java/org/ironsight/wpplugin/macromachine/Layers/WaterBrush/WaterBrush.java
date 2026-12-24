@@ -21,6 +21,7 @@ import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
 import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
+import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.NumericInput;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.WorldPainterView;
@@ -48,6 +49,8 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             new HelpItem("Ctrl + left click",
                     "Pick the Flatten target: the terrain height on dry land; on water choose terrain height or water surface"),
             new HelpItem("Tab", "Switch between Raise/Lower and Flatten"),
+            new HelpItem("Type a number",
+                    "Flatten: the target height; with Set default water level open: the new level. Enter confirms, Esc restores"),
             new HelpItem("Auto target",
                     "Each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
             new HelpItem("Fluid menu", "Keep the fluid type, or make the brushed water water or lava"),
@@ -85,6 +88,13 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     /** The map block under the mouse, or null when the mouse is not on the map. */
     private Point cursorWorld;
     private JPanel operationPanel;
+    /** The open panel's default water level field and its Apply. */
+    private JSpinner defaultLevelField;
+    private Runnable applyOperation;
+    /** A number being typed over the map, the field it edits and that field's value before. */
+    private NumericInput typing;
+    private JSpinner typingField;
+    private int typingRevert;
 
     private final PathTool.DropdownButton waterButton = new PathTool.DropdownButton("Water");
     private final JToggleButton raiseLowerButton = new JToggleButton("Raise/Lower");
@@ -294,6 +304,8 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 
     void setMode(Mode mode) {
         this.mode = mode;
+        if (typingField == targetSpinner)
+            typing = null;
         syncButtons();
         overlay.refresh();
         overlay.showTransientInfoText(mode == Mode.FLATTEN ? "Flatten" : "Raise/Lower", INFO_MS);
@@ -406,6 +418,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         var level = OverlayStyle.spinner(new JSpinner(
                 new SpinnerNumberModel(current, dimension.getMinHeight(), dimension.getMaxHeight() - 1, 1)));
         level.setName("WaterBrush.DefaultLevel");
+        defaultLevelField = level;
         var move = new JCheckBox("Move the water along");
         move.setName("WaterBrush.MoveWater");
         move.setToolTipText("Raising: every column gets at least the new level. "
@@ -429,6 +442,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                         + "Existing water stays where it is unless you move it along.",
                 controls, note, this::closeOperation,
                 () -> applyDefaultWaterLevel((Integer) level.getValue(), move.isSelected()));
+        applyOperation = () -> applyDefaultWaterLevel((Integer) level.getValue(), move.isSelected());
         overlay.showOperationPanel(operationPanel);
     }
 
@@ -446,8 +460,12 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     void closeOperation() {
         if (operationPanel == null)
             return;
+        if (typingField == defaultLevelField)
+            typing = null;
         overlay.hideOperationPanel(operationPanel);
         operationPanel = null;
+        defaultLevelField = null;
+        applyOperation = null;
         overlay.repaint();
     }
 
@@ -467,17 +485,76 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 
     // ---- keys ----
 
-    /** Tab switches Raise/Lower and Flatten while the mouse is on the map. */
+    /**
+     * Keys over the map, as in the Path Tool: typing a number edits the open
+     * panel's default water level or, in Flatten, the target (Enter confirms,
+     * Escape restores); Enter / Escape apply / cancel the open panel; Tab switches
+     * Raise/Lower and Flatten.
+     */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        boolean tab = event.getKeyCode() == KeyEvent.VK_TAB || event.getKeyChar() == '\t';
-        if (!tab || event.getModifiersEx() != 0 || !isActive() || overlayView == null || cursorWorld == null)
+        if (!isActive() || overlayView == null)
             return false;
         Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
         if (focus != null && focus.isShowing() && !PathTool.allowsMapShortcut(overlayView, focus))
             return false;
-        if (event.getID() == KeyEvent.KEY_PRESSED)
+        if (typing != null) {
+            if (event.getID() == KeyEvent.KEY_TYPED)
+                return true; // typed characters belong to the number
+            return event.getID() != KeyEvent.KEY_PRESSED || handleTyping(event);
+        }
+        if (event.getID() != KeyEvent.KEY_PRESSED)
+            return event.getID() == KeyEvent.KEY_TYPED && event.getKeyChar() == '\t' && cursorWorld != null;
+        int code = event.getKeyCode();
+        if (operationPanel != null && (code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE)) {
+            if (code == KeyEvent.VK_ENTER)
+                applyOperation.run();
+            else
+                closeOperation();
+            return true;
+        }
+        if (cursorWorld == null || event.isControlDown() || event.isAltDown() || event.isMetaDown())
+            return false;
+        if (NumericInput.startsTyping(code, event.getKeyChar())) {
+            JSpinner field = operationPanel != null ? defaultLevelField : mode == Mode.FLATTEN ? targetSpinner : null;
+            if (field == null)
+                return false;
+            typing = new NumericInput();
+            typingField = field;
+            typingRevert = (Integer) field.getValue();
+            return handleTyping(event);
+        }
+        if (code == KeyEvent.VK_TAB && !event.isShiftDown()) {
             setMode(mode == Mode.RAISE_LOWER ? Mode.FLATTEN : Mode.RAISE_LOWER);
+            return true;
+        }
+        return false;
+    }
+
+    /** One key while typing a number; other keys do nothing until Enter or Escape. */
+    private boolean handleTyping(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE) {
+            if (code == KeyEvent.VK_ESCAPE)
+                typingField.setValue(typingRevert);
+            boolean panelField = typingField == defaultLevelField;
+            typing = null;
+            typingField = null;
+            // Enter on the panel's number applies the panel, as in the Path Tool
+            if (code == KeyEvent.VK_ENTER && panelField)
+                applyOperation.run();
+            overlay.repaint();
+            return true;
+        }
+        if (typing.handleKey(code, event.getKeyChar(), event.isControlDown())) {
+            var model = (SpinnerNumberModel) typingField.getModel();
+            long typed = Math.round(typing.edited() ? typing.apply(typingRevert) : typingRevert);
+            typingField.setValue((int) Math.clamp(typed, (Integer) model.getMinimum(), (Integer) model.getMaximum()));
+            // a typed target is meant for the following strokes
+            if (typingField == targetSpinner)
+                autoButton.setSelected(false);
+            overlay.repaint();
+        }
         return true;
     }
 
@@ -497,8 +574,11 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         return fluid + " · Depth " + (level - terrain) + " · Surface Y " + level + " · Terrain Y " + terrain;
     }
 
-    /** How to use the current mode: the header at the top centre. */
+    /** How to use the current mode, or the number being typed: the header at the top centre. */
     String header() {
+        if (typing != null)
+            return (typingField == targetSpinner ? "Flatten target Y: " : "Default water level: ")
+                    + typing.display(Integer.toString(typingRevert)) + "   (Enter / Esc)";
         if (mode == Mode.RAISE_LOWER)
             return "Left: raise water · Right: lower water";
         String to = autoButton.isSelected() ? "the surface where the stroke starts" : "Y " + target();

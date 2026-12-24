@@ -102,6 +102,8 @@ public enum HelpCatalog {
                     new HelpItem("Ctrl + left click",
                             "Pick the Flatten target: the terrain height on dry land; on water choose terrain height or water surface"),
                     new HelpItem("Tab", "Switch between Raise/Lower and Flatten"),
+                    new HelpItem("Type a number",
+                            "Flatten: the target height; with Set default water level open: the new level. Enter confirms, Esc restores"),
                     new HelpItem("Auto target",
                             "Each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
                     new HelpItem("Fluid menu", "Keep the fluid type, or make the brushed water water or lava"),
