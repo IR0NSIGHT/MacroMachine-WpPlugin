@@ -1,12 +1,12 @@
 package org.ironsight.wpplugin.macromachine.Layers;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.LayerProvider;
 import org.pepsoft.worldpainter.CustomLayerController;
 import org.pepsoft.worldpainter.layers.CustomLayer;
@@ -81,14 +81,30 @@ public class CustomLayerControllerWrapper implements LayerProvider
         if (!(layer instanceof CustomLayer customLayer))
             return;
 
+        CustomLayerController layerController = getController();
+        if (layerController == null) {
+            System.err.println("Failed to register custom layer " + customLayer.getId() + ": WorldPainter is not running");
+            return;
+        }
+        // registration builds palette frames, so it runs on the EDT; macros call this from a worker thread
+        SwingUtilities.invokeLater(() -> register(layerController, customLayer));
+    }
+
+    /** Registers the layer unless an earlier queued call already did. Must run on the EDT. */
+    private static void register(CustomLayerController layerController, CustomLayer customLayer) {
         try {
-            Class<?> appClass = Class.forName("org.pepsoft.worldpainter.App");
-            Method registerMethod = appClass.getDeclaredMethod("registerCustomLayer", CustomLayer.class, boolean.class);
-            registerMethod.setAccessible(true); // bypass access checks
-            registerMethod.invoke(getController(), customLayer, true);
-        } catch (ClassNotFoundException | NoSuchMethodException | IllegalAccessException | InvocationTargetException
-                | NullPointerException e) {
-            System.err.println("Failed to register custom layer: " + e);
+            Method getLayers = CustomLayerController.class.getDeclaredMethod("getCustomLayers");
+            getLayers.setAccessible(true);
+            List<?> registered = (List<?>) getLayers.invoke(layerController);
+            if (registered.stream().anyMatch(l -> ((CustomLayer) l).getId().equals(customLayer.getId())))
+                return;
+            // package-private in WorldPainter: void registerCustomLayer(CustomLayer layer, boolean activate)
+            Method registerMethod = CustomLayerController.class.getDeclaredMethod("registerCustomLayer",
+                    CustomLayer.class, boolean.class);
+            registerMethod.setAccessible(true);
+            registerMethod.invoke(layerController, customLayer, true);
+        } catch (ReflectiveOperationException e) {
+            System.err.println("Failed to register custom layer " + customLayer.getId() + ": " + e);
         }
     }
 
