@@ -83,14 +83,19 @@ public class CustomLayerControllerWrapper implements LayerProvider
 
         CustomLayerController layerController = getController();
         if (layerController == null) {
-            System.err.println("Failed to register custom layer " + customLayer.getId() + ": WorldPainter is not running");
+            System.err.println(
+                    "Failed to register custom layer " + customLayer.getId() + ": WorldPainter is not running");
             return;
         }
-        // registration builds palette frames, so it runs on the EDT; macros call this from a worker thread
+        // registration builds palette frames, so it runs on the EDT; macros call this
+        // from a worker thread
         SwingUtilities.invokeLater(() -> register(layerController, customLayer));
     }
 
-    /** Registers the layer unless an earlier queued call already did. Must run on the EDT. */
+    /**
+     * Registers the layer unless an earlier queued call already did. Must run on
+     * the EDT.
+     */
     private static void register(CustomLayerController layerController, CustomLayer customLayer) {
         try {
             Method getLayers = CustomLayerController.class.getDeclaredMethod("getCustomLayers");
@@ -98,7 +103,8 @@ public class CustomLayerControllerWrapper implements LayerProvider
             List<?> registered = (List<?>) getLayers.invoke(layerController);
             if (registered.stream().anyMatch(l -> ((CustomLayer) l).getId().equals(customLayer.getId())))
                 return;
-            // package-private in WorldPainter: void registerCustomLayer(CustomLayer layer, boolean activate)
+            // package-private in WorldPainter: void registerCustomLayer(CustomLayer layer,
+            // boolean activate)
             Method registerMethod = CustomLayerController.class.getDeclaredMethod("registerCustomLayer",
                     CustomLayer.class, boolean.class);
             registerMethod.setAccessible(true);

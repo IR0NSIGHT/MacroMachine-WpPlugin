@@ -13,10 +13,10 @@ import org.pepsoft.worldpainter.brushes.Brush;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
 
 /**
- * Development harness: the Water Brush's HUD on WorldPainter's own map view of a
- * default (Perlin noise) world. Paints a strip of raised water and a flattened
- * lake on dry land, then writes PNGs of the HUD in both modes, of its menus and
- * of the Set default water level panel. Usage:
+ * Development harness: the Water Brush's HUD on WorldPainter's own map view of
+ * a default (Perlin noise) world. Paints a strip of raised water and a
+ * flattened lake on dry land, then writes PNGs of the HUD in both modes, of its
+ * menus and of the Set default water level panel. Usage:
  * {@code WaterBrushScreenshot <output dir>}.
  */
 public final class WaterBrushScreenshot
@@ -174,7 +174,10 @@ public final class WaterBrushScreenshot
         }
     }
 
-    /** One stroke of {@code ticks} ticks at a block, as holding the mouse button does. */
+    /**
+     * One stroke of {@code ticks} ticks at a block, as holding the mouse button
+     * does.
+     */
     private static void stroke(WaterBrush brush, int x, int y, int ticks) {
         for (int tick = 0; tick < ticks; tick++)
             brush.tick(x, y, false, tick == 0, 1f);

@@ -264,7 +264,9 @@ class PreviewOperationTest
         public void setDrawBrush(boolean drawBrush) {
         }
 
-        /** WorldPainter 2.26's brush operations release map dragging when deactivated. */
+        /**
+         * WorldPainter 2.26's brush operations release map dragging when deactivated.
+         */
         private final MapDragControl mapDragControl = new MapDragControl() {
             private boolean inhibited;
 
