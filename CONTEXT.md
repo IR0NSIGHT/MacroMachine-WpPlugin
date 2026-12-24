@@ -28,7 +28,7 @@ The map tool that paints water with the brush, in one of two modes: Raise/Lower 
 _Avoid_: water level tool, flood brush
 
 **Raise/Lower**:
-The Water Brush mode that adds or removes water depth, so the water surface follows the terrain.
+The Water Brush mode that raises or lowers the water from the water surface (or terrain, if dry) under the cursor, keeping the brushed water level with that point.
 
 **Flatten**:
 The Water Brush mode that pulls the water surface toward the flatten target, producing a level surface regardless of the terrain.

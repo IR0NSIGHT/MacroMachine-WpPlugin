@@ -36,22 +36,53 @@ class WaterStrokeTest
         return dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y);
     }
 
+    /**
+     * One Raise/Lower tick with the cursor on {@code (cx, cy)}, full brush strength
+     * on the cursor and on {@code columns} ({x, y} pairs).
+     */
+    private static void raiseLower(WaterStroke stroke, int cx, int cy, float blocks, boolean lower, int[]... columns) {
+        float level = stroke.raiseLowerLevel(cx, cy, blocks, lower);
+        var direction = lower ? Direction.DOWN : Direction.UP;
+        stroke.flatten(cx, cy, 1f, level, direction);
+        for (int[] column : columns)
+            stroke.flatten(column[0], column[1], 1f, level, direction);
+    }
+
     @Test
-    void raisingDryLandStartsAtTheTerrain() {
-        new WaterStroke(dimension, Fluid.KEEP).raiseLower(10, 10, 1f, false);
+    void raisingDryLandStartsAtTheTerrainUnderTheCursor() {
+        raiseLower(new WaterStroke(dimension, Fluid.KEEP), 10, 10, 1f, false);
         assertEquals(TERRAIN + 1, dimension.getWaterLevelAt(10, 10), "one block of water, not 62 + 1");
+    }
+
+    @Test
+    void raisedWaterIsLevelWithTheCursorNotWithEachColumnsTerrain() {
+        dimension.setHeightAt(11, 10, 65); // lower, still dry
+        dimension.setWaterLevelAt(12, 10, 80); // higher water
+        raiseLower(new WaterStroke(dimension, Fluid.KEEP), 10, 10, 2f, false, new int[]{11, 10}, new int[]{12, 10});
+        assertEquals(TERRAIN + 2, dimension.getWaterLevelAt(10, 10));
+        assertEquals(TERRAIN + 2, dimension.getWaterLevelAt(11, 10), "level with the cursor, not 65 + 2");
+        assertEquals(80, dimension.getWaterLevelAt(12, 10), "raising never lowers higher water");
+    }
+
+    @Test
+    void loweringPullsOnlyHigherWaterDownToTheCursorLevel() {
+        dimension.setWaterLevelAt(10, 10, 75);
+        dimension.setWaterLevelAt(11, 10, 73);
+        raiseLower(new WaterStroke(dimension, Fluid.KEEP), 10, 10, 1f, true, new int[]{11, 10});
+        assertEquals(74, dimension.getWaterLevelAt(10, 10));
+        assertEquals(73, dimension.getWaterLevelAt(11, 10), "lowering never raises lower water");
     }
 
     @Test
     void fractionsAddUpWithinAStrokeAndAreDroppedAfterIt() {
         var stroke = new WaterStroke(dimension, Fluid.KEEP);
-        stroke.raiseLower(10, 10, 0.2f, false);
-        stroke.raiseLower(10, 10, 0.2f, false);
+        raiseLower(stroke, 10, 10, 0.2f, false);
+        raiseLower(stroke, 10, 10, 0.2f, false);
         assertFalse(WaterStroke.isWet(dimension, 10, 10), "0.4 blocks round to nothing");
-        stroke.raiseLower(10, 10, 0.2f, false);
+        raiseLower(stroke, 10, 10, 0.2f, false);
         assertEquals(TERRAIN + 1, dimension.getWaterLevelAt(10, 10), "0.6 blocks round to one");
 
-        new WaterStroke(dimension, Fluid.KEEP).raiseLower(10, 10, 0.2f, false);
+        raiseLower(new WaterStroke(dimension, Fluid.KEEP), 10, 10, 0.2f, false);
         assertEquals(TERRAIN + 1, dimension.getWaterLevelAt(10, 10), "the next stroke starts at the stored level");
     }
 
@@ -59,14 +90,14 @@ class WaterStrokeTest
     void loweringToTheTerrainRemovesWaterAndLavaCompletely() {
         dimension.setWaterLevelAt(10, 10, 75);
         dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, 10, 10, true);
-        new WaterStroke(dimension, Fluid.KEEP).raiseLower(10, 10, 5f, true);
+        raiseLower(new WaterStroke(dimension, Fluid.KEEP), 10, 10, 5f, true);
         assertEquals(MIN, dimension.getWaterLevelAt(10, 10));
         assertFalse(lava(10, 10));
     }
 
     @Test
     void loweringDryLandChangesNothing() {
-        new WaterStroke(dimension, Fluid.KEEP).raiseLower(10, 10, 5f, true);
+        raiseLower(new WaterStroke(dimension, Fluid.KEEP), 10, 10, 5f, true);
         assertEquals(62, dimension.getWaterLevelAt(10, 10));
     }
 
@@ -116,7 +147,7 @@ class WaterStrokeTest
     }
 
     @Test
-    void flatWaterOverSlopedTerrainIsLevelAndRaisedWaterFollowsTheTerrain() {
+    void flatWaterOverSlopedTerrainIsLevel() {
         dimension.setHeightAt(30, 30, 60);
         dimension.setHeightAt(31, 30, 66);
         var flatten = new WaterStroke(dimension, Fluid.KEEP);
@@ -124,25 +155,16 @@ class WaterStrokeTest
         flatten.flatten(31, 30, 1f, 68, Direction.BOTH);
         assertEquals(68, dimension.getWaterLevelAt(30, 30));
         assertEquals(68, dimension.getWaterLevelAt(31, 30));
-
-        // both dry (stored level 62 lies under the terrain)
-        dimension.setHeightAt(40, 40, 63);
-        dimension.setHeightAt(41, 40, 66);
-        var raise = new WaterStroke(dimension, Fluid.KEEP);
-        raise.raiseLower(40, 40, 2f, false);
-        raise.raiseLower(41, 40, 2f, false);
-        assertEquals(65, dimension.getWaterLevelAt(40, 40));
-        assertEquals(68, dimension.getWaterLevelAt(41, 40));
     }
 
     @Test
     void fluidSwitchSetsTheTypeOfBrushedWaterAndKeepLeavesIt() {
-        new WaterStroke(dimension, Fluid.LAVA).raiseLower(10, 10, 1f, false);
+        raiseLower(new WaterStroke(dimension, Fluid.LAVA), 10, 10, 1f, false);
         assertTrue(lava(10, 10), "Lava floods dry land with lava");
 
         dimension.setWaterLevelAt(20, 20, 75);
         dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, 20, 20, true);
-        new WaterStroke(dimension, Fluid.KEEP).raiseLower(20, 20, 1f, false);
+        raiseLower(new WaterStroke(dimension, Fluid.KEEP), 20, 20, 1f, false);
         assertTrue(lava(20, 20), "Keep leaves lava lava");
 
         new WaterStroke(dimension, Fluid.WATER).flatten(20, 20, 1f, 72, Direction.UP);

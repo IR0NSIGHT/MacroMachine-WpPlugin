@@ -44,7 +44,7 @@ public final class WaterBrushScreenshot
         }
         final Dimension world = dimension;
         final Point site = centre;
-        var view = new WorldPainter(world, ColourScheme.DEFAULT, new CustomBiomeManager());
+        var view = new HarnessView(world);
         var brush = new WaterBrush();
         SwingUtilities.invokeAndWait(() -> {
             var frame = new JFrame("Water Brush");
@@ -59,8 +59,8 @@ public final class WaterBrushScreenshot
             view.moveTo(site);
             brush.setView(view);
             Brush shape = SymmetricBrush.COSINE_CIRCLE.clone();
-            shape.setRadius(RADIUS);
             brush.setBrush(shape);
+            brush.setRadius(RADIUS); // as WorldPainter's radius control does
             brush.setLevel(0.5f);
             try {
                 brush.setActive(true);
@@ -97,6 +97,81 @@ public final class WaterBrushScreenshot
         SwingUtilities.invokeAndWait(brush::openDefaultWaterLevel);
         save(view, new File(out, "water-brush-default-level.png"));
         System.exit(0);
+    }
+
+    /**
+     * WorldPainter's map view without WorldPainter's main window: the brush and
+     * map-drag controls are App's otherwise, which needs the JIDE docking library
+     * (and JIDE then nags about its unsigned use).
+     */
+    private static final class HarnessView extends WorldPainter
+    {
+        private boolean dragInhibited;
+        private int radius = RADIUS, rotation;
+
+        HarnessView(Dimension dimension) {
+            super(dimension, ColourScheme.DEFAULT, new CustomBiomeManager());
+        }
+
+        @Override
+        public MapDragControl getMapDragControl() {
+            return new MapDragControl() {
+                @Override
+                public boolean isMapDraggingInhibited() {
+                    return dragInhibited;
+                }
+
+                @Override
+                public void setMapDraggingInhibited(boolean inhibited) {
+                    dragInhibited = inhibited;
+                }
+            };
+        }
+
+        @Override
+        public BrushControl getBrushControl() {
+            return new BrushControl() {
+                @Override
+                public int getRadius() {
+                    return radius;
+                }
+
+                @Override
+                public void setRadius(int newRadius) {
+                    radius = newRadius;
+                }
+
+                @Override
+                public void increaseRadius(int amount) {
+                    radius += amount;
+                }
+
+                @Override
+                public void increaseRadiusByOne() {
+                    radius++;
+                }
+
+                @Override
+                public void decreaseRadius(int amount) {
+                    radius = Math.max(0, radius - amount);
+                }
+
+                @Override
+                public void decreaseRadiusByOne() {
+                    decreaseRadius(1);
+                }
+
+                @Override
+                public int getRotation() {
+                    return rotation;
+                }
+
+                @Override
+                public void setRotation(int newRotation) {
+                    rotation = newRotation;
+                }
+            };
+        }
     }
 
     /** One stroke of {@code ticks} ticks at a block, as holding the mouse button does. */

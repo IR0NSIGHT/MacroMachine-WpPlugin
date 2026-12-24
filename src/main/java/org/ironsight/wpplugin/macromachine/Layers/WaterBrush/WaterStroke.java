@@ -37,15 +37,15 @@ final class WaterStroke
     }
 
     /**
-     * Adds {@code blocks} of water (removes them if {@code lower}). A dry column
-     * starts at its terrain, so water appears at once; lowering a dry column does
-     * nothing.
+     * The level Raise/Lower pulls the brush towards this tick, like WorldPainter's
+     * Raise Pyramid: the surface under the cursor (its terrain, if dry) moved by
+     * {@code blocks}. Every column then follows with {@link #flatten}, up only when
+     * raising and down only when lowering, so the water stays level with the
+     * cursor instead of following the terrain.
      */
-    void raiseLower(int x, int y, float blocks, boolean lower) {
-        float surface = surface(x, y);
-        if (lower && surface <= dimension.getIntHeightAt(x, y))
-            return;
-        write(x, y, lower ? surface - blocks : surface + blocks);
+    float raiseLowerLevel(int centreX, int centreY, float blocks, boolean lower) {
+        float surface = surface(centreX, centreY);
+        return lower ? surface - blocks : surface + blocks;
     }
 
     /**
@@ -53,7 +53,7 @@ final class WaterStroke
      * column's surface is its terrain. {@link Direction#UP} only raises,
      * {@link Direction#DOWN} only lowers.
      */
-    void flatten(int x, int y, float strength, int target, Direction direction) {
+    void flatten(int x, int y, float strength, float target, Direction direction) {
         float surface = surface(x, y);
         if ((direction == Direction.UP && target <= surface) || (direction == Direction.DOWN && target >= surface)) {
             if (isWet(dimension, x, y))
@@ -75,7 +75,8 @@ final class WaterStroke
         return dimension.getWaterLevelAt(x, y) > dimension.getIntHeightAt(x, y);
     }
 
-    private float surface(int x, int y) {
+    /** The surface this stroke built in a column, with its fractions, or its stored one. */
+    float surface(int x, int y) {
         Float surface = surfaces.get(key(x, y));
         return surface != null ? surface : surfaceOrTerrain(dimension, x, y);
     }

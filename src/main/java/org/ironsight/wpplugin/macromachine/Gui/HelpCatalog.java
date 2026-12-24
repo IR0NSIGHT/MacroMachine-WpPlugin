@@ -93,12 +93,12 @@ public enum HelpCatalog {
                                     new HelpItem("Transition multiplier / profile",
                                             "Width scale and falloff shape of path edges"))),
     WATER("water-brush", "Water Brush", """
-            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower adds or removes water depth, so the water follows the terrain. Flatten pulls the water surface to a target height, for level lakes and seas.
+            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height.
             """,
             List.of(new HelpItem("Left click / drag",
-                    "Raise/Lower: raise the water. Flatten: pull the water surface to the target (Raise/Lower to target: only raise)"),
+                    "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target (Raise/Lower to target: only raise)"),
                     new HelpItem("Right click / drag",
-                            "Raise/Lower: lower the water. Flatten: nothing (Raise/Lower to target: only lower)"),
+                            "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing (Raise/Lower to target: only lower)"),
                     new HelpItem("Ctrl + left click",
                             "Pick the Flatten target: the terrain height on dry land; on water choose terrain height or water surface"),
                     new HelpItem("Tab", "Switch between Raise/Lower and Flatten"),

@@ -24,29 +24,27 @@ import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.WorldPainterView;
-import org.pepsoft.worldpainter.brushes.Brush;
 import org.pepsoft.worldpainter.layers.FloodWithLava;
 import org.pepsoft.worldpainter.operations.AbstractBrushOperation;
-import org.pepsoft.worldpainter.operations.Filter;
 import org.pepsoft.worldpainter.operations.StandardOptionsPanel;
 
 /**
- * Paints water with WorldPainter's brush, like the Height tool paints terrain.
- * Raise/Lower adds or removes water depth (the water follows the terrain);
- * Flatten pulls the water surface to a target height (level lakes and seas).
+ * Paints water with WorldPainter's brush. Raise/Lower raises or lowers the water
+ * from the surface under the cursor, like Raise Pyramid raises terrain from the
+ * height under it; Flatten pulls the water surface to a target height.
  * Its settings live in a HUD on the map, like the Path and City Tools.
  */
 public class WaterBrush extends AbstractBrushOperation implements KeyEventDispatcher
 {
     public static final String HELP_TITLE = "Water Brush";
     public static final String HELP_EXPLANATION = """
-            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower adds or removes water depth, so the water follows the terrain. Flatten pulls the water surface to a target height, for level lakes and seas.
+            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height.
             """;
     public static final List<HelpItem> HELP_ITEMS = List.of(
             new HelpItem("Left click / drag",
-                    "Raise/Lower: raise the water. Flatten: pull the water surface to the target (Raise/Lower to target: only raise)"),
+                    "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target (Raise/Lower to target: only raise)"),
             new HelpItem("Right click / drag",
-                    "Raise/Lower: lower the water. Flatten: nothing (Raise/Lower to target: only lower)"),
+                    "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing (Raise/Lower to target: only lower)"),
             new HelpItem("Ctrl + left click",
                     "Pick the Flatten target: the terrain height on dry land; on water choose terrain height or water surface"),
             new HelpItem("Tab", "Switch between Raise/Lower and Flatten"),
@@ -82,7 +80,6 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     private Integer target;
     /** The running stroke; null between strokes and while picking the target. */
     private WaterStroke stroke;
-    private Filter filter;
 
     private WorldPainterView overlayView;
     /** The map block under the mouse, or null when the mouse is not on the map. */
@@ -149,7 +146,8 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                 OverlayStyle.popup(waterMenu()).show(waterButton, 0, waterButton.getHeight());
         });
         raiseLowerButton.setName("WaterBrush.RaiseLower");
-        raiseLowerButton.setToolTipText("Add or remove water depth: the water follows the terrain (Tab)");
+        raiseLowerButton.setToolTipText(
+                "Raise or lower the water from the surface under the cursor: the water stays level with it (Tab)");
         raiseLowerButton.addActionListener(event -> setMode(Mode.RAISE_LOWER));
         flattenButton.setName("WaterBrush.Flatten");
         flattenButton.setToolTipText("Pull the water surface to a target height: a level surface (Tab)");
@@ -218,21 +216,23 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                 setTarget(WaterStroke.surfaceOrTerrain(dimension, centreX, centreY));
             stroke = new WaterStroke(dimension, fluid);
         }
-        Brush brush = getBrush();
-        if (stroke == null || brush == null
-                || (mode == Mode.FLATTEN && flattenStyle == FlattenStyle.LEVEL && inverse))
+        if (stroke == null || (mode == Mode.FLATTEN && flattenStyle == FlattenStyle.LEVEL && inverse))
             return;
         dimension.setEventsInhibited(true);
         try {
-            int radius = brush.getEffectiveRadius();
+            int radius = getEffectiveRadius();
             if (mode == Mode.RAISE_LOWER) {
-                // the Height tool's rate: (2 x intensity)^2 blocks per tick at full strength
+                // the Height tool's rate: (2 x intensity)^2 blocks per tick, from the surface
+                // under the cursor (like Raise Pyramid)
                 float blocks = (float) Math.pow(dynamicLevel * getLevel() * 2, 2.0);
+                float level = stroke.raiseLowerLevel(centreX, centreY, blocks, inverse);
+                var direction = inverse ? WaterStroke.Direction.DOWN : WaterStroke.Direction.UP;
                 for (int x = centreX - radius; x <= centreX + radius; x++)
                     for (int y = centreY - radius; y <= centreY + radius; y++) {
-                        float strength = filtered(x, y, brush.getFullStrength(x - centreX, y - centreY));
+                        // includes WorldPainter's brush filter, as for the Height tool
+                        float strength = getFullStrength(centreX, centreY, x, y);
                         if (strength > 0f)
-                            stroke.raiseLower(x, y, strength * blocks, inverse);
+                            stroke.flatten(x, y, strength, level, direction);
                     }
             } else {
                 var direction = flattenStyle == FlattenStyle.LEVEL
@@ -242,7 +242,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                 for (int x = centreX - radius; x <= centreX + radius; x++)
                     for (int y = centreY - radius; y <= centreY + radius; y++) {
                         // the brush's strength includes the intensity, as for the Flatten tool
-                        float strength = dynamicLevel * filtered(x, y, brush.getStrength(x - centreX, y - centreY));
+                        float strength = dynamicLevel * getStrength(centreX, centreY, x, y);
                         if (strength > 0f)
                             stroke.flatten(x, y, strength, goal, direction);
                     }
@@ -256,24 +256,6 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     @Override
     protected void finished() {
         stroke = null;
-    }
-
-    /**
-     * WorldPainter's brush filter (Only on / Except on / above / below), as the
-     * Height tool applies it. The plugin is compiled against an older WorldPainter
-     * whose brush operations had no filter; from 2.26 WorldPainter hands it to every
-     * brush operation through these methods ({@code FilteredOperation}).
-     */
-    public void setFilter(Filter filter) {
-        this.filter = filter;
-    }
-
-    public Filter getFilter() {
-        return filter;
-    }
-
-    private float filtered(int x, int y, float strength) {
-        return filter != null && strength > 0f ? filter.modifyStrength(x, y, strength) : strength;
     }
 
     /**
@@ -526,9 +508,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     }
 
     String brushInfo() {
-        Brush brush = getBrush();
-        return String.format(Locale.ROOT, "Radius %d · Intensity %d%%", brush == null ? 0 : brush.getRadius(),
-                Math.round(getLevel() * 100));
+        return String.format(Locale.ROOT, "Radius %d · Intensity %d%%", getRadius(), Math.round(getLevel() * 100));
     }
 
     // ---- overlay lifecycle ----
