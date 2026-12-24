@@ -3,6 +3,8 @@ package org.ironsight.wpplugin.macromachine.Gui;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.File;
@@ -59,15 +61,31 @@ public final class SettledCapture
         var image = new BufferedImage[1];
         SwingUtilities.invokeAndWait(() -> {
             hideCarets(component);
-            image[0] = new BufferedImage(component.getWidth(), component.getHeight(), BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = image[0].createGraphics();
+            // paint at the screen's scale, as the window does: text laid out for a scaled
+            // screen runs wider at scale 1 and HTML labels then cut it off; the picture is
+            // then reduced to the component's size
+            AffineTransform screen = component.getGraphicsConfiguration() == null
+                    ? new AffineTransform()
+                    : component.getGraphicsConfiguration().getDefaultTransform();
+            int width = component.getWidth(), height = component.getHeight();
+            var device = new BufferedImage((int) Math.ceil(width * screen.getScaleX()),
+                    (int) Math.ceil(height * screen.getScaleY()), BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = device.createGraphics();
+            g.transform(screen);
             component.paint(g);
+            g.dispose();
+            image[0] = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            g = image[0].createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.drawImage(device, 0, 0, width, height, null);
             g.dispose();
         });
         return image[0];
     }
 
-    /** A blinking caret (a focused search field) would never let the picture settle. */
+    /**
+     * A blinking caret (a focused search field) would never let the picture settle.
+     */
     private static void hideCarets(Component component) {
         if (component instanceof JTextComponent text && text.getCaret() != null) {
             text.getCaret().setBlinkRate(0);

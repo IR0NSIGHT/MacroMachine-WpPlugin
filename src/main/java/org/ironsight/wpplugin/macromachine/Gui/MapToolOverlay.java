@@ -4,7 +4,10 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import javax.swing.*;
+import com.github.weisj.jsvg.SVGDocument;
+import com.github.weisj.jsvg.parser.SVGLoader;
 import org.pepsoft.worldpainter.WorldPainterView;
 
 public class MapToolOverlay extends JComponent
@@ -61,6 +64,35 @@ public class MapToolOverlay extends JComponent
     private final BufferedImage overlayIcon;
     private Color overlayIconColor;
     private Image tintedOverlayIcon;
+
+    /**
+     * Size the tools' SVG icons are rendered at before the title badge tints and
+     * scales them.
+     */
+    private static final int OVERLAY_ICON_SIZE = 256;
+
+    /**
+     * A tool's icon for its title badge: the SVG resource {@code path} (e.g.
+     * {@code /icons/droplets.svg}) rendered at {@value #OVERLAY_ICON_SIZE} px.
+     */
+    public static BufferedImage overlayIcon(String path) {
+        var url = Objects.requireNonNull(MapToolOverlay.class.getResource(path), "overlay SVG not found: " + path);
+        SVGDocument document = Objects.requireNonNull(new SVGLoader().load(url),
+                "overlay SVG could not be loaded: " + path);
+        var icon = new BufferedImage(OVERLAY_ICON_SIZE, OVERLAY_ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = icon.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            var viewBox = document.viewBox();
+            graphics.scale(OVERLAY_ICON_SIZE / viewBox.getWidth(), OVERLAY_ICON_SIZE / viewBox.getHeight());
+            document.render(null, graphics);
+        } finally {
+            graphics.dispose();
+        }
+        return icon;
+    }
 
     public MapToolOverlay(BufferedImage overlayIcon) {
         this.overlayIcon = overlayIcon;

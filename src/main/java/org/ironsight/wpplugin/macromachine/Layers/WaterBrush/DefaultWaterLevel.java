@@ -3,6 +3,7 @@ package org.ironsight.wpplugin.macromachine.Layers.WaterBrush;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
 
+import java.util.List;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.ironsight.wpplugin.macromachine.operations.ActionType;
@@ -11,6 +12,8 @@ import org.ironsight.wpplugin.macromachine.operations.MappingPoint;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.ActionFilterIO;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.AlwaysIO;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.WaterHeightAbsoluteIO;
+import org.pepsoft.util.ProgressReceiver;
+import org.pepsoft.util.ProgressReceiver.OperationCancelled;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.HeightMapTileFactory;
 import org.pepsoft.worldpainter.Tile;
@@ -33,27 +36,35 @@ final class DefaultWaterLevel
     }
 
     static int of(Dimension dimension) {
-        return isEditable(dimension)
-                ? ((HeightMapTileFactory) dimension.getTileFactory()).getWaterHeight()
-                : FALLBACK;
+        return isEditable(dimension) ? ((HeightMapTileFactory) dimension.getTileFactory()).getWaterHeight() : FALLBACK;
     }
 
     /**
-     * Sets the default water level. With {@code moveWater} the map follows: when it
-     * rises every column gets at least the new level (the sea rises everywhere);
-     * when it falls only columns at exactly the old level go down to the new one.
-     * Both run as built-in MacroMachine actions and end one undo step; the setting
-     * itself is not part of WorldPainter's undo.
+     * Sets the default water level; the existing water stays (see
+     * {@link #moveWater}). The setting is not part of WorldPainter's undo.
      */
-    static void set(Dimension dimension, int newLevel, boolean moveWater) {
-        int oldLevel = of(dimension);
+    static void set(Dimension dimension, int newLevel) {
         ((HeightMapTileFactory) dimension.getTileFactory()).setWaterHeight(newLevel);
-        if (!moveWater || newLevel == oldLevel)
+    }
+
+    /**
+     * Moves the map's water from the old default water level to the new one: when
+     * it rises every column gets at least the new level (the sea rises everywhere);
+     * when it falls only columns at exactly the old level go down to the new one.
+     * Both run as built-in MacroMachine actions over every tile; the caller arms
+     * the undo save point afterwards.
+     *
+     * @param progress
+     *            receives the share of tiles done, or {@code null}
+     */
+    static void moveWater(Dimension dimension, int oldLevel, int newLevel, ProgressReceiver progress)
+            throws OperationCancelled {
+        if (newLevel == oldLevel)
             return;
         int min = dimension.getMinHeight(), max = dimension.getMaxHeight() - 1;
-        applyToAllColumns(dimension, newLevel > oldLevel
-                ? raiseAction(newLevel, min, max)
-                : lowerAction(oldLevel, newLevel, min, max));
+        applyToAllColumns(dimension,
+                newLevel > oldLevel ? raiseAction(newLevel, min, max) : lowerAction(oldLevel, newLevel, min, max),
+                progress);
     }
 
     /** Water level = max(water level, {@code newLevel}) in every column. */
@@ -64,11 +75,12 @@ final class DefaultWaterLevel
     }
 
     /**
-     * Water level {@code oldLevel} becomes {@code newLevel}; every other level stays
-     * (identity on both sides of the old level).
+     * Water level {@code oldLevel} becomes {@code newLevel}; every other level
+     * stays (identity on both sides of the old level).
      */
     static MappingAction lowerAction(int oldLevel, int newLevel, int min, int max) {
-        // input -> output; the old level's point is put last so it wins at the range ends
+        // input -> output; the old level's point is put last so it wins at the range
+        // ends
         var points = new TreeMap<Integer, Integer>();
         for (int level : new int[]{min, oldLevel - 1, oldLevel + 1, max})
             if (level >= min && level <= max)
@@ -80,24 +92,28 @@ final class DefaultWaterLevel
                         .stream()
                         .map(point -> new MappingPoint(point.getKey(), point.getValue()))
                         .toArray(MappingPoint[]::new),
-                ActionType.SET, "Lower the sea",
-                "Columns at the old default water level go down to the new one", UUID.randomUUID());
+                ActionType.SET, "Lower the sea", "Columns at the old default water level go down to the new one",
+                UUID.randomUUID());
     }
 
-    private static void applyToAllColumns(Dimension dimension, MappingAction action) {
+    private static void applyToAllColumns(Dimension dimension, MappingAction action, ProgressReceiver progress)
+            throws OperationCancelled {
         // a filter that was never prepared passes every column
         var passAll = new ActionFilterIO();
+        List<Tile> tiles = List.copyOf(dimension.getTiles());
         dimension.setEventsInhibited(true);
         try {
-            for (Tile tile : dimension.getTiles()) {
+            for (int i = 0; i < tiles.size(); i++) {
+                Tile tile = tiles.get(i);
                 int tileX = tile.getX() << TILE_SIZE_BITS, tileY = tile.getY() << TILE_SIZE_BITS;
                 for (int y = 0; y < TILE_SIZE; y++)
                     for (int x = 0; x < TILE_SIZE; x++)
                         action.applyToPoint(dimension, tileX + x, tileY + y, passAll);
+                if (progress != null)
+                    progress.setProgress((float) (i + 1) / tiles.size());
             }
         } finally {
             dimension.setEventsInhibited(false);
         }
-        dimension.armSavePoint();
     }
 }

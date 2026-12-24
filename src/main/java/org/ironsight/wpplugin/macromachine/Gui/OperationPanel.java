@@ -116,6 +116,23 @@ public final class OperationPanel
         }
     }
 
+    /**
+     * Takes over what was typed into the spinners in {@code component} (Apply by
+     * Enter or button does not wait for the field to lose focus); unparsable text
+     * keeps the last valid value, as a spinner does on focus loss.
+     */
+    public static void commitSpinnerEdits(Component component) {
+        if (component instanceof JSpinner spinner) {
+            try {
+                spinner.commitEdit();
+            } catch (java.text.ParseException ignored) {
+                // keep the last valid value
+            }
+        } else if (component instanceof Container container)
+            for (Component child : container.getComponents())
+                commitSpinnerEdits(child);
+    }
+
     /** Texts on the panel: muted light text (unless coloured on purpose). */
     private static void styleLabel(JLabel label) {
         label.setOpaque(false);

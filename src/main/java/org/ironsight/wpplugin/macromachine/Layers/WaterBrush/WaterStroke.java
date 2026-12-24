@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.WaterBrush;
 
+import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
+
 import java.util.HashMap;
 import java.util.Map;
 import org.pepsoft.worldpainter.Dimension;
@@ -25,13 +27,25 @@ final class WaterStroke
 
     private final Dimension dimension;
     private final Fluid fluid;
+    /**
+     * With {@link Fluid#KEEP}: whether columns this stroke makes wet get lava
+     * instead of water.
+     */
+    private final boolean newFluidLava;
     private final int minHeight, maxLevel;
     /** Surface per column (x, y packed into a long), with its fractions. */
     private final Map<Long, Float> surfaces = new HashMap<>();
 
-    WaterStroke(Dimension dimension, Fluid fluid) {
+    /**
+     * @param newFluidLava
+     *            with {@link Fluid#KEEP}, the fluid of columns the stroke makes
+     *            wet: the fluid where the stroke starts ({@link #lavaAt}), so a
+     *            lava lake grows lava
+     */
+    WaterStroke(Dimension dimension, Fluid fluid, boolean newFluidLava) {
         this.dimension = dimension;
         this.fluid = fluid;
+        this.newFluidLava = newFluidLava;
         this.minHeight = dimension.getMinHeight();
         this.maxLevel = dimension.getMaxHeight() - 1;
     }
@@ -40,8 +54,8 @@ final class WaterStroke
      * The level Raise/Lower pulls the brush towards this tick, like WorldPainter's
      * Raise Pyramid: the surface under the cursor (its terrain, if dry) moved by
      * {@code blocks}. Every column then follows with {@link #flatten}, up only when
-     * raising and down only when lowering, so the water stays level with the
-     * cursor instead of following the terrain.
+     * raising and down only when lowering, so the water stays level with the cursor
+     * instead of following the terrain.
      */
     float raiseLowerLevel(int centreX, int centreY, float blocks, boolean lower) {
         float surface = surface(centreX, centreY);
@@ -54,6 +68,8 @@ final class WaterStroke
      * {@link Direction#DOWN} only lowers.
      */
     void flatten(int x, int y, float strength, float target, Direction direction) {
+        if (!hasTile(dimension, x, y))
+            return; // off the map: no water to change
         float surface = surface(x, y);
         if ((direction == Direction.UP && target <= surface) || (direction == Direction.DOWN && target >= surface)) {
             if (isWet(dimension, x, y))
@@ -75,7 +91,23 @@ final class WaterStroke
         return dimension.getWaterLevelAt(x, y) > dimension.getIntHeightAt(x, y);
     }
 
-    /** The surface this stroke built in a column, with its fractions, or its stored one. */
+    /** Wet with lava; dry columns count as water. */
+    static boolean lavaAt(Dimension dimension, int x, int y) {
+        return isWet(dimension, x, y) && dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y);
+    }
+
+    /**
+     * Whether the column is on the map: off it, WorldPainter reports heights and
+     * water levels of {@link Integer#MIN_VALUE}.
+     */
+    static boolean hasTile(Dimension dimension, int x, int y) {
+        return dimension.getTile(x >> TILE_SIZE_BITS, y >> TILE_SIZE_BITS) != null;
+    }
+
+    /**
+     * The surface this stroke built in a column, with its fractions, or its stored
+     * one.
+     */
     float surface(int x, int y) {
         Float surface = surfaces.get(key(x, y));
         return surface != null ? surface : surfaceOrTerrain(dimension, x, y);
@@ -99,15 +131,21 @@ final class WaterStroke
             }
             return;
         }
+        boolean wasWet = isWet(dimension, x, y);
         if (dimension.getWaterLevelAt(x, y) != level)
             dimension.setWaterLevelAt(x, y, level);
-        applyFluid(x, y);
+        if (fluid == Fluid.KEEP && !wasWet)
+            setLava(x, y, newFluidLava); // new water keeps the fluid the stroke started in
+        else
+            applyFluid(x, y);
     }
 
     private void applyFluid(int x, int y) {
-        if (fluid == Fluid.KEEP)
-            return;
-        boolean lava = fluid == Fluid.LAVA;
+        if (fluid != Fluid.KEEP)
+            setLava(x, y, fluid == Fluid.LAVA);
+    }
+
+    private void setLava(int x, int y, boolean lava) {
         if (dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y) != lava)
             dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, x, y, lava);
     }

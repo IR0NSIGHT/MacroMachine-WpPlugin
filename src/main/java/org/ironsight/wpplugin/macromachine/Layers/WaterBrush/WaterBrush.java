@@ -1,21 +1,15 @@
 package org.ironsight.wpplugin.macromachine.Layers.WaterBrush;
 
-import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
-
 import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.image.BufferedImage;
 import java.beans.PropertyVetoException;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import javax.swing.*;
-import com.github.weisj.jsvg.SVGDocument;
-import com.github.weisj.jsvg.parser.SVGLoader;
 import org.ironsight.wpplugin.macromachine.Gui.HelpDialog;
 import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
@@ -23,16 +17,20 @@ import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.NumericInput;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
+import org.pepsoft.util.ProgressReceiver;
+import org.pepsoft.util.swing.ProgressDialog;
+import org.pepsoft.util.swing.ProgressTask;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.WorldPainterView;
+import org.pepsoft.worldpainter.brushes.Brush;
 import org.pepsoft.worldpainter.layers.FloodWithLava;
 import org.pepsoft.worldpainter.operations.AbstractBrushOperation;
 import org.pepsoft.worldpainter.operations.StandardOptionsPanel;
 
 /**
- * Paints water with WorldPainter's brush. Raise/Lower raises or lowers the water
- * from the surface under the cursor, like Raise Pyramid raises terrain from the
- * height under it; Flatten pulls the water surface to a target height.
+ * Paints water with WorldPainter's brush. Raise/Lower raises or lowers the
+ * water from the surface under the cursor, like Raise Pyramid raises terrain
+ * from the height under it; Flatten pulls the water surface to a target height.
  * Its settings live in a HUD on the map, like the Path and City Tools.
  */
 public class WaterBrush extends AbstractBrushOperation implements KeyEventDispatcher
@@ -41,22 +39,25 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     public static final String HELP_EXPLANATION = """
             Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height; Flatten up/down only raises or only lowers it to the target.
             """;
-    public static final List<HelpItem> HELP_ITEMS = List.of(
-            new HelpItem("Left click / drag",
-                    "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target. Flatten up/down: raise it to the target"),
+    public static final List<HelpItem> HELP_ITEMS = List.of(new HelpItem("Left click / drag",
+            "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target. Flatten up/down: raise it to the target"),
             new HelpItem("Right click / drag",
                     "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing. Flatten up/down: lower it to the target"),
             new HelpItem("Ctrl + left click",
-                    "Pick the Flatten target: the terrain height on dry land; on water choose terrain height or water surface"),
-            new HelpItem("Tab / mode menu (top left)", "Cycle the modes: Raise/Lower, Flatten, Flatten up/down"),
+                    "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface). Turns Auto off"),
+            new HelpItem("Tab / Mode menu (top left)", "Cycle the modes: Raise/Lower, Flatten, Flatten up/down"),
             new HelpItem("Type a number",
-                    "Flatten: the target height; with Set default water level open: the new level. Enter confirms, Esc restores"),
-            new HelpItem("Auto target",
+                    "Flatten modes: the target height (digit keys then type instead of setting WorldPainter's intensity); with Set default water level open: the new level. Enter confirms, Esc restores, a stroke keeps the typed target"),
+            new HelpItem("Target button", "Click it to type the target"),
+            new HelpItem("Auto",
                     "Each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
-            new HelpItem("Fluid menu", "Keep the fluid type, or make the brushed water water or lava"),
+            new HelpItem("Fluid menu",
+                    "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Water / Lava: make the brushed water that fluid"),
             new HelpItem("Water > Set default water level...",
-                    "Change the dimension's default water level; optionally move the water at that level along (Ctrl+Z takes back the water, not the setting)"),
-            new HelpItem("Dry land", "Water lowered to the terrain is removed completely, lava included"));
+                    "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
+            new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
+            new HelpItem("Dry land", "Water lowered to the terrain is removed completely, lava included"),
+            new HelpItem("Off the map", "A stroke that starts off the map beeps and paints nothing"));
 
     /** The order is Tab's cycle. */
     enum Mode {
@@ -83,8 +84,12 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     }
 
     private static final String NAME = "Water Brush";
-    private static final int OVERLAY_ICON_SIZE = 256;
     private static final int INFO_MS = 2400;
+    /**
+     * Target bounds while no dimension is in the view (a 1.18+ Java world's
+     * heights).
+     */
+    private static final int DEFAULT_MIN_TARGET = -64, DEFAULT_MAX_TARGET = 319;
 
     private Mode mode = Mode.RAISE_LOWER;
     private WaterStroke.Fluid fluid = WaterStroke.Fluid.KEEP;
@@ -110,23 +115,27 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     private NumericInput typing;
     private boolean typingTarget;
     private int typingRevert;
-    /** The heights of the dimension in the view: the target stays within them. */
-    private int minTarget = -64, maxTarget = 319;
+    /** Auto before typing the target: Escape restores it with the target. */
+    private boolean typingAuto;
 
     private final PathTool.DropdownButton waterButton = new PathTool.DropdownButton("Water");
-    private final PathTool.DropdownButton modeButton = new PathTool.DropdownButton(mode.title);
+    private final PathTool.DropdownButton modeButton = new PathTool.DropdownButton(modeText());
     private final PathTool.DropdownButton fluidButton = new PathTool.DropdownButton(fluidText());
-    /** Shows the target; typing a number over the map changes it, as in the other map tools. */
-    private final JLabel targetLabel = OverlayStyle.label(new JLabel(), false);
+    /**
+     * Shows the target; a click, or typing a number over the map, edits it, as in
+     * the other map tools.
+     */
+    private final JButton targetButton = new JButton();
     private final JToggleButton autoButton = new JToggleButton("Auto");
-    private final JPanel targetPanel = new OverlayStyle.SurfacePanel(new GridBagLayout());
     private final WaterOverlay overlay = new WaterOverlay();
     private final JPanel optionsPanel = new StandardOptionsPanel(NAME, """
-            <ul><li>Left-click to raise the water (Flatten: pull it to the target)
-            <li>Right-click to lower the water
-            <li>Ctrl+left-click to pick the Flatten target
+            <ul><li>Left-click: Raise/Lower raises the water; Flatten pulls it to the target; \
+            Flatten up/down raises it to the target
+            <li>Right-click: Raise/Lower lowers the water; Flatten does nothing; \
+            Flatten up/down lowers it to the target
+            <li>Ctrl + left click (Flatten modes) picks the target
             <li>Tab cycles Raise/Lower, Flatten and Flatten up/down
-            <li>Mode, fluid and target are on the map</ul>""");
+            <li>Mode, fluid and target are on the map; the box at its bottom right lists the keys</ul>""");
 
     private final MouseAdapter mapMouse = new MouseAdapter() {
         @Override
@@ -186,18 +195,14 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         autoButton.setToolTipText(
                 "Each stroke takes the water surface (on dry land the terrain) where it starts as its target");
         autoButton.addActionListener(event -> overlay.repaint());
-        for (AbstractButton button : List.of(waterButton, modeButton, fluidButton, autoButton)) {
+        targetButton.setName("WaterBrush.Target");
+        targetButton.setToolTipText(
+                "The height Flatten pulls the water surface to: click or type a number over the map, or Ctrl + left click the map to pick it");
+        targetButton.addActionListener(event -> typeTarget());
+        for (AbstractButton button : List.of(waterButton, modeButton, fluidButton, targetButton, autoButton)) {
             OverlayStyle.button(button);
             button.setFocusable(false);
         }
-        // the target, centred in a strip as high as the toolbar buttons
-        targetPanel.setName("WaterBrush.TargetPanel");
-        targetLabel.setName("WaterBrush.Target");
-        targetPanel.setToolTipText(
-                "The height Flatten pulls the water surface to: type a number over the map, or Ctrl+left click to pick it");
-        var cell = new GridBagConstraints();
-        cell.insets = new Insets(0, 12, 0, 12);
-        targetPanel.add(targetLabel, cell);
         showTarget();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this);
     }
@@ -214,17 +219,32 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         Dimension dimension = getDimension();
         if (dimension == null)
             return; // probably some kind of race condition, as in WorldPainter's own brushes
+        boolean onMap = WaterStroke.hasTile(dimension, centreX, centreY);
         if (first) {
             stroke = null;
-            if (isCtrlDown() && !inverse) {
+            if (typing != null && typingTarget)
+                endTyping(); // painting keeps the typed target, as a left click does in the Path Tool
+            if (!onMap) {
+                Toolkit.getDefaultToolkit().beep(); // as WorldPainter's Flatten: no stroke starts off the map
+                return;
+            }
+            if (mode.flattens() && isCtrlDown() && !inverse) {
                 pickTarget(dimension, centreX, centreY);
                 return; // the rest of this press paints nothing
             }
-            if (mode.flattens() && autoButton.isSelected())
-                setTarget(WaterStroke.surfaceOrTerrain(dimension, centreX, centreY));
-            stroke = new WaterStroke(dimension, fluid);
+            if (mode == Mode.FLATTEN && inverse)
+                return; // right click does nothing in Flatten, not even Auto's target
+            if (mode.flattens()) {
+                if (autoButton.isSelected())
+                    setTarget(WaterStroke.surfaceOrTerrain(dimension, centreX, centreY));
+                else
+                    warnIfNoEffect(dimension, centreX, centreY, inverse);
+            }
+            stroke = new WaterStroke(dimension, fluid, WaterStroke.lavaAt(dimension, centreX, centreY));
         }
-        if (stroke == null || (mode == Mode.FLATTEN && inverse))
+        // Raise/Lower moves from the surface under the cursor: off the map there is
+        // none
+        if (stroke == null || (mode == Mode.RAISE_LOWER && !onMap))
             return;
         dimension.setEventsInhibited(true);
         try {
@@ -267,8 +287,29 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     }
 
     /**
-     * Ctrl+left click: the terrain height on dry land becomes the target; on water
-     * a menu at the click offers the terrain height or the water surface.
+     * A Flatten stroke whose target cannot change the water where it starts says
+     * so, instead of silently painting nothing.
+     */
+    private void warnIfNoEffect(Dimension dimension, int x, int y, boolean inverse) {
+        int goal = target(), terrain = dimension.getIntHeightAt(x, y);
+        boolean wet = WaterStroke.isWet(dimension, x, y);
+        int here = wet ? dimension.getWaterLevelAt(x, y) : terrain;
+        String problem;
+        if (mode == Mode.FLATTEN && !wet && goal <= terrain)
+            problem = "is below the terrain here (Y " + terrain + ")";
+        else if (mode == Mode.FLATTEN_UP_DOWN && !inverse && goal <= here)
+            problem = "is not above the " + (wet ? "water" : "terrain") + " here (Y " + here + ")";
+        else if (mode == Mode.FLATTEN_UP_DOWN && inverse && goal >= here)
+            problem = wet ? "is not below the water here (Y " + here + ")" : "has no water to lower here";
+        else
+            return;
+        overlay.showTransientInfoText("Target: Y " + goal + " " + problem, INFO_MS);
+    }
+
+    /**
+     * Ctrl + left click in the Flatten modes: the terrain height on dry land
+     * becomes the target; on water a menu at the click offers the terrain height or
+     * the water surface.
      */
     private void pickTarget(Dimension dimension, int x, int y) {
         int terrain = dimension.getIntHeightAt(x, y);
@@ -284,18 +325,23 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         SwingUtilities.invokeLater(() -> {
             interrupt(); // the menu takes the mouse release: end the press here
             var menu = new JPopupMenu();
-            menu.add(item("Terrain Y " + terrain, "WaterBrush.PickTerrain", true, null,
+            menu.add(item("Terrain: Y " + terrain, "WaterBrush.PickTerrain", true, null,
                     () -> pick(terrain, "terrain")));
-            menu.add(item("Water surface Y " + surface, "WaterBrush.PickSurface", true, null,
+            menu.add(item("Water surface: Y " + surface, "WaterBrush.PickSurface", true, null,
                     () -> pick(surface, "water surface")));
             if (view.isShowing())
                 OverlayStyle.popup(menu).show(view, at.x, at.y);
         });
     }
 
-    private void pick(int height, String what) {
+    /**
+     * A picked target is meant for the following strokes, like a typed one: Auto
+     * goes off.
+     */
+    void pick(int height, String what) {
         setTarget(height);
-        overlay.showTransientInfoText("Flatten target: " + what + " Y " + height, INFO_MS);
+        setAutoTarget(false);
+        overlay.showTransientInfoText("Flatten target: Y " + target() + " (" + what + ")", INFO_MS);
     }
 
     // ---- settings ----
@@ -304,7 +350,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         this.mode = mode;
         if (typingTarget && !mode.flattens())
             endTyping();
-        modeButton.setContent(mode.title, null);
+        modeButton.setContent(modeText(), null);
         overlay.refresh();
         overlay.showTransientInfoText(mode.title, INFO_MS);
     }
@@ -324,22 +370,47 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         overlay.repaint();
     }
 
+    boolean autoTarget() {
+        return autoButton.isSelected();
+    }
+
     /** Sets the target (clamped to the dimension's heights) and shows it. */
     void setTarget(int height) {
-        target = Math.clamp(height, minTarget, maxTarget);
+        target = Math.clamp(height, minTarget(), maxTarget());
         showTarget();
         overlay.refresh(); // the display's width may change
     }
 
-    /** The target in the toolbar; while it is being typed, the typed text. */
+    /**
+     * The target in the toolbar; while it is typed, the header shows the typed
+     * text.
+     */
     private void showTarget() {
-        targetLabel.setText("Target Y " + (typing != null && typingTarget
-                ? typing.display(Integer.toString(typingRevert))
-                : Integer.toString(target())));
+        targetButton.setText("Target: Y " + target());
     }
 
+    /** The target, within the heights of the dimension now in the view. */
     int target() {
-        return target != null ? target : DefaultWaterLevel.FALLBACK;
+        return target != null ? Math.clamp(target, minTarget(), maxTarget()) : DefaultWaterLevel.FALLBACK;
+    }
+
+    /** The dimension in the view, or null without a view. */
+    private Dimension viewDimension() {
+        return getView() == null ? null : getDimension();
+    }
+
+    private int minTarget() {
+        Dimension dimension = viewDimension();
+        return dimension == null ? DEFAULT_MIN_TARGET : dimension.getMinHeight();
+    }
+
+    private int maxTarget() {
+        Dimension dimension = viewDimension();
+        return dimension == null ? DEFAULT_MAX_TARGET : dimension.getMaxHeight() - 1;
+    }
+
+    private String modeText() {
+        return "Mode: " + mode.title;
     }
 
     private String fluidText() {
@@ -351,16 +422,29 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     }
 
     /**
-     * The target belongs to the heights of the dimension in the view: the first
-     * dimension sets it to its default water level.
+     * The first dimension the tool meets sets the target to its default water
+     * level.
      */
     private void syncDimension() {
-        Dimension dimension = getView() == null ? null : getDimension();
-        if (dimension == null)
-            return;
-        minTarget = dimension.getMinHeight();
-        maxTarget = dimension.getMaxHeight() - 1;
-        setTarget(target != null ? target : DefaultWaterLevel.of(dimension));
+        Dimension dimension = viewDimension();
+        if (dimension != null && target == null)
+            setTarget(DefaultWaterLevel.of(dimension));
+    }
+
+    /** The brush info below the toolbar follows WorldPainter's intensity... */
+    @Override
+    public void setLevel(float level) {
+        super.setLevel(level);
+        if (overlay != null) // null while WorldPainter's constructor sets the first level
+            overlay.repaint();
+    }
+
+    /** ...and its radius and brush. */
+    @Override
+    protected void brushChanged(Brush brush) {
+        super.brushChanged(brush);
+        if (overlay != null)
+            overlay.repaint();
     }
 
     // ---- menus and the default water level ----
@@ -429,37 +513,63 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         move.setName("WaterBrush.MoveWater");
         move.setToolTipText("Raising: every column gets at least the new level. "
                 + "Lowering: water at exactly the old level goes down to the new one.");
+        // left-aligned like the City Tool's panels: the last column takes the spare
+        // width
         var controls = new JPanel(new GridBagLayout());
         var cell = new GridBagConstraints();
         cell.anchor = GridBagConstraints.WEST;
         cell.insets = new Insets(2, 0, 2, 8);
         controls.add(new JLabel("Default water level"), cell);
         cell.gridx = 1;
+        cell.weightx = 1;
         controls.add(level, cell);
         cell.gridx = 0;
         cell.gridy = 1;
         cell.gridwidth = 2;
         controls.add(move, cell);
-        var note = OverlayStyle.label(new JLabel("<html><div style='width:240px'>Ctrl+Z takes back moved water, "
+        var note = OverlayStyle.label(new JLabel("<html><div style='width:240px'>Ctrl + Z takes back moved water, "
                 + "not the default water level. Lava at the old level moves too.</div></html>"), true);
         note.setFont(OverlayStyle.font(Font.PLAIN, 13f));
+        Runnable apply = () -> {
+            OperationPanel.commitSpinnerEdits(level);
+            applyDefaultWaterLevel((Integer) level.getValue(), move.isSelected());
+        };
         operationPanel = OperationPanel.create("WaterBrush", "Set default water level",
                 "The level WorldPainter gives new tiles, restores with the Sponge and builds beaches against. "
                         + "Existing water stays where it is unless you move it along.",
-                controls, note, this::closeOperation,
-                () -> applyDefaultWaterLevel((Integer) level.getValue(), move.isSelected()));
-        applyOperation = () -> applyDefaultWaterLevel((Integer) level.getValue(), move.isSelected());
+                controls, note, this::closeOperation, apply);
+        applyOperation = apply;
         overlay.showOperationPanel(operationPanel);
     }
 
+    /**
+     * Sets the default water level; moving the water along runs over every tile,
+     * behind WorldPainter's progress dialog, and ends one undo step.
+     */
     void applyDefaultWaterLevel(int level, boolean moveWater) {
         Dimension dimension = getDimension();
         int old = DefaultWaterLevel.of(dimension);
-        DefaultWaterLevel.set(dimension, level, moveWater);
+        closeOperation();
+        DefaultWaterLevel.set(dimension, level);
+        if (moveWater && level != old) {
+            ProgressDialog.executeTask(overlayView == null ? null : SwingUtilities.getWindowAncestor(overlayView),
+                    new ProgressTask<Void>() {
+                        @Override
+                        public String getName() {
+                            return "Moving the water to Y " + level;
+                        }
+
+                        @Override
+                        public Void execute(ProgressReceiver progress) throws ProgressReceiver.OperationCancelled {
+                            DefaultWaterLevel.moveWater(dimension, old, level, progress);
+                            return null;
+                        }
+                    }, ProgressDialog.NOT_CANCELABLE);
+            dimension.armSavePoint();
+        }
         // a target that still was the default follows it
         if (target() == old)
             setTarget(level);
-        closeOperation();
         overlay.showTransientInfoText("Default water level: Y " + level, INFO_MS);
     }
 
@@ -493,15 +603,22 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 
     /**
      * Keys over the map, as in the Path Tool: typing a number edits the open
-     * panel's default water level or, in Flatten, the target (Enter confirms,
-     * Escape restores); Enter / Escape apply / cancel the open panel; Tab switches
-     * Raise/Lower and Flatten.
+     * panel's default water level or, in the Flatten modes, the target (Enter
+     * confirms, Escape restores); Enter / Escape apply / cancel the open panel,
+     * also from its own field; Tab cycles the modes while no panel is open.
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (!isActive() || overlayView == null)
             return false;
         Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        int code = event.getKeyCode();
+        boolean finishesPanel = operationPanel != null && event.getID() == KeyEvent.KEY_PRESSED
+                && (code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE);
+        if (finishesPanel && focus != null && SwingUtilities.isDescendingFrom(focus, operationPanel)) {
+            finishOperation(code);
+            return true;
+        }
         if (focus != null && focus.isShowing() && !PathTool.allowsMapShortcut(overlayView, focus))
             return false;
         if (typing != null) {
@@ -509,46 +626,74 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                 return true; // typed characters belong to the number
             return event.getID() != KeyEvent.KEY_PRESSED || handleTyping(event);
         }
-        if (event.getID() != KeyEvent.KEY_PRESSED)
-            return event.getID() == KeyEvent.KEY_TYPED && event.getKeyChar() == '\t' && cursorWorld != null;
-        int code = event.getKeyCode();
-        if (operationPanel != null && (code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE)) {
-            if (code == KeyEvent.VK_ENTER)
-                applyOperation.run();
-            else
-                closeOperation();
+        if (finishesPanel) {
+            finishOperation(code);
             return true;
         }
+        if (event.getID() != KeyEvent.KEY_PRESSED)
+            return event.getID() == KeyEvent.KEY_TYPED && event.getKeyChar() == '\t' && cursorWorld != null
+                    && operationPanel == null;
         if (cursorWorld == null || event.isControlDown() || event.isAltDown() || event.isMetaDown())
             return false;
         if (NumericInput.startsTyping(code, event.getKeyChar()) && (operationPanel != null || mode.flattens())) {
-            typing = new NumericInput();
-            typingTarget = operationPanel == null;
-            typingRevert = typingTarget ? target() : (Integer) defaultLevelField.getValue();
+            startTyping(operationPanel == null);
             return handleTyping(event);
         }
-        if (code == KeyEvent.VK_TAB && !event.isShiftDown()) {
+        if (code == KeyEvent.VK_TAB && !event.isShiftDown() && operationPanel == null) {
             setMode(mode.next());
             return true;
         }
         return false;
     }
 
-    /** One key while typing a number; other keys do nothing until Enter or Escape. */
+    /** Enter applies the open panel, Escape cancels it. */
+    private void finishOperation(int code) {
+        if (code == KeyEvent.VK_ENTER)
+            applyOperation.run();
+        else
+            closeOperation();
+    }
+
+    /**
+     * The target button: start typing the target, as typing a digit over the map
+     * does.
+     */
+    private void typeTarget() {
+        if (typing != null && typingTarget)
+            return;
+        closeOperation();
+        if (typing == null) {
+            startTyping(true);
+            overlay.refresh();
+        }
+    }
+
+    private void startTyping(boolean target) {
+        typing = new NumericInput();
+        typingTarget = target;
+        typingRevert = target ? target() : (Integer) defaultLevelField.getValue();
+        typingAuto = autoButton.isSelected();
+    }
+
+    /**
+     * One key while typing a number; other keys do nothing until Enter or Escape.
+     */
     private boolean handleTyping(KeyEvent event) {
         int code = event.getKeyCode();
-        if (code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE) {
-            if (code == KeyEvent.VK_ESCAPE)
-                setTyped(typingRevert);
+        if (code == KeyEvent.VK_ESCAPE) {
+            cancelTyping();
+            return true;
+        }
+        if (code == KeyEvent.VK_ENTER) {
             boolean panel = !typingTarget;
             endTyping();
             // Enter on the panel's number applies the panel, as in the Path Tool
-            if (code == KeyEvent.VK_ENTER && panel)
+            if (panel)
                 applyOperation.run();
             return true;
         }
         if (typing.handleKey(code, event.getKeyChar(), event.isControlDown())) {
-            setTyped(Math.round(typing.edited() ? typing.apply(typingRevert) : typingRevert));
+            setTyped(typedValue());
             // a typed target is meant for the following strokes
             if (typingTarget)
                 autoButton.setSelected(false);
@@ -556,10 +701,18 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         return true;
     }
 
-    /** The value being typed, live: the target, or the panel's field (within its bounds). */
+    /** The number as typed, before it is kept within the allowed heights. */
+    private long typedValue() {
+        return Math.round(typing.edited() ? typing.apply(typingRevert) : typingRevert);
+    }
+
+    /**
+     * The value being typed, live: the target, or the panel's field (within its
+     * bounds).
+     */
     private void setTyped(long value) {
         if (typingTarget) {
-            setTarget((int) Math.clamp(value, minTarget, maxTarget));
+            setTarget((int) Math.clamp(value, minTarget(), maxTarget()));
             return;
         }
         var model = (SpinnerNumberModel) defaultLevelField.getModel();
@@ -567,12 +720,22 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         overlay.repaint();
     }
 
+    /** The value the typed number now sets: the target, or the panel's field. */
+    private int typedResult() {
+        return typingTarget ? target() : (Integer) defaultLevelField.getValue();
+    }
+
+    /** Escape: the value, and Auto, as before typing. */
+    private void cancelTyping() {
+        setTyped(typingRevert);
+        if (typingTarget)
+            autoButton.setSelected(typingAuto);
+        endTyping();
+    }
+
     private void endTyping() {
-        boolean target = typingTarget;
         typing = null;
         typingTarget = false;
-        if (target)
-            showTarget();
         overlay.refresh();
     }
 
@@ -583,41 +746,48 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
      * the map.
      */
     static String readout(Dimension dimension, int x, int y) {
-        if (dimension.getTile(x >> TILE_SIZE_BITS, y >> TILE_SIZE_BITS) == null)
+        if (!WaterStroke.hasTile(dimension, x, y))
             return null;
         int terrain = dimension.getIntHeightAt(x, y), level = dimension.getWaterLevelAt(x, y);
         if (level <= terrain)
-            return "Dry · Depth 0 · Surface – · Terrain Y " + terrain;
+            return "Dry · Depth: 0 · Terrain: Y " + terrain;
         String fluid = dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y) ? "Lava" : "Water";
-        return fluid + " · Depth " + (level - terrain) + " · Surface Y " + level + " · Terrain Y " + terrain;
+        return fluid + " · Depth: " + (level - terrain) + " · Surface: Y " + level + " · Terrain: Y " + terrain;
     }
 
-    /** The number being typed, for the header at the top centre; null while not typing. */
+    /**
+     * The number being typed, for the header at the top centre, with the height it
+     * is kept to when out of range; null while not typing.
+     */
     String header() {
-        return typing == null
-                ? null
-                : (typingTarget ? "Flatten target Y: " : "Default water level: ")
-                        + typing.display(Integer.toString(typingRevert));
+        if (typing == null)
+            return null;
+        String text = (typingTarget ? "Flatten target: Y " : "Default water level: Y ")
+                + typing.display(Integer.toString(typingRevert));
+        int result = typedResult();
+        return typedValue() == result ? text : text + " → Y " + result;
     }
 
-    /** How to use the tool right now, one line per action: the explanation at the bottom right. */
+    /**
+     * How to use the tool right now, one line per action: the explanation at the
+     * bottom right.
+     */
     List<String> explanation() {
         if (typing != null)
             return typingTarget
-                    ? List.of("Enter: keep the target", "Esc: restore Y " + typingRevert)
+                    ? List.of("Enter or a stroke: keep the target", "Esc: restore Y " + typingRevert)
                     : List.of("Enter: apply", "Esc: restore Y " + typingRevert);
         if (operationPanel != null)
             return List.of("Type a number: default water level", "Enter: apply · Esc: cancel");
         String tab = "Tab: " + mode.next().title;
         if (mode == Mode.RAISE_LOWER)
-            return List.of("Left drag: raise water from the surface under the cursor",
-                    "Right drag: lower water from the surface under the cursor", tab);
+            return List.of("Left drag: raise water from the surface here", "Right drag: lower it from the surface here",
+                    tab);
         String to = autoButton.isSelected() ? "the surface where the stroke starts" : "Y " + target();
+        String target = "Type a number: target · Ctrl + left click: pick it";
         return mode == Mode.FLATTEN
-                ? List.of("Left drag: flatten water to " + to, "Type a number: target · Ctrl+left click: pick target",
-                        tab)
-                : List.of("Left drag: raise water to " + to, "Right drag: lower water to " + to,
-                        "Type a number: target · Ctrl+left click: pick target", tab);
+                ? List.of("Left drag: flatten water to " + to, target, tab)
+                : List.of("Left drag: raise water to " + to, "Right drag: lower water to " + to, target, tab);
     }
 
     String brushInfo() {
@@ -634,6 +804,8 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 
     @Override
     protected void deactivate() {
+        if (typing != null)
+            cancelTyping(); // an unfinished number does not survive switching tools
         closeOperation();
         detachOverlay();
         super.deactivate();
@@ -688,30 +860,17 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         overlay.clearInfoText();
     }
 
-    private static BufferedImage loadOverlayIcon() {
-        var url = Objects.requireNonNull(WaterBrush.class.getResource("/icons/droplets.svg"),
-                "Water Brush overlay SVG not found");
-        SVGDocument document = Objects.requireNonNull(new SVGLoader().load(url),
-                "Water Brush overlay SVG could not be loaded");
-        var icon = new BufferedImage(OVERLAY_ICON_SIZE, OVERLAY_ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = icon.createGraphics();
-        try {
-            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            var viewBox = document.viewBox();
-            graphics.scale(OVERLAY_ICON_SIZE / viewBox.getWidth(), OVERLAY_ICON_SIZE / viewBox.getHeight());
-            document.render(null, graphics);
-        } finally {
-            graphics.dispose();
-        }
-        return icon;
-    }
-
     // ---- the floating HUD ----
 
     private class WaterOverlay extends MapToolOverlay
     {
+        /**
+         * Between groups of the toolbar, and around the HUD, as in the Path and City
+         * Tools.
+         */
         private static final int GAP = 8;
+        /** Between buttons that belong together (the target and Auto). */
+        private static final int PAIR_GAP = 4;
 
         /** Left edge of the toolbar and of the brush info below it. */
         private int toolbarLeft;
@@ -719,15 +878,17 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         private int brushInfoRight;
 
         WaterOverlay() {
-            super(loadOverlayIcon());
-            for (JComponent control : List.of(waterButton, modeButton, fluidButton, targetPanel, autoButton))
+            super(MapToolOverlay.overlayIcon("/icons/droplets.svg"));
+            for (JComponent control : List.of(waterButton, modeButton, fluidButton, targetButton, autoButton))
                 add(control);
         }
 
-        /** Buttons follow the mode: the target and Auto only show in the Flatten modes. */
+        /**
+         * Buttons follow the mode: the target and Auto only show in the Flatten modes.
+         */
         void refresh() {
             boolean flatten = mode.flattens();
-            targetPanel.setVisible(flatten);
+            targetButton.setVisible(flatten);
             autoButton.setVisible(flatten);
             layoutToolbar();
         }
@@ -741,12 +902,11 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             x = place(modeButton, x, height) + GAP;
             x = place(fluidButton, x, height) + GAP;
             if (mode.flattens()) {
-                x = place(targetPanel, x, height);
+                x = place(targetButton, x, height) + PAIR_GAP;
                 place(autoButton, x, height);
             }
             for (PathTool.DropdownButton dropdown : List.of(waterButton, modeButton, fluidButton))
                 dropdown.validate();
-            targetPanel.validate();
             layoutOperationPanel();
             repaint();
         }
@@ -777,7 +937,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         public boolean contains(int x, int y) {
             if (operationPanelContains(x, y))
                 return true;
-            for (Component control : List.of(waterButton, modeButton, fluidButton, targetPanel, autoButton))
+            for (Component control : List.of(waterButton, modeButton, fluidButton, targetButton, autoButton))
                 if (control.isVisible() && control.getBounds().contains(x, y))
                     return true;
             return false;
@@ -811,6 +971,8 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             int width = lines.stream().mapToInt(metrics::stringWidth).max().orElse(0) + 2 * padding;
             int height = lines.size() * lineHeight + padding;
             int x = getWidth() - width - GAP, y = getHeight() - height - GAP;
+            // fading messages (mode switched, target picked) stay above the box
+            setBottomReserve(height + 2 * GAP);
             OverlayStyle.paintSurface(g, x, y, width, height, OverlayStyle.SURFACE);
             g.setColor(OverlayStyle.TEXT);
             for (int i = 0; i < lines.size(); i++) {
@@ -820,7 +982,10 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             }
         }
 
-        /** Radius and intensity of WorldPainter's brush, below the toolbar (display only). */
+        /**
+         * Radius and intensity of WorldPainter's brush, below the toolbar (display
+         * only).
+         */
         private void paintBrushInfo(Graphics2D g) {
             g.setFont(OverlayStyle.font(Font.PLAIN, 14f));
             FontMetrics metrics = g.getFontMetrics();
@@ -846,7 +1011,9 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             g.drawString(text, x + padding, y + padding / 2 + metrics.getAscent());
         }
 
-        /** Depth, surface and terrain under the mouse (the brush centre while painting). */
+        /**
+         * Depth, surface and terrain under the mouse (the brush centre while painting).
+         */
         private void paintReadout(Graphics2D g) {
             Point world = cursorWorld;
             Dimension dimension = getDimension();

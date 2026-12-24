@@ -1,7 +1,9 @@
 package org.ironsight.wpplugin.macromachine.Layers.WaterBrush;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Point;
 import java.awt.event.KeyEvent;
@@ -13,8 +15,12 @@ import org.pepsoft.worldpainter.BrushControl;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.MapDragControl;
 import org.pepsoft.worldpainter.WorldPainterView;
+import org.pepsoft.worldpainter.brushes.SymmetricBrush;
 
-/** Typing a number over the map, as in the other MacroMachine map tools. */
+/**
+ * Strokes, and typing a number over the map as in the other MacroMachine map
+ * tools.
+ */
 class WaterBrushTest
 {
     private Dimension dimension;
@@ -28,6 +34,9 @@ class WaterBrushTest
         brush = new WaterBrush();
         SwingUtilities.invokeAndWait(() -> {
             brush.setView(view);
+            brush.setBrush(SymmetricBrush.COSINE_CIRCLE.clone());
+            brush.setRadius(6);
+            brush.setLevel(1f);
             try {
                 brush.setActive(true);
             } catch (Exception exception) {
@@ -104,6 +113,120 @@ class WaterBrushTest
         type(KeyEvent.VK_7, KeyEvent.VK_0, KeyEvent.VK_ENTER);
         assertEquals(70, DefaultWaterLevel.of(dimension));
         assertNull(brush.operationPanel(), "Enter applied and closed the panel");
+    }
+
+    /** One tick of a stroke at full intensity, as WorldPainter's timer runs it. */
+    private void tick(int x, int y, boolean inverse, boolean first) throws Exception {
+        SwingUtilities.invokeAndWait(() -> brush.tick(x, y, inverse, first, 1f));
+    }
+
+    private void flattenWithAuto(int target) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setMode(WaterBrush.Mode.FLATTEN);
+            brush.setTarget(target);
+            brush.setAutoTarget(true);
+        });
+    }
+
+    @Test
+    void aLoweringStrokeStartingOffTheMapChangesNoWater() throws Exception {
+        dimension.setWaterLevelAt(0, 10, 75); // within the radius of the off-map cursor
+        tick(-3, 10, true, true);
+        tick(-3, 10, true, false);
+        assertEquals(75, dimension.getWaterLevelAt(0, 10));
+    }
+
+    @Test
+    void raiseLowerSkipsTicksWithTheCursorOffTheMap() throws Exception {
+        for (int x = 0; x <= 3; x++)
+            dimension.setWaterLevelAt(x, 10, 75);
+        tick(3, 10, true, true); // lowers towards 71 from the lake's surface
+        tick(-3, 10, true, false); // dragged off the map: no surface to lower from
+        assertTrue(WaterStroke.isWet(dimension, 0, 10), "the lake edge is lowered, not drained");
+    }
+
+    @Test
+    void anAutoFlattenStrokeStartingOffTheMapKeepsTheTarget() throws Exception {
+        dimension.setWaterLevelAt(0, 10, 75);
+        flattenWithAuto(72);
+        tick(-3, 10, false, true);
+        assertEquals(72, brush.target());
+        assertEquals(75, dimension.getWaterLevelAt(0, 10));
+    }
+
+    @Test
+    void rightClickInFlattenLeavesAutosTarget() throws Exception {
+        dimension.setWaterLevelAt(10, 10, 75);
+        flattenWithAuto(72);
+        tick(10, 10, true, true);
+        assertEquals(72, brush.target());
+        assertEquals(75, dimension.getWaterLevelAt(10, 10));
+    }
+
+    @Test
+    void aPickedTargetTurnsAutoOffSoTheNextStrokeKeepsIt() throws Exception {
+        dimension.setWaterLevelAt(10, 10, 75);
+        flattenWithAuto(62);
+        SwingUtilities.invokeAndWait(() -> brush.pick(72, "terrain"));
+        assertFalse(brush.autoTarget());
+        tick(10, 10, false, true);
+        assertEquals(72, brush.target());
+        assertEquals(72, dimension.getWaterLevelAt(10, 10), "the stroke flattened to the picked target");
+    }
+
+    @Test
+    void aStrokeKeepsTheTypedTargetAndEndsTyping() throws Exception {
+        SwingUtilities.invokeAndWait(() -> brush.setMode(WaterBrush.Mode.FLATTEN));
+        type(KeyEvent.VK_7, KeyEvent.VK_6);
+        tick(10, 10, false, true);
+        SwingUtilities.invokeAndWait(brush::finished);
+        assertEquals(76, brush.target());
+        type(KeyEvent.VK_7, KeyEvent.VK_0, KeyEvent.VK_ENTER);
+        assertEquals(70, brush.target(), "the next number starts afresh, not 7670");
+    }
+
+    @Test
+    void escapeRestoresAutoWithTheTarget() throws Exception {
+        flattenWithAuto(62);
+        type(KeyEvent.VK_7);
+        assertFalse(brush.autoTarget(), "typing a target turns Auto off");
+        type(KeyEvent.VK_ESCAPE);
+        assertTrue(brush.autoTarget());
+        assertEquals(62, brush.target());
+    }
+
+    @Test
+    void anOutOfRangeTargetShowsTheHeightItIsKeptTo() throws Exception {
+        SwingUtilities.invokeAndWait(() -> brush.setMode(WaterBrush.Mode.FLATTEN));
+        type(KeyEvent.VK_9, KeyEvent.VK_9, KeyEvent.VK_9);
+        assertEquals(319, brush.target());
+        assertTrue(brush.header().endsWith("→ Y 319"), brush.header());
+    }
+
+    @Test
+    void tabLeavesTheModeWhileThePanelIsOpen() throws Exception {
+        SwingUtilities.invokeAndWait(brush::openDefaultWaterLevel);
+        type(KeyEvent.VK_TAB);
+        assertEquals(WaterBrush.Mode.RAISE_LOWER, brush.mode());
+    }
+
+    @Test
+    void switchingToolsDropsAnUnfinishedTypedTarget() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setMode(WaterBrush.Mode.FLATTEN);
+            brush.setTarget(62);
+        });
+        type(KeyEvent.VK_7);
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                brush.setActive(false);
+                brush.setActive(true);
+            } catch (Exception exception) {
+                throw new AssertionError(exception);
+            }
+        });
+        assertEquals(62, brush.target());
+        assertNull(brush.header(), "no number is being typed any more");
     }
 
     /** A map view without WorldPainter's main window. */

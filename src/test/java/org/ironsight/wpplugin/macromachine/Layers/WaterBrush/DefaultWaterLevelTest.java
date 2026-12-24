@@ -26,14 +26,14 @@ class DefaultWaterLevelTest
 
     @Test
     void changingTheDefaultAloneMovesNoWater() {
-        DefaultWaterLevel.set(dimension, 66, false);
+        DefaultWaterLevel.set(dimension, 66);
         assertEquals(66, DefaultWaterLevel.of(dimension));
         assertEquals(62, dimension.getWaterLevelAt(10, 10));
     }
 
     @Test
-    void raisingWithTheWaterGivesEveryColumnAtLeastTheNewLevel() {
-        DefaultWaterLevel.set(dimension, 66, true);
+    void raisingWithTheWaterGivesEveryColumnAtLeastTheNewLevel() throws Exception {
+        DefaultWaterLevel.moveWater(dimension, 62, 66, null);
         assertEquals(66, dimension.getWaterLevelAt(10, 10), "the sea rises");
         assertEquals(66, dimension.getWaterLevelAt(30, 10), "water between old and new level rises too");
         assertEquals(66, dimension.getWaterLevelAt(50, 50), "dry land gets the level (still dry under terrain 70)");
@@ -41,9 +41,8 @@ class DefaultWaterLevelTest
     }
 
     @Test
-    void loweringWithTheWaterMovesOnlyWaterAtTheOldLevel() {
-        DefaultWaterLevel.set(dimension, 55, true);
-        assertEquals(55, DefaultWaterLevel.of(dimension));
+    void loweringWithTheWaterMovesOnlyWaterAtTheOldLevel() throws Exception {
+        DefaultWaterLevel.moveWater(dimension, 62, 55, null);
         assertEquals(55, dimension.getWaterLevelAt(10, 10), "the sea falls");
         assertEquals(63, dimension.getWaterLevelAt(30, 10));
         assertEquals(61, dimension.getWaterLevelAt(40, 10));
