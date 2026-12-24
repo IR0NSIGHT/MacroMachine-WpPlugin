@@ -7,7 +7,7 @@ import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
 
 /**
  * Central registry for tool help dialogs that are screenshotted in isolation.
- * Only tool helps (city / road / 3d) are included per requirements.
+ * Only tool helps (city / road / water / 3d) are included per requirements.
  * <p>
  * Strings are duplicated here to avoid classloading heavy tool classes
  * (PathTool -> PaintOperation/WPCore) during screenshot generation, which may
@@ -91,7 +91,24 @@ public enum HelpCatalog {
                                     new HelpItem("Curve strength", "-1 to 2, 0 = straight lines"),
                                     new HelpItem("Limit slope", "Max vertical blocks per 16 horizontal; 0 = unlimited"),
                                     new HelpItem("Transition multiplier / profile",
-                                            "Width scale and falloff shape of path edges"))), THREE_D("3d-preview",
+                                            "Width scale and falloff shape of path edges"))),
+    WATER("water-brush", "Water Brush", """
+            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower adds or removes water depth, so the water follows the terrain. Flatten pulls the water surface to a target height, for level lakes and seas.
+            """,
+            List.of(new HelpItem("Left click / drag",
+                    "Raise/Lower: raise the water. Flatten: pull the water surface to the target (Raise/Lower to target: only raise)"),
+                    new HelpItem("Right click / drag",
+                            "Raise/Lower: lower the water. Flatten: nothing (Raise/Lower to target: only lower)"),
+                    new HelpItem("Ctrl + left click",
+                            "Pick the Flatten target: the terrain height on dry land; on water choose terrain height or water surface"),
+                    new HelpItem("Tab", "Switch between Raise/Lower and Flatten"),
+                    new HelpItem("Auto target",
+                            "Each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
+                    new HelpItem("Fluid menu", "Keep the fluid type, or make the brushed water water or lava"),
+                    new HelpItem("Water > Set default water level...",
+                            "Change the dimension's default water level; optionally move the water at that level along (Ctrl+Z takes back the water, not the setting)"),
+                    new HelpItem("Dry land", "Water lowered to the terrain is removed completely, lava included"))),
+    THREE_D("3d-preview",
                                                     RendererKeyBindingsPanel.HELP_TITLE,
                                                     RendererKeyBindingsPanel.HELP_EXPLANATION,
                                                     RendererKeyBindingsPanel::getHelpItems);

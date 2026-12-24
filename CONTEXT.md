@@ -1,0 +1,37 @@
+# MacroMachine
+
+A WorldPainter plugin: macros that map map values to layers and terrain, plus map tools that edit a world directly.
+
+## Language
+
+### Water
+
+**Water depth**:
+How many blocks of water or lava stand above the terrain in one column; 0 means the column is dry.
+_Avoid_: water height, fluid height
+
+**Water surface**:
+The absolute height of the top of the water or lava in a wet column. A dry column has none.
+_Avoid_: water level (WorldPainter's storage value, which also exists under dry land)
+
+**Dry column**:
+A column with water depth 0.
+
+**Default water level**:
+The dimension-wide water surface WorldPainter gives new tiles, restores on reset and builds beaches against. Changing it moves no existing water.
+_Avoid_: sea level, water height
+
+### Map tools
+
+**Water Brush**:
+The map tool that paints water with the brush, in one of two modes: Raise/Lower or Flatten.
+_Avoid_: water level tool, flood brush
+
+**Raise/Lower**:
+The Water Brush mode that adds or removes water depth, so the water surface follows the terrain.
+
+**Flatten**:
+The Water Brush mode that pulls the water surface toward the flatten target, producing a level surface regardless of the terrain.
+
+**Flatten target**:
+The absolute height Flatten pulls the water surface toward.

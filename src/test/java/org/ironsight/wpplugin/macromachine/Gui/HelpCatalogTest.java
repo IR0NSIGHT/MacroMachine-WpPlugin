@@ -7,14 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.ironsight.wpplugin.macromachine.Layers.CityBuilder.CityEditToolOperation;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
+import org.ironsight.wpplugin.macromachine.Layers.WaterBrush.WaterBrush;
 import org.junit.jupiter.api.Test;
 
 public class HelpCatalogTest
 {
 
     @Test
-    void catalogHasThreeEntries() {
-        assertEquals(3, HelpCatalog.values().length);
+    void catalogHasFourEntries() {
+        assertEquals(4, HelpCatalog.values().length);
     }
 
     @Test
@@ -47,6 +48,13 @@ public class HelpCatalogTest
         assertEquals(PathTool.HELP_TITLE, HelpCatalog.ROAD.getTitle());
         assertEquals(PathTool.HELP_ITEMS, HelpCatalog.ROAD.getHelpItems(),
                 "HelpCatalog ROAD drifted from PathTool.HELP_ITEMS — update both");
+    }
+
+    @Test
+    void waterHelpStaysInSyncWithWaterBrush() {
+        assertEquals(WaterBrush.HELP_TITLE, HelpCatalog.WATER.getTitle());
+        assertEquals(WaterBrush.HELP_ITEMS, HelpCatalog.WATER.getHelpItems(),
+                "HelpCatalog WATER drifted from WaterBrush.HELP_ITEMS — update both");
     }
 
     @Test

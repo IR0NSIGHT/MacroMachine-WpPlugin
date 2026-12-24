@@ -9,6 +9,7 @@ import org.ironsight.wpplugin.macromachine.Layers.CityBuilder.CityLayer;
 import org.ironsight.wpplugin.macromachine.Layers.CityBuilder.CityLayerEditor;
 import org.ironsight.wpplugin.macromachine.Layers.HeatMapLayer;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
+import org.ironsight.wpplugin.macromachine.Layers.WaterBrush.WaterBrush;
 import org.ironsight.wpplugin.macromachine.operations.MacroDialogOperation;
 import org.ironsight.wpplugin.macromachine.operations.PreviewOperation;
 import org.ironsight.wpplugin.macromachine.threeDRendering.PreviewWarmUp;
@@ -107,6 +108,7 @@ public class MacroMachinePlugin extends AbstractPlugin
             OPERATIONS.add(new PreviewOperation());
             OPERATIONS.add(new CityEditToolOperation());
             OPERATIONS.add(new PathTool());
+            OPERATIONS.add(new WaterBrush());
         }
         return OPERATIONS;
     }

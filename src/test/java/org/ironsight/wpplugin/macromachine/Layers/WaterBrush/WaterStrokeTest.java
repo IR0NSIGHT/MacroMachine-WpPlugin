@@ -1,0 +1,151 @@
+package org.ironsight.wpplugin.macromachine.Layers.WaterBrush;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Rectangle;
+import org.ironsight.wpplugin.macromachine.Layers.WaterBrush.WaterStroke.Direction;
+import org.ironsight.wpplugin.macromachine.Layers.WaterBrush.WaterStroke.Fluid;
+import org.ironsight.wpplugin.macromachine.operations.ValueProviders.TestDimension;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.pepsoft.worldpainter.DefaultPlugin;
+import org.pepsoft.worldpainter.Dimension;
+import org.pepsoft.worldpainter.Terrain;
+import org.pepsoft.worldpainter.layers.FloodWithLava;
+
+class WaterStrokeTest
+{
+    static final int MIN = -64, TERRAIN = 70;
+
+    /** Flat terrain at 70, stored water level 62 everywhere: dry land. */
+    static Dimension dryLand() {
+        return TestDimension.createDimension(new TestDimension.DimensionParams(new Rectangle(0, 0, 128, 128), MIN, 320,
+                TERRAIN, 1, 62, DefaultPlugin.JAVA_ANVIL_1_19, Terrain.GRASS));
+    }
+
+    private Dimension dimension;
+
+    @BeforeEach
+    void setUp() {
+        dimension = dryLand();
+    }
+
+    private boolean lava(int x, int y) {
+        return dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y);
+    }
+
+    @Test
+    void raisingDryLandStartsAtTheTerrain() {
+        new WaterStroke(dimension, Fluid.KEEP).raiseLower(10, 10, 1f, false);
+        assertEquals(TERRAIN + 1, dimension.getWaterLevelAt(10, 10), "one block of water, not 62 + 1");
+    }
+
+    @Test
+    void fractionsAddUpWithinAStrokeAndAreDroppedAfterIt() {
+        var stroke = new WaterStroke(dimension, Fluid.KEEP);
+        stroke.raiseLower(10, 10, 0.2f, false);
+        stroke.raiseLower(10, 10, 0.2f, false);
+        assertFalse(WaterStroke.isWet(dimension, 10, 10), "0.4 blocks round to nothing");
+        stroke.raiseLower(10, 10, 0.2f, false);
+        assertEquals(TERRAIN + 1, dimension.getWaterLevelAt(10, 10), "0.6 blocks round to one");
+
+        new WaterStroke(dimension, Fluid.KEEP).raiseLower(10, 10, 0.2f, false);
+        assertEquals(TERRAIN + 1, dimension.getWaterLevelAt(10, 10), "the next stroke starts at the stored level");
+    }
+
+    @Test
+    void loweringToTheTerrainRemovesWaterAndLavaCompletely() {
+        dimension.setWaterLevelAt(10, 10, 75);
+        dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, 10, 10, true);
+        new WaterStroke(dimension, Fluid.KEEP).raiseLower(10, 10, 5f, true);
+        assertEquals(MIN, dimension.getWaterLevelAt(10, 10));
+        assertFalse(lava(10, 10));
+    }
+
+    @Test
+    void loweringDryLandChangesNothing() {
+        new WaterStroke(dimension, Fluid.KEEP).raiseLower(10, 10, 5f, true);
+        assertEquals(62, dimension.getWaterLevelAt(10, 10));
+    }
+
+    @Test
+    void levelPullsWaterAndDryLandToTheTarget() {
+        dimension.setWaterLevelAt(10, 10, 75);
+        var stroke = new WaterStroke(dimension, Fluid.KEEP);
+        stroke.flatten(10, 10, 1f, 72, Direction.BOTH);
+        stroke.flatten(20, 20, 1f, 72, Direction.BOTH);
+        assertEquals(72, dimension.getWaterLevelAt(10, 10));
+        assertEquals(72, dimension.getWaterLevelAt(20, 20));
+    }
+
+    @Test
+    void flattenMovesPartOfTheWayAtPartialStrength() {
+        dimension.setWaterLevelAt(10, 10, 80);
+        var stroke = new WaterStroke(dimension, Fluid.KEEP);
+        stroke.flatten(10, 10, 0.5f, 72, Direction.BOTH);
+        assertEquals(76, dimension.getWaterLevelAt(10, 10));
+        stroke.flatten(10, 10, 0.5f, 72, Direction.BOTH);
+        assertEquals(74, dimension.getWaterLevelAt(10, 10));
+    }
+
+    @Test
+    void upOnlyRaisesAndDownOnlyLowers() {
+        dimension.setWaterLevelAt(10, 10, 75);
+        dimension.setWaterLevelAt(20, 20, 71);
+        var up = new WaterStroke(dimension, Fluid.KEEP);
+        up.flatten(10, 10, 1f, 72, Direction.UP);
+        up.flatten(20, 20, 1f, 72, Direction.UP);
+        assertEquals(75, dimension.getWaterLevelAt(10, 10));
+        assertEquals(72, dimension.getWaterLevelAt(20, 20));
+
+        dimension.setWaterLevelAt(20, 20, 71);
+        var down = new WaterStroke(dimension, Fluid.KEEP);
+        down.flatten(10, 10, 1f, 72, Direction.DOWN);
+        down.flatten(20, 20, 1f, 72, Direction.DOWN);
+        assertEquals(72, dimension.getWaterLevelAt(10, 10));
+        assertEquals(71, dimension.getWaterLevelAt(20, 20));
+    }
+
+    @Test
+    void flatteningBelowTheTerrainDriesTheColumn() {
+        dimension.setWaterLevelAt(10, 10, 75);
+        new WaterStroke(dimension, Fluid.KEEP).flatten(10, 10, 1f, 65, Direction.BOTH);
+        assertEquals(MIN, dimension.getWaterLevelAt(10, 10));
+    }
+
+    @Test
+    void flatWaterOverSlopedTerrainIsLevelAndRaisedWaterFollowsTheTerrain() {
+        dimension.setHeightAt(30, 30, 60);
+        dimension.setHeightAt(31, 30, 66);
+        var flatten = new WaterStroke(dimension, Fluid.KEEP);
+        flatten.flatten(30, 30, 1f, 68, Direction.BOTH);
+        flatten.flatten(31, 30, 1f, 68, Direction.BOTH);
+        assertEquals(68, dimension.getWaterLevelAt(30, 30));
+        assertEquals(68, dimension.getWaterLevelAt(31, 30));
+
+        // both dry (stored level 62 lies under the terrain)
+        dimension.setHeightAt(40, 40, 63);
+        dimension.setHeightAt(41, 40, 66);
+        var raise = new WaterStroke(dimension, Fluid.KEEP);
+        raise.raiseLower(40, 40, 2f, false);
+        raise.raiseLower(41, 40, 2f, false);
+        assertEquals(65, dimension.getWaterLevelAt(40, 40));
+        assertEquals(68, dimension.getWaterLevelAt(41, 40));
+    }
+
+    @Test
+    void fluidSwitchSetsTheTypeOfBrushedWaterAndKeepLeavesIt() {
+        new WaterStroke(dimension, Fluid.LAVA).raiseLower(10, 10, 1f, false);
+        assertTrue(lava(10, 10), "Lava floods dry land with lava");
+
+        dimension.setWaterLevelAt(20, 20, 75);
+        dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, 20, 20, true);
+        new WaterStroke(dimension, Fluid.KEEP).raiseLower(20, 20, 1f, false);
+        assertTrue(lava(20, 20), "Keep leaves lava lava");
+
+        new WaterStroke(dimension, Fluid.WATER).flatten(20, 20, 1f, 72, Direction.UP);
+        assertFalse(lava(20, 20), "Water turns wet columns under the brush to water, even if their level stays");
+    }
+}

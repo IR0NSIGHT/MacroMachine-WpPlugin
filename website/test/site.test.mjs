@@ -12,11 +12,11 @@ await writeFile(join(output, 'gallery.html'), '<p>Retired gallery</p>');
 const { pages, images } = await build({ installerScan: null });
 const html = new Map(await Promise.all(pages.map(async (name) => [name, await readFile(join(output, name), 'utf8')])));
 
-test('builds seven core pages and two macro references, without the retired gallery', async () => {
-  assert.equal(pages.length, 9);
-  assert.equal(features.filter((feature) => !feature.parent).length, 4);
+test('builds eight core pages and two macro references, without the retired gallery', async () => {
+  assert.equal(pages.length, 10);
+  assert.equal(features.filter((feature) => !feature.parent).length, 5);
   assert.equal(features.filter((feature) => feature.parent).length, 2);
-  for (const name of ['index.html', 'citylayer.html', 'paths.html', '3d-preview.html', 'macros.html', 'gradient-editor.html', 'filters.html', 'get-started.html', 'documentation.html']) assert.ok(html.has(name), name);
+  for (const name of ['index.html', 'citylayer.html', 'paths.html', '3d-preview.html', 'water-brush.html', 'macros.html', 'gradient-editor.html', 'filters.html', 'get-started.html', 'documentation.html']) assert.ok(html.has(name), name);
   assert.ok(!html.has('gallery.html'));
   await assert.rejects(access(join(output, 'gallery.html')), { code: 'ENOENT' });
   for (const page of html.values()) assert.doesNotMatch(page, /gallery\.html|In action|Image gallery/);
@@ -261,7 +261,7 @@ test('Pages deployment publishes the verified static site from master only', asy
 test('landing has one tool catalog and one visual demonstration area, not repeated tool introductions', () => {
   const home = html.get('index.html');
   assert.equal([...home.matchAll(/class="feature-grid"/g)].length, 1);
-  assert.equal([...home.matchAll(/class="feature-card /g)].length, 4);
+  assert.equal([...home.matchAll(/class="feature-card /g)].length, 5);
   assert.equal([...home.matchAll(/aria-roledescription="carousel"/g)].length, 1);
   assert.doesNotMatch(home, /tool-strip|tool-shortcut|hero-capabilities|showcase-|data-showcase|role="tablist"|See the tools in use/);
 });
@@ -307,7 +307,7 @@ test('landing keeps project facts once, removes repeated feature summaries, and 
 test('landing cards are concise without shortening the detailed feature pages', () => {
   const home = html.get('index.html');
   const cards = [...home.matchAll(/<a class="feature-card[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];
-  assert.equal(cards.length, 4);
+  assert.equal(cards.length, 5);
   for (const [, href, card] of cards) {
     const feature = features.find((item) => `${item.slug}.html` === href);
     const summary = [...card.matchAll(/<p(?:\s[^>]*)?>([^<]+)<\/p>/g)].at(-1)[1];
@@ -317,12 +317,12 @@ test('landing cards are concise without shortening the detailed feature pages', 
   }
 });
 
-test('hero carousel renders the five configured presentations on a scrollable track', () => {
+test('hero carousel renders the six configured presentations on a scrollable track', () => {
   const carousel = html.get('index.html').split('<div class="home-preview"')[1].split('</section>')[0];
-  assert.equal([...carousel.matchAll(/data-hero-slide/g)].length, 5);
+  assert.equal([...carousel.matchAll(/data-hero-slide/g)].length, 6);
   assert.equal([...carousel.matchAll(/data-active/g)].length, 1);
   assert.match(carousel, /data-hero-controls hidden/);
-  assert.equal([...carousel.matchAll(/data-hero-detail/g)].length, 5);
+  assert.equal([...carousel.matchAll(/data-hero-detail/g)].length, 6);
   assert.doesNotMatch(carousel, /aria-label="Show (?:Gradient Editor|Filters &amp; Layers)"/);
   assert.doesNotMatch(carousel, /class="hero-slide-link"[^>]*>[\s\S]*?\d \/ \d/);
   assert.doesNotMatch(carousel, /data-hero-(?:play|previous|next)|hero-selectors/);
@@ -610,7 +610,7 @@ test('HTML escaping and image URLs handle special characters and spaces', () => 
 
 test('each tool guide shows its main carousel GIF on top', () => {
   const tools = features.filter((feature) => carouselSlides(feature).length);
-  assert.deepEqual(tools.map((feature) => feature.slug).sort(), ['3d-preview', 'citylayer', 'macros', 'paths']);
+  assert.deepEqual(tools.map((feature) => feature.slug).sort(), ['3d-preview', 'citylayer', 'macros', 'paths', 'water-brush']);
   for (const feature of tools) {
     const page = html.get(`${feature.slug}.html`);
     const main = page.slice(page.indexOf('<main'));
