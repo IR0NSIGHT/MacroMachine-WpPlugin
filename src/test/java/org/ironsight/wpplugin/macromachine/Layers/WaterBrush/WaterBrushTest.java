@@ -69,6 +69,18 @@ class WaterBrushTest
     }
 
     @Test
+    void tabCyclesRaiseLowerFlattenAndFlattenUpDown() throws Exception {
+        type(KeyEvent.VK_TAB);
+        assertEquals(WaterBrush.Mode.FLATTEN, brush.mode());
+        type(KeyEvent.VK_TAB);
+        assertEquals(WaterBrush.Mode.FLATTEN_UP_DOWN, brush.mode());
+        type(KeyEvent.VK_7, KeyEvent.VK_1, KeyEvent.VK_ENTER);
+        assertEquals(71, brush.target(), "Flatten up/down takes a typed target too");
+        type(KeyEvent.VK_TAB);
+        assertEquals(WaterBrush.Mode.RAISE_LOWER, brush.mode());
+    }
+
+    @Test
     void escapeRestoresTheTargetBeforeTyping() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             brush.setMode(WaterBrush.Mode.FLATTEN);

@@ -93,15 +93,15 @@ public enum HelpCatalog {
                                     new HelpItem("Transition multiplier / profile",
                                             "Width scale and falloff shape of path edges"))),
     WATER("water-brush", "Water Brush", """
-            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height.
+            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height; Flatten up/down only raises or only lowers it to the target.
             """,
             List.of(new HelpItem("Left click / drag",
-                    "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target (Raise/Lower to target: only raise)"),
+                    "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target. Flatten up/down: raise it to the target"),
                     new HelpItem("Right click / drag",
-                            "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing (Raise/Lower to target: only lower)"),
+                            "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing. Flatten up/down: lower it to the target"),
                     new HelpItem("Ctrl + left click",
                             "Pick the Flatten target: the terrain height on dry land; on water choose terrain height or water surface"),
-                    new HelpItem("Tab", "Switch between Raise/Lower and Flatten"),
+                    new HelpItem("Tab / mode menu (top left)", "Cycle the modes: Raise/Lower, Flatten, Flatten up/down"),
                     new HelpItem("Type a number",
                             "Flatten: the target height; with Set default water level open: the new level. Enter confirms, Esc restores"),
                     new HelpItem("Auto target",

@@ -39,16 +39,16 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 {
     public static final String HELP_TITLE = "Water Brush";
     public static final String HELP_EXPLANATION = """
-            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height.
+            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height; Flatten up/down only raises or only lowers it to the target.
             """;
     public static final List<HelpItem> HELP_ITEMS = List.of(
             new HelpItem("Left click / drag",
-                    "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target (Raise/Lower to target: only raise)"),
+                    "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target. Flatten up/down: raise it to the target"),
             new HelpItem("Right click / drag",
-                    "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing (Raise/Lower to target: only lower)"),
+                    "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing. Flatten up/down: lower it to the target"),
             new HelpItem("Ctrl + left click",
                     "Pick the Flatten target: the terrain height on dry land; on water choose terrain height or water surface"),
-            new HelpItem("Tab", "Switch between Raise/Lower and Flatten"),
+            new HelpItem("Tab / mode menu (top left)", "Cycle the modes: Raise/Lower, Flatten, Flatten up/down"),
             new HelpItem("Type a number",
                     "Flatten: the target height; with Set default water level open: the new level. Enter confirms, Esc restores"),
             new HelpItem("Auto target",
@@ -58,15 +58,28 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl+Z takes back the water, not the setting)"),
             new HelpItem("Dry land", "Water lowered to the terrain is removed completely, lava included"));
 
+    /** The order is Tab's cycle. */
     enum Mode {
-        RAISE_LOWER, FLATTEN
-    }
-
-    enum FlattenStyle {
+        /** Raise or lower from the surface under the cursor. */
+        RAISE_LOWER("Raise/Lower"),
         /** Left pulls the surface up or down to the target; right does nothing. */
-        LEVEL,
+        FLATTEN("Flatten"),
         /** Left only raises to the target, right only lowers to it. */
-        TOWARD_TARGET
+        FLATTEN_UP_DOWN("Flatten up/down");
+
+        final String title;
+
+        Mode(String title) {
+            this.title = title;
+        }
+
+        Mode next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
+
+        boolean flattens() {
+            return this != RAISE_LOWER;
+        }
     }
 
     private static final String NAME = "Water Brush";
@@ -74,7 +87,6 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     private static final int INFO_MS = 2400;
 
     private Mode mode = Mode.RAISE_LOWER;
-    private FlattenStyle flattenStyle = FlattenStyle.LEVEL;
     private WaterStroke.Fluid fluid = WaterStroke.Fluid.KEEP;
     /**
      * Flatten's target height; null until the tool first meets a dimension, then
@@ -102,11 +114,8 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     private int minTarget = -64, maxTarget = 319;
 
     private final PathTool.DropdownButton waterButton = new PathTool.DropdownButton("Water");
-    private final JToggleButton raiseLowerButton = new JToggleButton("Raise/Lower");
-    private final JToggleButton flattenButton = new JToggleButton("Flatten");
+    private final PathTool.DropdownButton modeButton = new PathTool.DropdownButton(mode.title);
     private final PathTool.DropdownButton fluidButton = new PathTool.DropdownButton(fluidText());
-    private final JToggleButton levelButton = new JToggleButton("Level");
-    private final JToggleButton towardButton = new JToggleButton("Raise/Lower to target");
     /** Shows the target; typing a number over the map changes it, as in the other map tools. */
     private final JLabel targetLabel = OverlayStyle.label(new JLabel(), false);
     private final JToggleButton autoButton = new JToggleButton("Auto");
@@ -116,7 +125,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             <ul><li>Left-click to raise the water (Flatten: pull it to the target)
             <li>Right-click to lower the water
             <li>Ctrl+left-click to pick the Flatten target
-            <li>Tab switches Raise/Lower and Flatten
+            <li>Tab cycles Raise/Lower, Flatten and Flatten up/down
             <li>Mode, fluid and target are on the map</ul>""");
 
     private final MouseAdapter mapMouse = new MouseAdapter() {
@@ -161,31 +170,23 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             if (waterButton.isShowing())
                 OverlayStyle.popup(waterMenu()).show(waterButton, 0, waterButton.getHeight());
         });
-        raiseLowerButton.setName("WaterBrush.RaiseLower");
-        raiseLowerButton.setToolTipText(
-                "Raise or lower the water from the surface under the cursor: the water stays level with it (Tab)");
-        raiseLowerButton.addActionListener(event -> setMode(Mode.RAISE_LOWER));
-        flattenButton.setName("WaterBrush.Flatten");
-        flattenButton.setToolTipText("Pull the water surface to a target height: a level surface (Tab)");
-        flattenButton.addActionListener(event -> setMode(Mode.FLATTEN));
+        modeButton.setName("WaterBrush.ModeMenu");
+        modeButton.setToolTipText("Raise/Lower, Flatten or Flatten up/down (Tab cycles them)");
+        modeButton.addActionListener(event -> {
+            if (modeButton.isShowing())
+                OverlayStyle.popup(modeMenu()).show(modeButton, 0, modeButton.getHeight());
+        });
         fluidButton.setName("WaterBrush.FluidMenu");
         fluidButton.setToolTipText("What the brushed water becomes: keep its type, water or lava");
         fluidButton.addActionListener(event -> {
             if (fluidButton.isShowing())
                 OverlayStyle.popup(fluidMenu()).show(fluidButton, 0, fluidButton.getHeight());
         });
-        levelButton.setName("WaterBrush.Level");
-        levelButton.setToolTipText("Left click pulls the water surface up or down to the target; right click does nothing");
-        levelButton.addActionListener(event -> setFlattenStyle(FlattenStyle.LEVEL));
-        towardButton.setName("WaterBrush.TowardTarget");
-        towardButton.setToolTipText("Left click only raises the water to the target, right click only lowers it");
-        towardButton.addActionListener(event -> setFlattenStyle(FlattenStyle.TOWARD_TARGET));
         autoButton.setName("WaterBrush.AutoTarget");
         autoButton.setToolTipText(
                 "Each stroke takes the water surface (on dry land the terrain) where it starts as its target");
         autoButton.addActionListener(event -> overlay.repaint());
-        for (AbstractButton button : List.of(waterButton, raiseLowerButton, flattenButton, fluidButton, levelButton,
-                towardButton, autoButton)) {
+        for (AbstractButton button : List.of(waterButton, modeButton, fluidButton, autoButton)) {
             OverlayStyle.button(button);
             button.setFocusable(false);
         }
@@ -198,7 +199,6 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         cell.insets = new Insets(0, 12, 0, 12);
         targetPanel.add(targetLabel, cell);
         showTarget();
-        syncButtons();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this);
     }
 
@@ -220,11 +220,11 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                 pickTarget(dimension, centreX, centreY);
                 return; // the rest of this press paints nothing
             }
-            if (mode == Mode.FLATTEN && autoButton.isSelected())
+            if (mode.flattens() && autoButton.isSelected())
                 setTarget(WaterStroke.surfaceOrTerrain(dimension, centreX, centreY));
             stroke = new WaterStroke(dimension, fluid);
         }
-        if (stroke == null || (mode == Mode.FLATTEN && flattenStyle == FlattenStyle.LEVEL && inverse))
+        if (stroke == null || (mode == Mode.FLATTEN && inverse))
             return;
         dimension.setEventsInhibited(true);
         try {
@@ -243,7 +243,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                             stroke.flatten(x, y, strength, level, direction);
                     }
             } else {
-                var direction = flattenStyle == FlattenStyle.LEVEL
+                var direction = mode == Mode.FLATTEN
                         ? WaterStroke.Direction.BOTH
                         : inverse ? WaterStroke.Direction.DOWN : WaterStroke.Direction.UP;
                 int goal = target();
@@ -302,21 +302,15 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 
     void setMode(Mode mode) {
         this.mode = mode;
-        if (typingTarget)
+        if (typingTarget && !mode.flattens())
             endTyping();
-        syncButtons();
+        modeButton.setContent(mode.title, null);
         overlay.refresh();
-        overlay.showTransientInfoText(mode == Mode.FLATTEN ? "Flatten" : "Raise/Lower", INFO_MS);
+        overlay.showTransientInfoText(mode.title, INFO_MS);
     }
 
     Mode mode() {
         return mode;
-    }
-
-    void setFlattenStyle(FlattenStyle style) {
-        flattenStyle = style;
-        syncButtons();
-        overlay.repaint();
     }
 
     void setFluid(WaterStroke.Fluid fluid) {
@@ -346,13 +340,6 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 
     int target() {
         return target != null ? target : DefaultWaterLevel.FALLBACK;
-    }
-
-    private void syncButtons() {
-        raiseLowerButton.setSelected(mode == Mode.RAISE_LOWER);
-        flattenButton.setSelected(mode == Mode.FLATTEN);
-        levelButton.setSelected(flattenStyle == FlattenStyle.LEVEL);
-        towardButton.setSelected(flattenStyle == FlattenStyle.TOWARD_TARGET);
     }
 
     private String fluidText() {
@@ -388,6 +375,24 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         menu.addSeparator();
         menu.add(item("Help...", "WaterBrush.Help", true, null,
                 () -> new HelpDialog(null, HELP_TITLE, HELP_EXPLANATION, HELP_ITEMS).setVisible(true)));
+        return menu;
+    }
+
+    JPopupMenu modeMenu() {
+        var menu = new JPopupMenu();
+        var group = new ButtonGroup();
+        for (Mode choice : Mode.values()) {
+            var item = new JRadioButtonMenuItem(choice.title, choice == mode);
+            item.setName("WaterBrush.Mode." + choice.name());
+            item.setToolTipText(switch (choice) {
+                case RAISE_LOWER -> "Raise or lower the water from the surface under the cursor";
+                case FLATTEN -> "Left click pulls the water surface up or down to the target; right click does nothing";
+                case FLATTEN_UP_DOWN -> "Left click only raises the water to the target, right click only lowers it";
+            });
+            item.addActionListener(event -> setMode(choice));
+            group.add(item);
+            menu.add(item);
+        }
         return menu;
     }
 
@@ -516,14 +521,14 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         }
         if (cursorWorld == null || event.isControlDown() || event.isAltDown() || event.isMetaDown())
             return false;
-        if (NumericInput.startsTyping(code, event.getKeyChar()) && (operationPanel != null || mode == Mode.FLATTEN)) {
+        if (NumericInput.startsTyping(code, event.getKeyChar()) && (operationPanel != null || mode.flattens())) {
             typing = new NumericInput();
             typingTarget = operationPanel == null;
             typingRevert = typingTarget ? target() : (Integer) defaultLevelField.getValue();
             return handleTyping(event);
         }
         if (code == KeyEvent.VK_TAB && !event.isShiftDown()) {
-            setMode(mode == Mode.RAISE_LOWER ? Mode.FLATTEN : Mode.RAISE_LOWER);
+            setMode(mode.next());
             return true;
         }
         return false;
@@ -603,15 +608,16 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                     : List.of("Enter: apply", "Esc: restore Y " + typingRevert);
         if (operationPanel != null)
             return List.of("Type a number: default water level", "Enter: apply · Esc: cancel");
+        String tab = "Tab: " + mode.next().title;
         if (mode == Mode.RAISE_LOWER)
             return List.of("Left drag: raise water from the surface under the cursor",
-                    "Right drag: lower water from the surface under the cursor", "Tab: Flatten");
+                    "Right drag: lower water from the surface under the cursor", tab);
         String to = autoButton.isSelected() ? "the surface where the stroke starts" : "Y " + target();
-        return flattenStyle == FlattenStyle.LEVEL
+        return mode == Mode.FLATTEN
                 ? List.of("Left drag: flatten water to " + to, "Type a number: target · Ctrl+left click: pick target",
-                        "Tab: Raise/Lower")
+                        tab)
                 : List.of("Left drag: raise water to " + to, "Right drag: lower water to " + to,
-                        "Type a number: target · Ctrl+left click: pick target", "Tab: Raise/Lower");
+                        "Type a number: target · Ctrl+left click: pick target", tab);
     }
 
     String brushInfo() {
@@ -714,16 +720,13 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 
         WaterOverlay() {
             super(loadOverlayIcon());
-            for (JComponent control : List.of(waterButton, raiseLowerButton, flattenButton, fluidButton, levelButton,
-                    towardButton, targetPanel, autoButton))
+            for (JComponent control : List.of(waterButton, modeButton, fluidButton, targetPanel, autoButton))
                 add(control);
         }
 
-        /** Buttons follow the mode: the Flatten controls only show in Flatten. */
+        /** Buttons follow the mode: the target and Auto only show in the Flatten modes. */
         void refresh() {
-            boolean flatten = mode == Mode.FLATTEN;
-            levelButton.setVisible(flatten);
-            towardButton.setVisible(flatten);
+            boolean flatten = mode.flattens();
             targetPanel.setVisible(flatten);
             autoButton.setVisible(flatten);
             layoutToolbar();
@@ -735,16 +738,13 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             // top left corner
             toolbarLeft = GAP + 2 * waterButton.getFontMetrics(waterButton.getFont()).charWidth('M');
             int x = place(waterButton, toolbarLeft, height) + GAP;
-            x = place(raiseLowerButton, x, height);
-            x = place(flattenButton, x, height) + GAP;
+            x = place(modeButton, x, height) + GAP;
             x = place(fluidButton, x, height) + GAP;
-            if (mode == Mode.FLATTEN) {
-                x = place(levelButton, x, height);
-                x = place(towardButton, x, height) + GAP;
+            if (mode.flattens()) {
                 x = place(targetPanel, x, height);
                 place(autoButton, x, height);
             }
-            for (PathTool.DropdownButton dropdown : List.of(waterButton, fluidButton))
+            for (PathTool.DropdownButton dropdown : List.of(waterButton, modeButton, fluidButton))
                 dropdown.validate();
             targetPanel.validate();
             layoutOperationPanel();
@@ -777,8 +777,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         public boolean contains(int x, int y) {
             if (operationPanelContains(x, y))
                 return true;
-            for (Component control : List.of(waterButton, raiseLowerButton, flattenButton, fluidButton, levelButton,
-                    towardButton, targetPanel, autoButton))
+            for (Component control : List.of(waterButton, modeButton, fluidButton, targetPanel, autoButton))
                 if (control.isVisible() && control.getBounds().contains(x, y))
                     return true;
             return false;
