@@ -47,6 +47,21 @@ function Install([string] $Log, [string[]] $Extra = @()) {
     Invoke-Setup $setup $Log (@('/CURRENTUSER', "/DIR=`"$wp`"", "/MMPLUGINS=`"$plugins`"") + $Extra)
 }
 
+function Uninstall([string] $Log, [string[]] $Extra = @()) {
+    $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
+    if (-not $uninstaller) { Fail "$Log`: uninstaller missing" }
+    $code = Invoke-Setup $uninstaller.FullName $Log $Extra
+    # The exit code arrives while Inno's temporary copy of the uninstaller is still
+    # deleting the uninstaller folder; a setup started before that ends can lose
+    # its new uninstaller. Wait until the folder is gone.
+    if ($code -eq 0) {
+        $deadline = (Get-Date).AddSeconds(60)
+        while ((Test-Path $uninstallDir) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        if (Test-Path $uninstallDir) { Fail "$Log`: uninstall left the uninstaller folder" }
+    }
+    return $code
+}
+
 $script:originalOptions = "# comment kept`r`n-Xmx2G`r`n-Dsome.option=1"   # no trailing newline on purpose
 $jarDir = "$plugins\MacroMachine-Plugin"
 $installed = "$jarDir\Macro-Machine-Plugin-$Version.jar"
@@ -118,9 +133,7 @@ try {
 
     # --- Uninstall keeps later user edits ---
     [IO.File]::AppendAllText("$wp\worldpainter.vmoptions", "-Duser.later=true`r`n")
-    $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
-    if (-not $uninstaller) { Fail 'Uninstaller missing' }
-    if ((Invoke-Setup $uninstaller.FullName 'uninstall') -ne 0) { Fail 'Uninstall failed' }
+    if ((Uninstall 'uninstall') -ne 0) { Fail 'Uninstall failed' }
     $after = [IO.File]::ReadAllText("$wp\worldpainter.vmoptions")
     if ($after -cne ($originalOptions + "`r`n-Duser.later=true`r`n")) { Fail "Uninstall left wrong vmoptions: $after" }
     if (Test-Path $installed) { Fail 'Uninstall left the JAR' }
@@ -131,8 +144,7 @@ try {
     New-FakeWorldPainter '21.0.6'
     if ((Install 'install2') -ne 0) { Fail 'Second install failed' }
     Remove-Item -LiteralPath $wp -Recurse -Force
-    $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
-    if ((Invoke-Setup $uninstaller.FullName 'uninstall2') -ne 0) { Fail 'Uninstall without WorldPainter failed' }
+    if ((Uninstall 'uninstall2') -ne 0) { Fail 'Uninstall without WorldPainter failed' }
     if (Test-Path $uninstallKey) { Fail 'Orphaned registration after WorldPainter removal' }
 
     # --- Shared classpaths: install/repair/update/uninstall must keep other plugins ---
@@ -215,8 +227,7 @@ try {
         $withLaterPlugin = $case.Installed.Replace('-classpath/a ', '-classpath/a lib\plugins\LaterPlugin.jar;')
         [IO.File]::WriteAllText("$wp\worldpainter.vmoptions", $withLaterPlugin, [Text.Encoding]::ASCII)
         [IO.File]::AppendAllText("$wp\worldpainter.vmoptions", "-Duser.later=true`r`n")
-        $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
-        if ((Invoke-Setup $uninstaller.FullName "$($case.Name)-uninstall") -ne 0) { Fail "$($case.Name): uninstall failed" }
+        if ((Uninstall "$($case.Name)-uninstall") -ne 0) { Fail "$($case.Name): uninstall failed" }
         $expectedUninstalled = $case.Uninstalled.Replace('-classpath/a ', '-classpath/a lib\plugins\LaterPlugin.jar;') + "-Duser.later=true`r`n"
         if ([IO.File]::ReadAllText("$wp\worldpainter.vmoptions") -cne $expectedUninstalled) { Fail "$($case.Name): uninstall changed foreign settings" }
         if (Test-Path $uninstallKey) { Fail "$($case.Name): uninstall left registration" }
@@ -228,8 +239,7 @@ try {
     if ((Install 'manually-removed') -ne 0) { Fail 'Manual-removal install failed' }
     $foreignOnly = $base + "-classpath/a $layerView`r`n-classpath/a $other`r`n"
     [IO.File]::WriteAllText("$wp\worldpainter.vmoptions", $foreignOnly, [Text.Encoding]::ASCII)
-    $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
-    if ((Invoke-Setup $uninstaller.FullName 'manually-removed-uninstall') -ne 0) { Fail 'Manual-removal uninstall failed' }
+    if ((Uninstall 'manually-removed-uninstall') -ne 0) { Fail 'Manual-removal uninstall failed' }
     if ([IO.File]::ReadAllText("$wp\worldpainter.vmoptions") -cne $foreignOnly) { Fail 'Uninstall rewrote foreign-only classpaths' }
 
     # --- UTF-8 byte order mark: kept, and the first line is still recognised ---
@@ -245,14 +255,9 @@ try {
     if ((Get-HexOfSettings) -cne (Get-HexWithBom "`r`n-classpath/a $umlaut;$installed`r`n-Xmx2G`r`n")) { Fail 'BOM: wrong installed settings' }
     if ((Install 'bom-repair') -ne 0) { Fail 'BOM: repair failed' }
     if ((Get-HexOfSettings) -cne (Get-HexWithBom "`r`n-classpath/a $umlaut;$installed`r`n-Xmx2G`r`n")) { Fail 'BOM: repair changed settings' }
-    $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
-    if ((Invoke-Setup $uninstaller.FullName 'bom-uninstall') -ne 0) { Fail 'BOM: uninstall failed' }
+    if ((Uninstall 'bom-uninstall') -ne 0) { Fail 'BOM: uninstall failed' }
     if ((Get-HexOfSettings) -cne (Get-HexWithBom "`r`n-classpath/a $umlaut`r`n-Xmx2G`r`n")) { Fail 'BOM: wrong uninstalled settings' }
     if (Test-Path $jarDir) { Fail 'Uninstall left the empty plugin subfolder' }
-    # Inno removes its own folder shortly after the started process has exited.
-    $deadline = (Get-Date).AddSeconds(15)
-    while ((Test-Path $uninstallDir) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
-    if (Test-Path $uninstallDir) { Fail 'Uninstall left the uninstaller folder' }
     if (Test-Path "$uninstallDir-backup") { Fail 'Install left the backup folder' }
 
     # --- UTF-16 settings are refused before anything changes ---
@@ -278,8 +283,7 @@ try {
             if ($text -notmatch '(?m)^-classpath/a (.+?)\r?$') { Fail "$folder`: no classpath line" }
             $written = $Matches[1]
             if (-not (Test-Path -LiteralPath $written)) { Fail "$folder`: written path does not exist: $written" }
-            $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
-            if ((Invoke-Setup $uninstaller.FullName "unicode-$([int]$folder[1])-uninstall") -ne 0) { Fail "$folder`: uninstall failed" }
+            if ((Uninstall "unicode-$([int]$folder[1])-uninstall") -ne 0) { Fail "$folder`: uninstall failed" }
             if ([IO.File]::ReadAllText("$wp\worldpainter.vmoptions") -cne $base) { Fail "$folder`: entry not removed" }
         } else {
             # Only acceptable when Windows offers no short name for characters outside its code page.
@@ -314,8 +318,7 @@ try {
     New-FakeWorldPainter '21.0.6'
     if ((Install 'uninstall-recovery') -ne 0) { Fail 'Uninstall-recovery install failed' }
     $beforeUninstallHash = (Get-FileHash "$wp\worldpainter.vmoptions").Hash
-    $uninstaller = Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' | Select-Object -First 1
-    if ((Invoke-Setup $uninstaller.FullName 'uninstall-recovery' @('/MMTESTFAULT=replace-missing')) -ne 0) { Fail 'Uninstall-recovery failed' }
+    if ((Uninstall 'uninstall-recovery' @('/MMTESTFAULT=replace-missing')) -ne 0) { Fail 'Uninstall-recovery failed' }
     if ((Get-FileHash "$wp\worldpainter.vmoptions").Hash -cne $beforeUninstallHash) { Fail 'Uninstall replacement failure lost settings' }
 
     Write-Host 'Installer tests passed.'
