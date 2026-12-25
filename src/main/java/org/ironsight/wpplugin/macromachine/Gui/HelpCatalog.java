@@ -94,7 +94,7 @@ public enum HelpCatalog {
                                             "Width scale and falloff shape of path edges"))), WATER("water-brush",
                                                     "Water Brush",
                                                     """
-                                                            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height; Flatten up/down only raises or only lowers it to the target. Set depth puts the water surface a set number of blocks above the terrain.
+                                                            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water toward the surface under the cursor (the terrain, if dry), weighted by the brush; holding the button piles the water up under the brush centre. Flatten pulls the water surface to a target height; Flatten up/down only raises or only lowers it to the target. Set depth puts the water surface a set number of blocks above the terrain.
                                                             """,
                                                     List.of(new HelpItem("Left click / drag",
                                                             "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target. Flatten up/down: raise it to the target. Set depth: set the water to the depth above the terrain"),

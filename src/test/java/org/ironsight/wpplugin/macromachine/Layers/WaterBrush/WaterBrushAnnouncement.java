@@ -57,20 +57,42 @@ public class WaterBrushAnnouncement
 
     // ---- scenes ----
 
+    /**
+     * Raise/Lower as the tool runs it: a held left click over a pond, 8 ticks of
+     * one block each with a cosine brush. Each tick pulls every column up toward
+     * the surface under the cursor + 1, weighted by the brush strength there, so
+     * the water piles up into a mound under the brush centre.
+     */
     static Scene raiseLower() {
         int[] t = new int[N], before = new int[N], after = new int[N];
         for (int x = 0; x < N; x++) {
             t[x] = 64 + (int) Math.round(9 * Math.pow((x - 15) / 15.0, 2));
             if (x >= 19 && x <= 21)
-                t[x] += 6; // an island the raised water covers: it stays level, not on top of the terrain
+                t[x] += 6; // an island the mound covers
             before[x] = t[x] < 70 ? 70 : DRY;
         }
+        int cursor = 15, radius = 13, ticks = 8;
+        double[] surface = new double[N];
         for (int x = 0; x < N; x++)
-            after[x] = x >= 3 && x <= 30 && t[x] < 73 ? 73 : before[x];
+            surface[x] = before[x] != DRY ? before[x] : t[x];
+        for (int tick = 0; tick < ticks; tick++) {
+            double level = surface[cursor] + 1;
+            for (int x = cursor - radius; x <= cursor + radius; x++) {
+                double strength = (Math.cos(Math.PI * Math.abs(x - cursor) / radius) + 1) / 2;
+                if (level > surface[x])
+                    surface[x] += strength * (level - surface[x]);
+            }
+        }
+        for (int x = 0; x < N; x++) {
+            int level = (int) Math.round(surface[x]);
+            after[x] = level > t[x] ? level : DRY;
+        }
         return new Scene("Raise/Lower",
-                "Left raises, right lowers, starting from the surface under the cursor. "
-                        + "The water stays level with that point instead of following the terrain.",
-                t, before, after, 9, 3, 30, null, List.of(new Note(9, "+3", true)), new int[0]);
+                "Left raises, right lowers, from the surface under the cursor. Each tick pulls the brushed "
+                        + "columns toward that level, weighted by the brush, so holding the button piles the "
+                        + "water up under the brush centre.",
+                t, before, after, cursor, cursor - radius, cursor + radius, null,
+                List.of(new Note(cursor, "+1 per tick", true)), new int[0]);
     }
 
     static int[] twoPonds() {
