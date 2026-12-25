@@ -1,10 +1,8 @@
 package org.ironsight.wpplugin.macromachine.Layers.CityBuilder;
 
 import java.awt.*;
-import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.List;
-import javax.imageio.ImageIO;
 import javax.swing.*;
 
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
@@ -81,7 +79,6 @@ public final class CityToolScreenshot
             operation.handleClick(village.x + HOUSES[1][0], village.y + HOUSES[1][1], true);
             operation.handleClick(village.x + HOUSES[3][0], village.y + HOUSES[3][1], true);
         });
-        Thread.sleep(15000); // the map tiles render in the background; the tool name label animates
         save(view, new File(out, "city-hud.png"));
         for (String menu : List.of("schematics", "layer", "overlays")) {
             var shown = new JPopupMenu[1];
@@ -91,44 +88,31 @@ public final class CityToolScreenshot
                         : menu.equals("layer") ? operation.layerMenu() : operation.overlaysMenu());
                 shown[0].show(view, 40, 50);
             });
-            Thread.sleep(500);
             save(shown[0], new File(out, "city-" + menu + "-menu.png"));
             SwingUtilities.invokeAndWait(() -> shown[0].setVisible(false));
         }
         SwingUtilities.invokeAndWait(() -> operation.openRandomize(CityEditToolOperation.Randomized.ROTATION));
-        Thread.sleep(300);
         save(view, new File(out, "city-randomize-rotation.png"));
         SwingUtilities.invokeAndWait(() -> operation.openRandomize(CityEditToolOperation.Randomized.TYPE));
-        Thread.sleep(300);
         save(view, new File(out, "city-randomize-type.png"));
         SwingUtilities.invokeAndWait(operation::closeOperation);
         SwingUtilities.invokeAndWait(operation::openTypeGrid);
-        Thread.sleep(300);
         save(view, new File(out, "city-type-grid.png"));
         SwingUtilities.invokeAndWait(() -> ((AbstractButton) org.ironsight.wpplugin.macromachine.Gui.OperationPanel
                 .find(operation.typeGridComponent(), "CityTool.TypeGrid.Filters")).doClick());
-        Thread.sleep(300);
         save(view, new File(out, "city-type-grid-filters.png"));
         SwingUtilities.invokeAndWait(() -> ((AbstractButton) org.ironsight.wpplugin.macromachine.Gui.OperationPanel
                 .find(operation.typeGridComponent(), "CityTool.TypeGrid.Filters")).doClick());
         SwingUtilities.invokeAndWait(() -> operation.typeGridBrightToggle().doClick());
-        Thread.sleep(300);
         save(view, new File(out, "city-type-grid-bright.png"));
         SwingUtilities.invokeAndWait(() -> operation.handleKeyInteraction(java.awt.event.KeyEvent.VK_ESCAPE));
-        Thread.sleep(300);
         save(view, new File(out, "city-hud-bright.png"));
         System.exit(0);
     }
 
+    /** Once the map tiles have rendered and the HUD's animations have ended. */
     private static void save(JComponent component, File file) throws Exception {
-        var image = new BufferedImage[1];
-        SwingUtilities.invokeAndWait(() -> {
-            image[0] = new BufferedImage(component.getWidth(), component.getHeight(), BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = image[0].createGraphics();
-            component.paint(g);
-            g.dispose();
-        });
-        ImageIO.write(image[0], "png", file);
+        org.ironsight.wpplugin.macromachine.Gui.SettledCapture.save(component, file);
     }
 
     /**

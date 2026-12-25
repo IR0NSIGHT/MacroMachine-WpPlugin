@@ -13,7 +13,7 @@ import java.util.Locale;
  * (negation / inverse still apply). Expression mode ({@code =} / {@code *} in
  * Blender) is not supported.
  */
-final class NumericInput
+public final class NumericInput
 {
     private final StringBuilder text = new StringBuilder();
     private int cursor;
@@ -32,12 +32,12 @@ final class NumericInput
      * start it, so WorldPainter's own shortcuts on them (e.g. '-' to zoom out) keep
      * working.
      */
-    static boolean startsTyping(int keyCode, char keyChar) {
+    public static boolean startsTyping(int keyCode, char keyChar) {
         return Character.isDigit(keyChar) || keyChar == '.' || keyChar == ',' || keyCode == KeyEvent.VK_DECIMAL;
     }
 
     /** @return whether the key belongs to numeric input */
-    boolean handleKey(int keyCode, char keyChar, boolean control) {
+    public boolean handleKey(int keyCode, char keyChar, boolean control) {
         switch (keyCode) {
             case KeyEvent.VK_BACK_SPACE -> {
                 if (control) {
@@ -92,7 +92,7 @@ final class NumericInput
      * Whether anything was entered: the value then no longer simply follows the
      * mouse.
      */
-    boolean edited() {
+    public boolean edited() {
         return text.length() > 0 || negate || inverse;
     }
 
@@ -108,7 +108,7 @@ final class NumericInput
      * Typed number (or the mouse value if none typed) with inverse and negation
      * applied.
      */
-    double apply(double mouseValue) {
+    public double apply(double mouseValue) {
         Double typed = typed();
         double value = typed != null ? typed : mouseValue;
         if (inverse)
@@ -123,7 +123,7 @@ final class NumericInput
      * like Blender as {@code 1/(..)} for inverse and {@code -(..)} for negation.
      * Without typed text the (formatted) mouse value is shown instead of a cursor.
      */
-    String display(String mouseValue) {
+    public String display(String mouseValue) {
         String shown = text.length() == 0
                 ? mouseValue + (edited() ? "|" : "")
                 : text.substring(0, cursor) + "|" + text.substring(cursor);

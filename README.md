@@ -6,7 +6,7 @@
 
 # WorldPainter MacroMachine Plugin
 
-A WorldPainter plugin: reusable macros of global operations, CityLayer for placing schematics, the Path Tool for roads and rivers, and a live 3D export preview.
+A WorldPainter plugin: reusable macros of global operations, CityLayer for placing schematics, the Path Tool for roads and rivers, the Water Brush for painting water, and a live 3D export preview.
 
 <a href="https://ir0nsight.github.io/MacroMachine-WpPlugin/get-started.html#download"><img src="https://img.shields.io/badge/DOWNLOAD-MacroMachine_Installer-2ea44f?style=for-the-badge&logo=windows" alt="Download MacroMachine installer" height="40"></a>
 <a href="https://ir0nsight.github.io/MacroMachine-WpPlugin/get-started.html#first-macro"><img src="https://img.shields.io/badge/DOWNLOAD-Ready--made_macros-2ea44f?style=for-the-badge" alt="Download ready-made macros" height="40"></a>

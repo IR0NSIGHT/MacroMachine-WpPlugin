@@ -108,6 +108,7 @@ export function renderHome({ features }) {
     citylayer: 'Choose each schematic’s position instead of random placement. Arrange individual buildings or assemble continuous walls.',
     paths: 'Edit connected nodes to shape roads, rivers, or painted paths, with control over width, height, and terrain blending.',
     '3d-preview': 'See an export-based 3D view update as you edit, without exporting manually or reloading Minecraft.',
+    'water-brush': 'Raise, lower, flatten, or set the depth of water with WorldPainter’s brush, and see the water depth under the cursor.',
   };
   const body = `<section class="home-hero"><div class="wrap hero-grid">
     <div class="hero-copy"><p>MACROMACHINE FOR WORLDPAINTER</p><h1>Automate edits. Place buildings.</h1>

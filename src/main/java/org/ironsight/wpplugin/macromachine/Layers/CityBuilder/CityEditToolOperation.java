@@ -11,7 +11,6 @@ import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Line2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
-import java.awt.image.BufferedImage;
 import java.beans.PropertyVetoException;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -30,8 +29,6 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.vecmath.Point3i;
 
-import com.github.weisj.jsvg.SVGDocument;
-import com.github.weisj.jsvg.parser.SVGLoader;
 import org.ironsight.wpplugin.macromachine.Gui.CtrlDoubleTap;
 import org.ironsight.wpplugin.macromachine.Gui.DialogStyle;
 import org.ironsight.wpplugin.macromachine.Gui.GlobalActionPanel;
@@ -98,7 +95,6 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             new HelpItem("X", "Mirror selected buildings; in add mode or with nothing selected: the next building"),
             new HelpItem("Delete", "Delete selected buildings"));
 
-    private static final int OVERLAY_ICON_SIZE = 256;
     /** Hit radius of the transform handles (px). */
     static final double HANDLE_HIT_RADIUS = 12;
     /** Thumbnails in the Schematics menu (px). */
@@ -264,26 +260,6 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
      * spread (their positions change, the selection does not).
      */
     private Object selectionToken = new Object();
-
-    private static BufferedImage loadOverlayIcon() {
-        var svgUrl = Objects.requireNonNull(CityEditToolOperation.class.getResource("/icons/castle.svg"),
-                "City Tool overlay SVG not found");
-        SVGDocument document = Objects.requireNonNull(new SVGLoader().load(svgUrl),
-                "City Tool overlay SVG could not be loaded");
-        BufferedImage icon = new BufferedImage(OVERLAY_ICON_SIZE, OVERLAY_ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = icon.createGraphics();
-        try {
-            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            var viewBox = document.viewBox();
-            graphics.scale(OVERLAY_ICON_SIZE / viewBox.getWidth(), OVERLAY_ICON_SIZE / viewBox.getHeight());
-            document.render(null, graphics);
-        } finally {
-            graphics.dispose();
-        }
-        return icon;
-    }
 
     public CityEditToolOperation() {
         super("City Tool", "Edit city layers using this tool", "city-edit-tool-operation");
@@ -2349,7 +2325,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         private final TypeGrid typeGrid = new TypeGrid();
 
         CityOverlay() {
-            super(loadOverlayIcon());
+            super(MapToolOverlay.overlayIcon("/icons/castle.svg"));
             schematicsButton.setName("CityTool.SchematicsMenu");
             schematicsButton.setToolTipText("Rotation, mirroring and randomizing of the houses");
             schematicsButton.addActionListener(event -> {

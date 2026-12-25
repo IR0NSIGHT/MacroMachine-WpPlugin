@@ -44,7 +44,6 @@ import org.ironsight.wpplugin.macromachine.operations.ValueProviders.InputOutput
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.IoParameter;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.TerrainProvider;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
-import com.github.weisj.jsvg.parser.SVGLoader;
 import org.pepsoft.util.AttributeKey;
 import org.pepsoft.util.swing.TiledImageViewer;
 import org.pepsoft.util.undo.BufferKey;
@@ -1282,7 +1281,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     void applyOperation() {
-        commitSpinnerEdits(operationPanel);
+        org.ironsight.wpplugin.macromachine.Gui.OperationPanel.commitSpinnerEdits(operationPanel);
         refreshOperation();
         var result = operationPreview == null ? null : PathOperations.mergeRuns(operationPreview, operationMerges);
         closeOperation();
@@ -1310,18 +1309,6 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         circleBase = null;
         circleSelection = null;
         overlay.repaint();
-    }
-
-    private static void commitSpinnerEdits(Component component) {
-        if (component instanceof JSpinner spinner) {
-            try {
-                spinner.commitEdit();
-            } catch (java.text.ParseException ignored) {
-                // keep the last valid value
-            }
-        } else if (component instanceof Container container)
-            for (Component child : container.getComponents())
-                commitSpinnerEdits(child);
     }
 
     private static String headerLabel(OperationCircle circle) {
@@ -2476,7 +2463,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         private final JToggleButton addButton = new JToggleButton("Add", addIcon());
 
         PathOverlay() {
-            super(loadPathIcon());
+            super(MapToolOverlay.overlayIcon("/icons/waypoints.svg"));
             modeButton.setName("PathTool.EditorMode");
             modeButton.setToolTipText("Editor for selected nodes (also: click a selected node to cycle)");
             modeButton.addActionListener(event -> {
@@ -4203,22 +4190,6 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     /** Overlay visibility (Lucide eye). */
     static Icon overlaysIcon() {
         return LucideIcons.icon("eye", 16, org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.TEXT);
-    }
-
-    private static BufferedImage loadPathIcon() {
-        var url = Objects.requireNonNull(PathTool.class.getResource("/icons/waypoints.svg"));
-        var document = Objects.requireNonNull(new SVGLoader().load(url));
-        var icon = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = icon.createGraphics();
-        try {
-            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            var viewBox = document.viewBox();
-            graphics.scale(256 / viewBox.getWidth(), 256 / viewBox.getHeight());
-            document.render(null, graphics);
-        } finally {
-            graphics.dispose();
-        }
-        return icon;
     }
 
     private void init() {
