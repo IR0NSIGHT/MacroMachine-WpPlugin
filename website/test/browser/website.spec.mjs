@@ -194,7 +194,7 @@ test('landing presents one introduction, prominent facts, and a single closing i
   await expect(page.locator('.hero-description')).toHaveCount(1);
   await expect(page.locator('.hero-capabilities, .tool-strip, .showcase-section')).toHaveCount(0);
   await expect(page.locator('.feature-grid')).toHaveCount(1);
-  await expect(page.locator('.feature-card')).toHaveCount(4);
+  await expect(page.locator('.feature-card')).toHaveCount(5);
   await expect(page.getByRole('tablist')).toHaveCount(0);
   await expect(page.locator('.fact-list li')).toHaveCount(5);
   await expect(page.locator('.intro-context')).toContainText('Endorsed by WorldPainter');
@@ -208,11 +208,11 @@ test('landing presents one introduction, prominent facts, and a single closing i
   await expect(page.locator('.footer-resources')).toHaveCount(0);
 });
 
-test('the four-tool catalog navigates directly to documentation', async ({ page }) => {
+test('the five-tool catalog navigates directly to documentation', async ({ page }) => {
   await page.goto('/');
   const tools = page.locator('#tools');
-  await expect(tools.locator('.feature-card')).toHaveCount(4);
-  await expect(tools.locator('.tool-mark img[src$=".svg"]')).toHaveCount(4);
+  await expect(tools.locator('.feature-card')).toHaveCount(5);
+  await expect(tools.locator('.tool-mark img[src$=".svg"]')).toHaveCount(5);
   await tools.locator('a[href="citylayer.html"]').click();
   await expect(page).toHaveURL(/citylayer\.html$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('CityLayer guide');
@@ -291,8 +291,8 @@ test('hero carousel navigates all tools and enlarges the selected image', async 
   const slides = hero.locator('[data-hero-slide]');
   const selectors = hero.locator('[data-hero-select]');
   const details = hero.locator('[data-hero-detail]');
-  await expect(selectors).toHaveCount(5);
-  await expect(selectors.locator('img[src$=".svg"], svg')).toHaveCount(5);
+  await expect(selectors).toHaveCount(6);
+  await expect(selectors.locator('img[src$=".svg"], svg')).toHaveCount(6);
   await expect(hero.getByRole('button', { name: 'Show Gradient Editor', exact: true })).toHaveCount(0);
   await expect(hero.getByRole('button', { name: 'Show Filters & Layers', exact: true })).toHaveCount(0);
   await expect(hero.locator('[data-hero-previous], [data-hero-next], [data-hero-play], .hero-selectors')).toHaveCount(0);
@@ -510,7 +510,7 @@ test('responsive layouts fit narrow phones, breakpoint edges, tablets, and wide 
         });
         expect(dock.overflowing, `carousel controls at ${width}px`).toBe(false);
         expect(dock.buttonWidths.every((buttonWidth) => buttonWidth >= 40)).toBe(true);
-        expect(dock.enclosed, `all five icons inside the dock border at ${width}px`).toEqual(Array(5).fill(true));
+        expect(dock.enclosed, `all six icons inside the dock border at ${width}px`).toEqual(Array(6).fill(true));
         if (width === 320) {
           await page.locator('.intro-facts').screenshot({ path: testInfo.outputPath('facts-320.png') });
           await page.locator('.home-preview').screenshot({ path: testInfo.outputPath('hero-320.png') });
