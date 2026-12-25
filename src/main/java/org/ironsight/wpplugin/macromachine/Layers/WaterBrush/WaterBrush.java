@@ -37,26 +37,32 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 {
     public static final String HELP_TITLE = "Water Brush";
     public static final String HELP_EXPLANATION = """
-            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height; Flatten up/down only raises or only lowers it to the target.
+            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water from the surface under the cursor (the terrain, if dry), so it stays level with that point. Flatten pulls the water surface to a target height; Flatten up/down only raises or only lowers it to the target. Set depth puts the water surface a set number of blocks above the terrain.
             """;
     public static final List<HelpItem> HELP_ITEMS = List.of(new HelpItem("Left click / drag",
-            "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target. Flatten up/down: raise it to the target"),
+            "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target. Flatten up/down: raise it to the target. Set depth: set the water to the depth above the terrain"),
             new HelpItem("Right click / drag",
-                    "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing. Flatten up/down: lower it to the target"),
+                    "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing. Flatten up/down: lower it to the target. Set depth: remove the water, like the Sponge"),
             new HelpItem("Ctrl + left click",
-                    "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface). Turns Auto off"),
-            new HelpItem("Tab / Mode menu (top left)", "Cycle the modes: Raise/Lower, Flatten, Flatten up/down"),
+                    "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off. Set depth: pick the water depth there"),
+            new HelpItem("Tab / Mode menu (top left)",
+                    "Cycle the modes: Raise/Lower, Flatten, Flatten up/down, Set depth"),
             new HelpItem("Type a number",
-                    "Flatten modes: the target height (digit keys then type instead of setting WorldPainter's intensity); with Set default water level open: the new level. Enter confirms, Esc restores, a stroke keeps the typed target"),
-            new HelpItem("Target button", "Click it to type the target"),
+                    "Flatten modes: the target height; Set depth: the depth (digit keys then type instead of setting WorldPainter's intensity); with Set default water level open: the new level. Enter confirms, Esc restores, a stroke keeps the typed number"),
+            new HelpItem("Target / Depth button", "Click it to type the target or the depth"),
+            new HelpItem("Set depth and the brush",
+                    "Set depth sets whole columns: those where the brush and its filter reach more than 75 %, as WorldPainter paints layers without dithering. The intensity does not matter"),
             new HelpItem("Auto",
-                    "Each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
-            new HelpItem("Fluid menu",
-                    "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Water / Lava: make the brushed water that fluid"),
+                    "On at first: each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
+            new HelpItem("Fluid type menu",
+                    "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Set to water / Set to lava: every column the brush leaves wet becomes that fluid"),
             new HelpItem("Water > Set default water level...",
                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
-            new HelpItem("Dry land", "Water lowered to the terrain is removed completely, lava included"),
+            new HelpItem("Settings",
+                    "Mode, fluid type, target, depth and Auto stay when you switch tools, until WorldPainter closes"),
+            new HelpItem("Dry land",
+                    "Water lowered to the terrain, or set to depth 0, is removed completely, lava included"),
             new HelpItem("Off the map", "A stroke that starts off the map beeps and paints nothing"));
 
     /** The order is Tab's cycle. */
@@ -66,7 +72,11 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         /** Left pulls the surface up or down to the target; right does nothing. */
         FLATTEN("Flatten"),
         /** Left only raises to the target, right only lowers to it. */
-        FLATTEN_UP_DOWN("Flatten up/down");
+        FLATTEN_UP_DOWN("Flatten up/down"),
+        /**
+         * Left sets the surface the depth above the terrain; right dries the columns.
+         */
+        SET_DEPTH("Set depth");
 
         final String title;
 
@@ -79,6 +89,11 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         }
 
         boolean flattens() {
+            return this == FLATTEN || this == FLATTEN_UP_DOWN;
+        }
+
+        /** Whether the mode has a number (the target or the depth) to type and pick. */
+        boolean hasValue() {
             return this != RAISE_LOWER;
         }
     }
@@ -90,6 +105,13 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
      * heights).
      */
     private static final int DEFAULT_MIN_TARGET = -64, DEFAULT_MAX_TARGET = 319;
+    private static final int DEFAULT_DEPTH = 3;
+    /**
+     * Set depth changes a column where pressure x brush x filter exceeds this, as
+     * WorldPainter paints a layer without dithering (BitLayerPaint); the intensity
+     * is not part of it.
+     */
+    static final float SET_DEPTH_STRENGTH = 0.75f;
 
     private Mode mode = Mode.RAISE_LOWER;
     private WaterStroke.Fluid fluid = WaterStroke.Fluid.KEEP;
@@ -98,6 +120,10 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
      * that dimension's default water level. Kept until WorldPainter closes.
      */
     private Integer target;
+    /**
+     * Set depth's water depth above the terrain; kept until WorldPainter closes.
+     */
+    private int depth = DEFAULT_DEPTH;
     /** The running stroke; null between strokes and while picking the target. */
     private WaterStroke stroke;
 
@@ -109,11 +135,12 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     private JSpinner defaultLevelField;
     private Runnable applyOperation;
     /**
-     * A number being typed over the map, what it edits (the Flatten target, or the
-     * open panel's default water level field) and the value before.
+     * A number being typed over the map, what it edits (the mode's value: the
+     * Flatten target or the depth; or the open panel's default water level field)
+     * and the value before.
      */
     private NumericInput typing;
-    private boolean typingTarget;
+    private boolean typingValue;
     private int typingRevert;
     /** Auto before typing the target: Escape restores it with the target. */
     private boolean typingAuto;
@@ -122,8 +149,8 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     private final PathTool.DropdownButton modeButton = new PathTool.DropdownButton(modeText());
     private final PathTool.DropdownButton fluidButton = new PathTool.DropdownButton(fluidText());
     /**
-     * Shows the target; a click, or typing a number over the map, edits it, as in
-     * the other map tools.
+     * Shows the mode's value (the target, or the depth); a click, or typing a
+     * number over the map, edits it, as in the other map tools.
      */
     private final JButton targetButton = new JButton();
     private final JToggleButton autoButton = new JToggleButton("Auto");
@@ -131,11 +158,12 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     private final JPanel optionsPanel = new StandardOptionsPanel(NAME, """
             <ul><li>Left-click: Raise/Lower raises the water; Flatten pulls it to the target; \
             Flatten up/down raises it to the target
+            <li>Left-click in Set depth sets the water to the depth above the terrain
             <li>Right-click: Raise/Lower lowers the water; Flatten does nothing; \
-            Flatten up/down lowers it to the target
-            <li>Ctrl + left click (Flatten modes) picks the target
-            <li>Tab cycles Raise/Lower, Flatten and Flatten up/down
-            <li>Mode, fluid and target are on the map; the box at its bottom right lists the keys</ul>""");
+            Flatten up/down lowers it to the target; Set depth removes the water
+            <li>Ctrl + left click picks the target (Flatten modes) or the depth (Set depth)
+            <li>Tab cycles Raise/Lower, Flatten, Flatten up/down and Set depth
+            <li>Mode, fluid, target and depth are on the map; the box at its bottom right lists the keys</ul>""");
 
     private final MouseAdapter mapMouse = new MouseAdapter() {
         @Override
@@ -172,7 +200,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     };
 
     public WaterBrush() {
-        super(NAME, "Raise, lower or flatten water with the brush", 100, "macromachine-water-brush");
+        super(NAME, "Raise, lower, flatten or set the depth of water with the brush", 100, "macromachine-water-brush");
         waterButton.setName("WaterBrush.WaterMenu");
         waterButton.setToolTipText("Default water level of the dimension, help");
         waterButton.addActionListener(event -> {
@@ -180,30 +208,30 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                 OverlayStyle.popup(waterMenu()).show(waterButton, 0, waterButton.getHeight());
         });
         modeButton.setName("WaterBrush.ModeMenu");
-        modeButton.setToolTipText("Raise/Lower, Flatten or Flatten up/down (Tab cycles them)");
+        modeButton.setToolTipText("Raise/Lower, Flatten, Flatten up/down or Set depth (Tab cycles them)");
         modeButton.addActionListener(event -> {
             if (modeButton.isShowing())
                 OverlayStyle.popup(modeMenu()).show(modeButton, 0, modeButton.getHeight());
         });
         fluidButton.setName("WaterBrush.FluidMenu");
-        fluidButton.setToolTipText("What the brushed water becomes: keep its type, water or lava");
+        fluidButton.setToolTipText(
+                "Which fluid the brushed columns hold: keep the fluid that is there, or set it to water or lava");
         fluidButton.addActionListener(event -> {
             if (fluidButton.isShowing())
                 OverlayStyle.popup(fluidMenu()).show(fluidButton, 0, fluidButton.getHeight());
         });
         autoButton.setName("WaterBrush.AutoTarget");
+        autoButton.setSelected(true); // on at first: a Flatten stroke levels the water where it starts
         autoButton.setToolTipText(
                 "Each stroke takes the water surface (on dry land the terrain) where it starts as its target");
         autoButton.addActionListener(event -> overlay.repaint());
         targetButton.setName("WaterBrush.Target");
-        targetButton.setToolTipText(
-                "The height Flatten pulls the water surface to: click or type a number over the map, or Ctrl + left click the map to pick it");
-        targetButton.addActionListener(event -> typeTarget());
+        targetButton.addActionListener(event -> typeValue());
         for (AbstractButton button : List.of(waterButton, modeButton, fluidButton, targetButton, autoButton)) {
             OverlayStyle.button(button);
             button.setFocusable(false);
         }
-        showTarget();
+        showValue();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this);
     }
 
@@ -222,14 +250,17 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         boolean onMap = WaterStroke.hasTile(dimension, centreX, centreY);
         if (first) {
             stroke = null;
-            if (typing != null && typingTarget)
-                endTyping(); // painting keeps the typed target, as a left click does in the Path Tool
+            if (typing != null && typingValue)
+                endTyping(); // painting keeps the typed number, as a left click does in the Path Tool
             if (!onMap) {
                 Toolkit.getDefaultToolkit().beep(); // as WorldPainter's Flatten: no stroke starts off the map
                 return;
             }
-            if (mode.flattens() && isCtrlDown() && !inverse) {
-                pickTarget(dimension, centreX, centreY);
+            if (mode.hasValue() && isCtrlDown() && !inverse) {
+                if (mode == Mode.SET_DEPTH)
+                    pickDepth(dimension, centreX, centreY);
+                else
+                    pickTarget(dimension, centreX, centreY);
                 return; // the rest of this press paints nothing
             }
             if (mode == Mode.FLATTEN && inverse)
@@ -262,6 +293,12 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                         if (strength > 0f)
                             stroke.flatten(x, y, strength, level, direction);
                     }
+            } else if (mode == Mode.SET_DEPTH) {
+                int blocks = inverse ? 0 : depth(); // right click dries, like the Sponge
+                for (int x = centreX - radius; x <= centreX + radius; x++)
+                    for (int y = centreY - radius; y <= centreY + radius; y++)
+                        if (dynamicLevel * getFullStrength(centreX, centreY, x, y) > SET_DEPTH_STRENGTH)
+                            stroke.setDepth(x, y, blocks);
             } else {
                 var direction = mode == Mode.FLATTEN
                         ? WaterStroke.Direction.BOTH
@@ -335,6 +372,16 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     }
 
     /**
+     * Ctrl + left click in Set depth: the water depth there (0 on dry land) becomes
+     * the depth.
+     */
+    private void pickDepth(Dimension dimension, int x, int y) {
+        int terrain = dimension.getIntHeightAt(x, y);
+        setDepth(WaterStroke.isWet(dimension, x, y) ? dimension.getWaterLevelAt(x, y) - terrain : 0);
+        overlay.showTransientInfoText("Water depth: " + depth() + " (picked)", INFO_MS);
+    }
+
+    /**
      * A picked target is meant for the following strokes, like a typed one: Auto
      * goes off.
      */
@@ -348,15 +395,20 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
 
     void setMode(Mode mode) {
         this.mode = mode;
-        if (typingTarget && !mode.flattens())
-            endTyping();
+        if (typingValue)
+            endTyping(); // the typed number belongs to the mode it was typed in
         modeButton.setContent(modeText(), null);
+        showValue();
         overlay.refresh();
         overlay.showTransientInfoText(mode.title, INFO_MS);
     }
 
     Mode mode() {
         return mode;
+    }
+
+    WaterStroke.Fluid fluid() {
+        return fluid;
     }
 
     void setFluid(WaterStroke.Fluid fluid) {
@@ -377,16 +429,53 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     /** Sets the target (clamped to the dimension's heights) and shows it. */
     void setTarget(int height) {
         target = Math.clamp(height, minTarget(), maxTarget());
-        showTarget();
+        showValue();
         overlay.refresh(); // the display's width may change
     }
 
     /**
-     * The target in the toolbar; while it is typed, the header shows the typed
-     * text.
+     * Sets Set depth's depth (from 0 to the dimension's height range) and shows it.
      */
-    private void showTarget() {
-        targetButton.setText("Target: Y " + target());
+    void setDepth(int blocks) {
+        depth = Math.clamp(blocks, 0, maxDepth());
+        showValue();
+        overlay.refresh();
+    }
+
+    int depth() {
+        return Math.clamp(depth, 0, maxDepth());
+    }
+
+    private int maxDepth() {
+        return maxTarget() - minTarget();
+    }
+
+    /** The mode's value: the depth in Set depth, else the target. */
+    private int modeValue() {
+        return mode == Mode.SET_DEPTH ? depth() : target();
+    }
+
+    private void setModeValue(long value) {
+        if (mode == Mode.SET_DEPTH)
+            setDepth((int) Math.clamp(value, 0, maxDepth()));
+        else
+            setTarget((int) Math.clamp(value, minTarget(), maxTarget()));
+    }
+
+    /**
+     * The mode's value in the toolbar; while it is typed, the header shows the
+     * typed text.
+     */
+    private void showValue() {
+        if (mode == Mode.SET_DEPTH) {
+            targetButton.setText("Depth: " + depth());
+            targetButton.setToolTipText(
+                    "How many blocks of water Set depth puts above the terrain: click or type a number over the map, or Ctrl + left click the map to pick it");
+        } else {
+            targetButton.setText("Target: Y " + target());
+            targetButton.setToolTipText(
+                    "The height Flatten pulls the water surface to: click or type a number over the map, or Ctrl + left click the map to pick it");
+        }
     }
 
     /** The target, within the heights of the dimension now in the view. */
@@ -414,10 +503,14 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     }
 
     private String fluidText() {
-        return "Fluid: " + switch (fluid) {
+        return "Fluid type: " + fluidTitle(fluid);
+    }
+
+    private static String fluidTitle(WaterStroke.Fluid fluid) {
+        return switch (fluid) {
             case KEEP -> "Keep";
-            case WATER -> "Water";
-            case LAVA -> "Lava";
+            case WATER -> "Set to water";
+            case LAVA -> "Set to lava";
         };
     }
 
@@ -472,6 +565,8 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                 case RAISE_LOWER -> "Raise or lower the water from the surface under the cursor";
                 case FLATTEN -> "Left click pulls the water surface up or down to the target; right click does nothing";
                 case FLATTEN_UP_DOWN -> "Left click only raises the water to the target, right click only lowers it";
+                case SET_DEPTH ->
+                    "Left click sets the water to the depth above the terrain; right click removes the water";
             });
             item.addActionListener(event -> setMode(choice));
             group.add(item);
@@ -484,13 +579,17 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         var menu = new JPopupMenu();
         var group = new ButtonGroup();
         for (WaterStroke.Fluid choice : WaterStroke.Fluid.values()) {
-            String text = switch (choice) {
-                case KEEP -> "Keep (water stays water, lava stays lava)";
-                case WATER -> "Water";
-                case LAVA -> "Lava";
-            };
-            var item = new JRadioButtonMenuItem(text, choice == fluid);
+            var item = new JRadioButtonMenuItem(fluidTitle(choice), choice == fluid);
             item.setName("WaterBrush.Fluid." + choice.name());
+            item.setToolTipText(switch (choice) {
+                case KEEP -> "<html>Water stays water and lava stays lava.<br>"
+                        + "Columns the stroke makes wet get the fluid where the stroke starts:<br>"
+                        + "a lava lake grows with lava, a lake with water.</html>";
+                case WATER -> "<html>Every column the brush leaves wet becomes water, lava included.<br>"
+                        + "Columns the stroke makes wet get water.</html>";
+                case LAVA -> "<html>Every column the brush leaves wet becomes lava, water included.<br>"
+                        + "Columns the stroke makes wet get lava.</html>";
+            });
             item.addActionListener(event -> setFluid(choice));
             group.add(item);
             menu.add(item);
@@ -576,7 +675,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     void closeOperation() {
         if (operationPanel == null)
             return;
-        if (typing != null && !typingTarget)
+        if (typing != null && !typingValue)
             endTyping();
         overlay.hideOperationPanel(operationPanel);
         operationPanel = null;
@@ -635,7 +734,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
                     && operationPanel == null;
         if (cursorWorld == null || event.isControlDown() || event.isAltDown() || event.isMetaDown())
             return false;
-        if (NumericInput.startsTyping(code, event.getKeyChar()) && (operationPanel != null || mode.flattens())) {
+        if (NumericInput.startsTyping(code, event.getKeyChar()) && (operationPanel != null || mode.hasValue())) {
             startTyping(operationPanel == null);
             return handleTyping(event);
         }
@@ -655,11 +754,11 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     }
 
     /**
-     * The target button: start typing the target, as typing a digit over the map
-     * does.
+     * The target / depth button: start typing the mode's value, as typing a digit
+     * over the map does.
      */
-    private void typeTarget() {
-        if (typing != null && typingTarget)
+    private void typeValue() {
+        if (typing != null && typingValue)
             return;
         closeOperation();
         if (typing == null) {
@@ -668,10 +767,10 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         }
     }
 
-    private void startTyping(boolean target) {
+    private void startTyping(boolean modeValue) {
         typing = new NumericInput();
-        typingTarget = target;
-        typingRevert = target ? target() : (Integer) defaultLevelField.getValue();
+        typingValue = modeValue;
+        typingRevert = modeValue ? modeValue() : (Integer) defaultLevelField.getValue();
         typingAuto = autoButton.isSelected();
     }
 
@@ -685,7 +784,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             return true;
         }
         if (code == KeyEvent.VK_ENTER) {
-            boolean panel = !typingTarget;
+            boolean panel = !typingValue;
             endTyping();
             // Enter on the panel's number applies the panel, as in the Path Tool
             if (panel)
@@ -695,7 +794,7 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         if (typing.handleKey(code, event.getKeyChar(), event.isControlDown())) {
             setTyped(typedValue());
             // a typed target is meant for the following strokes
-            if (typingTarget)
+            if (typingValue && mode.flattens())
                 autoButton.setSelected(false);
         }
         return true;
@@ -707,12 +806,12 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     }
 
     /**
-     * The value being typed, live: the target, or the panel's field (within its
-     * bounds).
+     * The value being typed, live: the target or the depth, or the panel's field
+     * (within its bounds).
      */
     private void setTyped(long value) {
-        if (typingTarget) {
-            setTarget((int) Math.clamp(value, minTarget(), maxTarget()));
+        if (typingValue) {
+            setModeValue(value);
             return;
         }
         var model = (SpinnerNumberModel) defaultLevelField.getModel();
@@ -720,39 +819,42 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         overlay.repaint();
     }
 
-    /** The value the typed number now sets: the target, or the panel's field. */
+    /**
+     * The value the typed number now sets: the target or the depth, or the panel's
+     * field.
+     */
     private int typedResult() {
-        return typingTarget ? target() : (Integer) defaultLevelField.getValue();
+        return typingValue ? modeValue() : (Integer) defaultLevelField.getValue();
     }
 
     /** Escape: the value, and Auto, as before typing. */
     private void cancelTyping() {
         setTyped(typingRevert);
-        if (typingTarget)
+        if (typingValue)
             autoButton.setSelected(typingAuto);
         endTyping();
     }
 
     private void endTyping() {
         typing = null;
-        typingTarget = false;
+        typingValue = false;
         overlay.refresh();
     }
 
     // ---- HUD texts ----
 
     /**
-     * What the mouse is over: depth, water surface and terrain height, or null off
-     * the map.
+     * What the mouse is over, as "Depth 3 Water 77 Terrain 74" ("Lava 77" for lava,
+     * no surface when dry), or null off the map.
      */
     static String readout(Dimension dimension, int x, int y) {
         if (!WaterStroke.hasTile(dimension, x, y))
             return null;
         int terrain = dimension.getIntHeightAt(x, y), level = dimension.getWaterLevelAt(x, y);
         if (level <= terrain)
-            return "Dry · Depth: 0 · Terrain: Y " + terrain;
+            return "Depth 0   Terrain " + terrain;
         String fluid = dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y) ? "Lava" : "Water";
-        return fluid + " · Depth: " + (level - terrain) + " · Surface: Y " + level + " · Terrain: Y " + terrain;
+        return "Depth " + (level - terrain) + "   " + fluid + " " + level + "   Terrain " + terrain;
     }
 
     /**
@@ -762,10 +864,12 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
     String header() {
         if (typing == null)
             return null;
-        String text = (typingTarget ? "Flatten target: Y " : "Default water level: Y ")
-                + typing.display(Integer.toString(typingRevert));
+        boolean depthValue = typingValue && mode == Mode.SET_DEPTH;
+        String unit = depthValue ? "" : "Y ";
+        String label = !typingValue ? "Default water level: " : depthValue ? "Water depth: " : "Flatten target: ";
+        String text = label + unit + typing.display(Integer.toString(typingRevert));
         int result = typedResult();
-        return typedValue() == result ? text : text + " → Y " + result;
+        return typedValue() == result ? text : text + " → " + unit + result;
     }
 
     /**
@@ -773,16 +877,22 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
      * bottom right.
      */
     List<String> explanation() {
-        if (typing != null)
-            return typingTarget
-                    ? List.of("Enter or a stroke: keep the target", "Esc: restore Y " + typingRevert)
-                    : List.of("Enter: apply", "Esc: restore Y " + typingRevert);
+        if (typing != null) {
+            if (!typingValue)
+                return List.of("Enter: apply", "Esc: restore Y " + typingRevert);
+            return mode == Mode.SET_DEPTH
+                    ? List.of("Enter or a stroke: keep the depth", "Esc: restore depth " + typingRevert)
+                    : List.of("Enter or a stroke: keep the target", "Esc: restore Y " + typingRevert);
+        }
         if (operationPanel != null)
             return List.of("Type a number: default water level", "Enter: apply · Esc: cancel");
         String tab = "Tab: " + mode.next().title;
         if (mode == Mode.RAISE_LOWER)
             return List.of("Left drag: raise water from the surface here", "Right drag: lower it from the surface here",
                     tab);
+        if (mode == Mode.SET_DEPTH)
+            return List.of("Left drag: set water " + depth() + " deep above the terrain",
+                    "Right drag: remove the water", "Type a number: depth · Ctrl + left click: pick it", tab);
         String to = autoButton.isSelected() ? "the surface where the stroke starts" : "Y " + target();
         String target = "Type a number: target · Ctrl + left click: pick it";
         return mode == Mode.FLATTEN
@@ -884,12 +994,12 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
         }
 
         /**
-         * Buttons follow the mode: the target and Auto only show in the Flatten modes.
+         * Buttons follow the mode: the target or depth shows in the modes with a value,
+         * Auto only in the Flatten modes.
          */
         void refresh() {
-            boolean flatten = mode.flattens();
-            targetButton.setVisible(flatten);
-            autoButton.setVisible(flatten);
+            targetButton.setVisible(mode.hasValue());
+            autoButton.setVisible(mode.flattens());
             layoutToolbar();
         }
 
@@ -901,9 +1011,10 @@ public class WaterBrush extends AbstractBrushOperation implements KeyEventDispat
             int x = place(waterButton, toolbarLeft, height) + GAP;
             x = place(modeButton, x, height) + GAP;
             x = place(fluidButton, x, height) + GAP;
-            if (mode.flattens()) {
+            if (mode.hasValue()) {
                 x = place(targetButton, x, height) + PAIR_GAP;
-                place(autoButton, x, height);
+                if (mode.flattens())
+                    place(autoButton, x, height);
             }
             for (PathTool.DropdownButton dropdown : List.of(waterButton, modeButton, fluidButton))
                 dropdown.validate();

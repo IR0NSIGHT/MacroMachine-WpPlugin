@@ -80,6 +80,16 @@ final class WaterStroke
     }
 
     /**
+     * Set depth: the surface {@code depth} blocks above the column's terrain, at
+     * once; depth 0 dries the column.
+     */
+    void setDepth(int x, int y, int depth) {
+        if (!hasTile(dimension, x, y))
+            return; // off the map: no terrain to measure from
+        write(x, y, dimension.getIntHeightAt(x, y) + depth);
+    }
+
+    /**
      * Water surface of a wet column, terrain height of a dry one: where Flatten's
      * target is picked.
      */

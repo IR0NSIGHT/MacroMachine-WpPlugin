@@ -24,7 +24,7 @@ _Avoid_: sea level, water height
 ### Map tools
 
 **Water Brush**:
-The map tool that paints water with the brush, in one of three modes: Raise/Lower, Flatten or Flatten up/down.
+The map tool that paints water with the brush, in one of four modes: Raise/Lower, Flatten, Flatten up/down or Set depth.
 _Avoid_: water level tool, flood brush
 
 **Raise/Lower**:
@@ -38,3 +38,6 @@ The Water Brush mode that pulls the water surface to the flatten target in one d
 
 **Flatten target**:
 The absolute height Flatten pulls the water surface toward.
+
+**Set depth**:
+The Water Brush mode that puts the water surface a fixed water depth above each brushed column's terrain, so the water follows the terrain; depth 0 makes the column dry.

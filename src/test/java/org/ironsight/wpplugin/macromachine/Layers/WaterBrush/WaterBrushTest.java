@@ -16,6 +16,7 @@ import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.MapDragControl;
 import org.pepsoft.worldpainter.WorldPainterView;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
+import org.pepsoft.worldpainter.layers.FloodWithLava;
 
 /**
  * Strokes, and typing a number over the map as in the other MacroMachine map
@@ -71,6 +72,33 @@ class WaterBrushTest
     }
 
     @Test
+    void autoIsOnAtFirst() {
+        assertTrue(brush.autoTarget());
+    }
+
+    @Test
+    void settingsSurviveSwitchingTools() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setMode(WaterBrush.Mode.SET_DEPTH);
+            brush.setFluid(WaterStroke.Fluid.LAVA);
+            brush.setTarget(80);
+            brush.setDepth(6);
+            brush.setAutoTarget(false);
+            try {
+                brush.setActive(false);
+                brush.setActive(true);
+            } catch (Exception exception) {
+                throw new AssertionError(exception);
+            }
+        });
+        assertEquals(WaterBrush.Mode.SET_DEPTH, brush.mode());
+        assertEquals(WaterStroke.Fluid.LAVA, brush.fluid());
+        assertEquals(80, brush.target());
+        assertEquals(6, brush.depth());
+        assertFalse(brush.autoTarget());
+    }
+
+    @Test
     void typingInFlattenSetsTheTarget() throws Exception {
         SwingUtilities.invokeAndWait(() -> brush.setMode(WaterBrush.Mode.FLATTEN));
         type(KeyEvent.VK_7, KeyEvent.VK_6, KeyEvent.VK_ENTER);
@@ -78,7 +106,7 @@ class WaterBrushTest
     }
 
     @Test
-    void tabCyclesRaiseLowerFlattenAndFlattenUpDown() throws Exception {
+    void tabCyclesAllFourModes() throws Exception {
         type(KeyEvent.VK_TAB);
         assertEquals(WaterBrush.Mode.FLATTEN, brush.mode());
         type(KeyEvent.VK_TAB);
@@ -86,7 +114,52 @@ class WaterBrushTest
         type(KeyEvent.VK_7, KeyEvent.VK_1, KeyEvent.VK_ENTER);
         assertEquals(71, brush.target(), "Flatten up/down takes a typed target too");
         type(KeyEvent.VK_TAB);
+        assertEquals(WaterBrush.Mode.SET_DEPTH, brush.mode());
+        type(KeyEvent.VK_TAB);
         assertEquals(WaterBrush.Mode.RAISE_LOWER, brush.mode());
+    }
+
+    @Test
+    void typingInSetDepthSetsTheDepthNotTheTarget() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setTarget(62);
+            brush.setMode(WaterBrush.Mode.SET_DEPTH);
+        });
+        type(KeyEvent.VK_5);
+        assertTrue(brush.header().startsWith("Water depth: 5"), brush.header());
+        type(KeyEvent.VK_ENTER);
+        assertEquals(5, brush.depth());
+        assertEquals(62, brush.target());
+    }
+
+    @Test
+    void setDepthPutsTheWaterTheDepthAboveEachColumnsTerrain() throws Exception {
+        dimension.setHeightAt(11, 10, 66); // lower terrain: the water follows it
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setMode(WaterBrush.Mode.SET_DEPTH);
+            brush.setDepth(4);
+            brush.setLevel(0.05f); // the intensity is not part of the cutoff
+        });
+        tick(10, 10, false, true);
+        assertEquals(WaterStrokeTest.TERRAIN + 4, dimension.getWaterLevelAt(10, 10));
+        assertEquals(66 + 4, dimension.getWaterLevelAt(11, 10));
+        assertFalse(WaterStroke.isWet(dimension, 15, 10), "the brush's weak edge stays as it was");
+    }
+
+    @Test
+    void rightClickInSetDepthDriesTheColumnsLikeTheSponge() throws Exception {
+        dimension.setWaterLevelAt(10, 10, 75);
+        dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, 10, 10, true);
+        dimension.setWaterLevelAt(15, 10, 75); // the brush's weak edge
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setMode(WaterBrush.Mode.SET_DEPTH);
+            brush.setDepth(4);
+        });
+        tick(10, 10, true, true);
+        assertFalse(WaterStroke.isWet(dimension, 10, 10));
+        assertFalse(dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, 10, 10), "no lava stays hidden");
+        assertEquals(75, dimension.getWaterLevelAt(15, 10));
+        assertEquals(4, brush.depth(), "right click keeps the depth for the next left click");
     }
 
     @Test

@@ -71,6 +71,7 @@ public final class WaterBrushScreenshot
             for (int step = 0; step < 6; step++)
                 stroke(brush, site.x - 120 + step * 8, site.y - 30 + step * 6, 6);
             brush.setMode(WaterBrush.Mode.FLATTEN);
+            brush.setAutoTarget(false); // flatten to the set target, not the surface each stroke starts on
             brush.setTarget(WaterStroke.surfaceOrTerrain(world, site.x + 60, site.y) + 3);
             for (int step = 0; step < 4; step++)
                 stroke(brush, site.x + 40 + step * 14, site.y + step * 4, 12);
