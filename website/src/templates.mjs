@@ -161,6 +161,7 @@ export function renderStart({ features, compatibility, installerScan }) {
       <p>If you run into a compatibility problem, contact IR0NSIGHT on <a href="${discord}">Discord</a>.</p><p>Free and open source under ${projectFacts.license}. No account, subscription, or activation key required.</p>
     </section>
     <section class="download-panel" id="download"><h2>Download MacroMachine</h2>
+      <p>MacroMachine ${releaseVersion} is built for <strong>WorldPainter ${escape(compatibility.worldPainterVersion)}</strong>.</p>
       <a class="button button-primary" href="${downloads.installer}" aria-describedby="download-note">Download setup.exe for Windows</a>
       <p id="download-note" class="small-note">MacroMachine-Setup-${releaseVersion}.exe, the latest release. It is the only download needed to install the tools. Windows may report it as potentially unsafe. Verify that it came from the official release before choosing “More info” → “Run anyway”. Use the <a href="#install-manually">Install manually</a> guide if you do not want to run a .exe on your computer. I have decided against paying for a code-signing certificate.</p>
       ${renderInstallerReport(installerScan)}

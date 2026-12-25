@@ -75,6 +75,8 @@ test('getting started follows the edited installation copy and derives requireme
   const compatibility = readCompatibility(await readFile(join(root, '../pom.xml'), 'utf8'));
   const start = html.get('get-started.html');
   assert.ok(start.includes(`WorldPainter ${compatibility.worldPainterVersion}`));
+  const download = start.slice(start.indexOf('id="download"'), start.indexOf('id="install"'));
+  assert.match(download, new RegExp(`MacroMachine ${releaseVersion.replaceAll('.', '\\.')} is built for <strong>WorldPainter ${compatibility.worldPainterVersion.replaceAll('.', '\\.')}</strong>`));
   assert.ok(start.includes(`Java ${compatibility.javaVersion} or newer`));
   assert.match(start, /Windows installer setup\.exe or manually install the \.jar/);
   assert.match(start, /href="https:\/\/www\.worldpainter\.net\/">Download WorldPainter/);
