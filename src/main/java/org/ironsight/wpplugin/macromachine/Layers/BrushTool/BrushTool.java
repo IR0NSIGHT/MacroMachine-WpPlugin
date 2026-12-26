@@ -532,6 +532,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      */
     protected final void openOperation(JPanel panel, TypedNumber number, Runnable apply) {
         closeOperation();
+        keepTypedValue();
         operationPanel = panel;
         panelNumber = number;
         applyOperation = apply;
@@ -711,8 +712,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     }
 
     /**
-     * How to use the tool right now, one line per action: the explanation below the
-     * brush card.
+     * How to use the tool right now, one line per action: the explanation beside
+     * the brush card.
      */
     public final List<String> explanation() {
         if (typing != null) {
@@ -944,10 +945,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     return;
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                int right = paintExplanation(g, explanation());
                 String header = header();
                 if (header != null)
-                    paintHeader(g, header);
-                paintExplanation(g, explanation());
+                    paintHeader(g, header, right + GAP);
                 paintReadout(g);
             } finally {
                 g.dispose();
@@ -1056,32 +1057,30 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         }
 
         /**
-         * How to use the tool, in a box below the brush card, or below the open
-         * operation panel.
+         * How to use the tool, in a box beside the brush card.
+         *
+         * @return its right edge
          */
-        private void paintExplanation(Graphics2D g, List<String> lines) {
+        private int paintExplanation(Graphics2D g, List<String> lines) {
             g.setFont(OverlayStyle.font(Font.PLAIN, 14f));
             FontMetrics metrics = g.getFontMetrics();
             int padding = 8, lineHeight = metrics.getHeight();
             int width = lines.stream().mapToInt(metrics::stringWidth).max().orElse(0) + 2 * padding;
-            int y = operationPanel == null
-                    ? operationPanelTop()
-                    : operationPanel.getY() + operationPanel.getHeight() + GAP;
-            OverlayStyle.paintSurface(g, GAP, y, width, lines.size() * lineHeight + padding, OverlayStyle.SURFACE);
+            int x = card.isVisible() ? card.getX() + card.getWidth() + GAP : GAP, y = toolbarBottom() + GAP;
+            OverlayStyle.paintSurface(g, x, y, width, lines.size() * lineHeight + padding, OverlayStyle.SURFACE);
             g.setColor(OverlayStyle.TEXT);
             for (int i = 0; i < lines.size(); i++)
-                g.drawString(lines.get(i), GAP + padding, y + padding / 2 + i * lineHeight + metrics.getAscent());
+                g.drawString(lines.get(i), x + padding, y + padding / 2 + i * lineHeight + metrics.getAscent());
+            return x + width;
         }
 
         /** Blender-like header box at the top centre, below the toolbar. */
-        private void paintHeader(Graphics2D g, String text) {
+        private void paintHeader(Graphics2D g, String text, int left) {
             g.setFont(OverlayStyle.font(Font.BOLD, 16.5f));
             FontMetrics metrics = g.getFontMetrics();
             int padding = 8;
             int width = metrics.stringWidth(text) + 2 * padding, height = metrics.getHeight() + padding;
-            int x = Math.max((getWidth() - width) / 2,
-                    Math.max(card.getX() + card.getWidth(), operationPanelRight()) + GAP);
-            int y = toolbarBottom() + GAP;
+            int x = Math.max((getWidth() - width) / 2, left), y = toolbarBottom() + GAP;
             OverlayStyle.paintSurface(g, x, y, width, height, OverlayStyle.SURFACE);
             g.setColor(OverlayStyle.TEXT);
             g.drawString(text, x + padding, y + padding / 2 + metrics.getAscent());

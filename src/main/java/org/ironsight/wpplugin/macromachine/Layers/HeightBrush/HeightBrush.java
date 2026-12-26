@@ -125,7 +125,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             Mountain takes the mountain back or digs a hole; Flatten and Smooth do nothing
             <li>Ctrl + left click picks the target (Flatten modes)
             <li>Tab cycles the modes
-            <li>Mode, target and Tool are on the map; the box below the brush card lists the keys</ul>""");
+            <li>Mode, target and Tool are on the map; the box beside the brush card lists the keys</ul>""");
 
     public HeightBrush() {
         super(NAME, "Raise, lower, flatten or smooth the terrain, or raise a mountain, with the brush",

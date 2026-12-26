@@ -123,7 +123,7 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
             Flatten up/down lowers it to the target; Set depth removes the water
             <li>Ctrl + left click picks the target (Flatten modes) or the depth (Set depth)
             <li>Tab cycles Raise/Lower, Flatten, Flatten up/down and Set depth
-            <li>Mode, fluid, target and depth are on the map; the box below the brush card lists the keys</ul>""");
+            <li>Mode, fluid, target and depth are on the map; the box beside the brush card lists the keys</ul>""");
 
     public WaterBrush() {
         super(NAME, "Raise, lower, flatten or set the depth of water with the brush", "macromachine-water-brush",

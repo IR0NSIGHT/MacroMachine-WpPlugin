@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -13,6 +14,8 @@ import java.awt.event.InputEvent;
 import java.awt.image.BufferedImage;
 import java.awt.event.KeyEvent;
 import java.util.Arrays;
+import java.util.List;
+import javax.swing.AbstractButton;
 import javax.swing.SwingUtilities;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Positions;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TestMapView;
@@ -251,6 +254,20 @@ class HeightBrushTest
         SwingUtilities.invokeAndWait(() -> brush.setLevel(1f));
         stroke(60, 60, false, 5);
         assertEquals(84.25f, dimension.getHeightAt(60, 60), 0.01f);
+    }
+
+    @Test
+    void openingAPanelKeepsTheTargetBeingTyped() throws Exception {
+        mode(HeightBrush.Mode.FLATTEN);
+        type('8', '5');
+        SwingUtilities.invokeAndWait(() -> {
+            for (Component item : brush.settingsMenu().getComponents())
+                if ("HeightBrush.TrimBrushes".equals(item.getName()))
+                    ((AbstractButton) item).doClick(0);
+        });
+        assertEquals(85f, brush.target());
+        assertNull(brush.header(), "no longer typing");
+        assertEquals(List.of("Enter: run · Esc: cancel"), brush.explanation());
     }
 
     @Test
