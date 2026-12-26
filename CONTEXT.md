@@ -60,7 +60,7 @@ The Height Brush mode that pulls the terrain at each brushed position toward the
 The Height Brush mode that raises the whole shape of the brush out of the ground, its foot where the stroke starts, or digs it in as a hole. The opposite button first takes a mountain or hole back to the ground that was there before.
 
 **Place mountain**:
-The Height Brush mode that places the brush on the map as a node, to move, turn, scale and mirror it, and raises it as a mountain (or digs a hole) only when applied. Its apply strength is how many blocks it rises above the ground at the node.
+The Height Brush mode that places the brush on the map as a node, to move, turn, scale and mirror it, and with the terrain showing it as a mountain (or a hole) until it is applied or removed. Its apply strength is how many blocks it rises above the ground at the node.
 _Avoid_: stamp
 
 **Transform water**:

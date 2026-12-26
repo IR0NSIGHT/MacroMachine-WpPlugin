@@ -7,6 +7,7 @@ import java.awt.geom.Point2D;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
+import java.awt.event.AWTEventListener;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
@@ -21,6 +22,8 @@ import java.util.List;
 import java.util.Set;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import jpen.PButton;
+import jpen.PButtonEvent;
 import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
 import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
@@ -30,6 +33,7 @@ import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.NumericInput;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.TransformBoxEditor;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTransformBox;
+import org.pepsoft.util.AwtUtils;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.WorldPainterView;
 import org.pepsoft.worldpainter.brushes.Brush;
@@ -114,6 +118,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** The handle of the placed brush under the mouse, or null. */
     private TransformBoxEditor.Hit hoveredHandle;
     private boolean hoveredGauge, hoveredNode;
+    /** {@link #beforeCommand} hid what the placed brush shows. */
+    private boolean interrupted;
+    private final AWTEventListener commands = this::onMousePressedAnywhere;
     /** The placed brush's editor, as the Path Tool's. */
     private final PathTool.DropdownButton editorButton = new PathTool.DropdownButton("");
     private BrushLibrary library = new WorldPainterBrushes();
@@ -156,6 +163,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             track(event);
             if (placed.finishDrag(ownDegrees()))
                 selectEditor(placed.editor()); // a click on the node: the next one
+            else
+                placedChanged(true);
             overlay.refresh();
         }
 
@@ -170,8 +179,12 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     modeNumber().set(placed.gauged(cursor));
                 else
                     placed.drag(toWorld(cursor), ownDegrees());
-            } else
+                placedChanged(false);
+            } else {
                 hoverPlaced(event.getPoint());
+                if (interrupted && MenuSelectionManager.defaultManager().getSelectedPath().length == 0)
+                    placedChanged(true);
+            }
             overlay.repaint();
         }
     };
@@ -227,10 +240,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         mirrorButton.setToolTipText("Mirror it, left to right along its box (X)");
         mirrorButton.addActionListener(event -> mirrorPlaced());
         removeButton.setName(componentName("RemovePlaced"));
-        removeButton.setToolTipText("Remove it without changing the terrain (Esc)");
+        removeButton.setToolTipText("Remove it: the terrain is as before (Esc)");
         removeButton.addActionListener(event -> removePlaced());
         applyButton.setName(componentName("ApplyPlaced"));
-        applyButton.setToolTipText("Change the terrain as shown (Enter)");
+        applyButton.setToolTipText("Keep it, as one undo step (Enter)");
         applyButton.addActionListener(event -> applyPlacedNow());
         editorButton.setName(componentName("Editor"));
         editorButton.setToolTipText("What the node's handles change (also: click the node for the next one)");
@@ -273,6 +286,28 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** Changes the map as the placed brush shows; false if it cannot. */
     protected boolean applyPlaced() {
         return false;
+    }
+
+    /**
+     * Shows the placed brush on the terrain as it is now, until it is applied.
+     *
+     * @param settled
+     *            false while the user is still dragging
+     */
+    protected void showPlaced(boolean settled) {
+    }
+
+    /** Takes {@link #showPlaced} back: the terrain is as before. */
+    protected void hidePlaced() {
+    }
+
+    /** The terrain height at a position, without what {@link #showPlaced} shows. */
+    protected float groundAt(Dimension dimension, int x, int y) {
+        return dimension.getHeightAt(x, y);
+    }
+
+    /** The image files of brushes changed. */
+    protected void brushImagesReloaded() {
     }
 
     /** How high the brush's contour lines are, in blocks: one every 10. */
@@ -368,6 +403,15 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         return placed != null && placed.isPlaced() && getBrush() != null;
     }
 
+    /** The placed brush, or what it shows, changed or went away. */
+    protected final void placedChanged(boolean settled) {
+        interrupted = false;
+        if (hasPlaced() && overlayView != null)
+            showPlaced(settled);
+        else
+            hidePlaced();
+    }
+
     /** Left button: places the brush, or grabs the placed one or a handle of it. */
     private void pressPlaced(Point view) {
         if (getBrush() == null || viewDimension() == null)
@@ -379,6 +423,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (!placed.isPlaced()) {
             placed.place((int) Math.floor(world.x), (int) Math.floor(world.y));
             placed.startDrag(move, view, world);
+            placedChanged(true);
             overlay.refresh();
             return;
         }
@@ -440,7 +485,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         Dimension dimension = viewDimension();
         Point2D.Double centre = placed().shown(ownDegrees()).centre();
         int x = (int) Math.floor(centre.x), y = (int) Math.floor(centre.y);
-        return dimension == null || !Positions.onMap(dimension, x, y) ? null : dimension.getHeightAt(x, y);
+        return dimension == null || !Positions.onMap(dimension, x, y) ? null : groundAt(dimension, x, y);
     }
 
     /**
@@ -496,11 +541,13 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     private void mirrorPlaced() {
         placed().mirror();
+        placedChanged(true);
         overlay.repaint();
     }
 
     private void removePlaced() {
         placed().remove();
+        hidePlaced();
         hoveredHandle = null;
         overlay.refresh();
     }
@@ -596,6 +643,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (typing != null && typedNumber != panelNumber)
             endTyping(); // the typed number belongs to the mode it was typed in
         modeButton.setContent(modeText(), null);
+        placedChanged(true);
         valueChanged();
         showMessage(mode.title());
     }
@@ -704,6 +752,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     final void brushImagesChanged(Set<Path> images) {
         library.reload(images);
         BrushPicture.forgetAll();
+        brushImagesReloaded();
         if (getBrush() instanceof RotatedBrush turned) // keeps its own copy of the strengths
             setBrush(RotatedBrush.rotate(turned.getBrush(), turned.getDegrees()));
         overlay.refresh();
@@ -726,6 +775,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     protected void brushChanged(Brush brush) {
         super.brushChanged(brush);
         overlay.refresh(); // the card's height follows the brush's name
+        placedChanged(false);
     }
 
     protected final void repaintHud() {
@@ -820,6 +870,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (!isActive() || overlayView == null)
             return false;
+        if (isShortcut(event))
+            beforeCommand();
         Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
         int code = event.getKeyCode();
         boolean finishesPanel = operationPanel != null && event.getID() == KeyEvent.KEY_PRESSED
@@ -852,6 +904,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (event.getID() != KeyEvent.KEY_PRESSED)
             return event.getID() == KeyEvent.KEY_TYPED && event.getKeyChar() == '\t' && cursorWorld != null
                     && operationPanel == null;
+        if (hasPlaced() && code == KeyEvent.VK_Z && event.isControlDown()) {
+            removePlaced(); // undo what is shown, which WorldPainter would take for a finished step
+            return true;
+        }
         if (cursorWorld == null || event.isControlDown() || event.isAltDown() || event.isMetaDown())
             return false;
         TypedNumber number = operationPanel != null ? panelNumber : modeNumber();
@@ -874,6 +930,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                         if (placed().gauging())
                             modeNumber().set(placed().gaugeStart());
                         placed().cancelDrag();
+                        placedChanged(true);
                     } else
                         removePlaced();
                     overlay.repaint();
@@ -1015,6 +1072,57 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         return lines;
     }
 
+    // ---- WorldPainter's mouse handling ----
+
+    /**
+     * While the brush is placed rather than painted with, WorldPainter must not see
+     * the buttons: it ends an undo step at every release.
+     */
+    @Override
+    public void penButtonEvent(PButtonEvent event) {
+        PButton.Type button = event.button.getType();
+        if (placed() == null || button != PButton.Type.LEFT && button != PButton.Type.RIGHT)
+            super.penButtonEvent(event);
+    }
+
+    /** WorldPainter autosaves next, for example. */
+    @Override
+    public void interrupt() {
+        super.interrupt();
+        AwtUtils.doOnEventThreadAndWait(this::beforeCommand);
+    }
+
+    /**
+     * WorldPainter may save or export the world or end the undo step next, and it
+     * only tells for some of that: the terrain must not contain a mountain that is
+     * not applied. It shows again when the mouse is back over the map.
+     */
+    private void beforeCommand() {
+        if (!hasPlaced())
+            return;
+        placed().cancelDrag();
+        hidePlaced();
+        interrupted = true;
+    }
+
+    private static boolean isShortcut(KeyEvent event) {
+        return event.getID() == KeyEvent.KEY_PRESSED
+                && (event.isControlDown() || event.isAltDown() || event.isMetaDown()) && switch (event.getKeyCode()) {
+                    case KeyEvent.VK_CONTROL, KeyEvent.VK_ALT, KeyEvent.VK_META, KeyEvent.VK_SHIFT,
+                            KeyEvent.VK_ALT_GRAPH ->
+                        false;
+                    default -> true;
+                };
+    }
+
+    /** WorldPainter's menus and toolbars; the tool's own menus are in neither. */
+    private void onMousePressedAnywhere(AWTEvent event) {
+        if (event.getID() == MouseEvent.MOUSE_PRESSED && event.getSource() instanceof Component source
+                && (SwingUtilities.getAncestorOfClass(JMenuBar.class, source) != null
+                        || SwingUtilities.getAncestorOfClass(JToolBar.class, source) != null))
+            beforeCommand();
+    }
+
     // ---- overlay lifecycle ----
 
     @Override
@@ -1031,6 +1139,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         closePicker();
         if (placed() != null)
             placed().cancelDrag();
+        hidePlaced(); // the node stays for when the tool is chosen again
         detachOverlay();
         super.deactivate();
     }
@@ -1043,6 +1152,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         overlayView = view;
         overlay.setMapView(view);
         view.addComponentListener(resizeListener);
+        Toolkit.getDefaultToolkit().addAWTEventListener(commands, AWTEvent.MOUSE_EVENT_MASK);
         view.addMouseListener(mapMouse);
         view.addMouseMotionListener(mapMouse);
         view.add(overlay);
@@ -1052,6 +1162,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             setTarget(initialTarget(dimension));
         resizeOverlay();
         overlay.refresh();
+        placedChanged(true);
         overlay.showOverlayText(getName());
     }
 
@@ -1066,6 +1177,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         overlay.clearInfoText();
         if (overlayView == null)
             return;
+        Toolkit.getDefaultToolkit().removeAWTEventListener(commands);
         overlayView.removeMouseListener(mapMouse);
         overlayView.removeMouseMotionListener(mapMouse);
         overlayView.removeComponentListener(resizeListener);

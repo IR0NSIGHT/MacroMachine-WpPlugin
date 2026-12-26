@@ -41,7 +41,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Taking a mountain back",
                     "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until WorldPainter closes, but not where undo or another tool changed the terrain since"),
             new HelpItem("Place mountain",
-                    "Left click places a mountain in the shape of the brush; it stays there and nothing changes yet. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. X or Mirror flips it, the brush's radius, rotation and the brush picker work on it too. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its centre, negative for a hole. Apply or Enter changes the terrain in one undo step, Cancel or Esc removes it"),
+                    "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. X or Mirror flips it, the brush's radius, rotation and the brush picker work on it too. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its centre, negative for a hole. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
             new HelpItem("Ctrl + left click",
                     "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
             new HelpItem("Tab / Mode menu (top left)",
@@ -135,6 +135,19 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     private int applyStrength = 50;
     private final TypedNumber strengthNumber = new TypedNumber("strength", "Apply strength", "", true,
             () -> applyStrength, height -> setStrength((int) Math.round(height)));
+    /**
+     * The placed mountain on the terrain until it is applied or removed; null
+     * without one.
+     */
+    private TerrainPreview preview;
+    private PlacedMountain.Samples samples;
+    /**
+     * A preview that takes longer than this many milliseconds waits for the mouse
+     * to pause this long.
+     */
+    private static final int SLOW_PREVIEW = 80, PREVIEW_PAUSE = 250;
+    private long previewMillis;
+    private final Timer previewTimer = new Timer(0, event -> updatePreview());
     /** The running Mountain stroke takes a mountain or hole back. */
     private boolean takingBack;
 
@@ -151,6 +164,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     public HeightBrush() {
         super(NAME, "Raise, lower, flatten or smooth the terrain, or raise a mountain, with the brush",
                 "macromachine-height-brush", Mode.RAISE_LOWER, false, "/icons/mountain.svg");
+        previewTimer.setRepeats(false);
         setAutoTooltip("Each stroke takes the terrain height where it starts as its target (Y " + OCEAN_FLOOR
                 + " off the map)");
     }
@@ -225,7 +239,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
 
     @Override
     protected boolean painting() {
-        return stroke != null;
+        return stroke != null || preview != null;
     }
 
     @Override
@@ -330,7 +344,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
      * itself where that is lower, so no edge appears around it; a hole is the same
      * downwards.
      */
-    private static double goal(double ground, double foot, double peak, double share, boolean hole) {
+    static double goal(double ground, double foot, double peak, double share, boolean hole) {
         double base = hole ? Math.max(foot, ground) : Math.min(foot, ground);
         return base + (peak - base) * share;
     }
@@ -350,6 +364,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         int highest = maxHeight() - minHeight();
         applyStrength = Math.clamp(blocks, -highest, highest);
         valueChanged();
+        placedChanged(false);
     }
 
     @Override
@@ -357,59 +372,96 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         return mode() == Mode.PLACE_MOUNTAIN ? applyStrength : super.contourHeight();
     }
 
+    /** Why the placed mountain cannot be raised, or null if it can. */
+    private String placedProblem(Dimension dimension) {
+        AffineTransform toWorld = placed.toWorld(getRadius(), ownDegrees());
+        if (!Positions.onMap(dimension, (int) Math.floor(toWorld.getTranslateX()),
+                (int) Math.floor(toWorld.getTranslateY())))
+            return "Move its centre onto the map: the mountain rises from the ground there";
+        if (applyStrength == 0)
+            return "Its strength is 0: type another";
+        return toWorld.getDeterminant() == 0 ? "It is scaled to nothing: make it larger" : null;
+    }
+
+    /**
+     * The terrain follows the placed mountain, as it does a running stroke. Quick
+     * ones follow the mouse; large ones wait until it pauses.
+     */
+    @Override
+    protected void showPlaced(boolean settled) {
+        boolean slow = previewMillis > SLOW_PREVIEW;
+        if (previewTimer.isRunning() && !settled && !slow)
+            return; // shows the latest state when it is due
+        previewTimer.setInitialDelay(settled ? 0 : slow ? PREVIEW_PAUSE : (int) Math.max(30, 2 * previewMillis));
+        previewTimer.restart();
+    }
+
+    @Override
+    protected void hidePlaced() {
+        previewTimer.stop();
+        if (preview != null)
+            preview.restore();
+        preview = null;
+    }
+
+    private void updatePreview() {
+        previewTimer.stop();
+        Dimension dimension = getDimension();
+        if (dimension == null || placed() == null || !placed.isPlaced() || getBrush() == null) {
+            hidePlaced();
+            return;
+        }
+        if (preview != null && (preview.dimension != dimension || preview.filter != getFilter()))
+            hidePlaced();
+        if (preview == null || !preview.isIntact()) // after Undo in WorldPainter: from the terrain as it is now
+            preview = new TerrainPreview(dimension, getFilter());
+        long start = System.nanoTime();
+        if (placedProblem(dimension) != null)
+            preview.restore();
+        else
+            try {
+                AffineTransform toWorld = placed.toWorld(getRadius(), ownDegrees());
+                samples = PlacedMountain.Samples.of(
+                        getBrush() instanceof RotatedBrush turned ? turned.getBrush() : getBrush(), toWorld, samples);
+                double foot = preview.ground((int) Math.floor(toWorld.getTranslateX()),
+                        (int) Math.floor(toWorld.getTranslateY()));
+                preview.show(new PlacedMountain(samples, toWorld), foot, applyStrength);
+            } catch (NoninvertibleTransformException exception) {
+                preview.restore(); // scaled to nothing
+            }
+        previewMillis = (System.nanoTime() - start) / 1_000_000;
+        repaintHud();
+    }
+
+    @Override
+    protected float groundAt(Dimension dimension, int x, int y) {
+        return preview != null && preview.dimension == dimension
+                ? preview.ground(x, y)
+                : super.groundAt(dimension, x, y);
+    }
+
+    @Override
+    protected void brushImagesReloaded() {
+        samples = null;
+    }
+
     @Override
     protected boolean applyPlaced() {
         Dimension dimension = getDimension();
         if (dimension == null)
             return false;
-        AffineTransform toWorld = placed.toWorld(getRadius(), ownDegrees());
-        int centreX = (int) Math.floor(toWorld.getTranslateX()), centreY = (int) Math.floor(toWorld.getTranslateY());
-        if (!Positions.onMap(dimension, centreX, centreY)) {
-            showMessage("Move its centre onto the map: the mountain rises from the ground there");
+        String problem = placedProblem(dimension);
+        if (problem != null) {
+            showMessage(problem);
             return false;
         }
-        if (applyStrength == 0) {
-            showMessage("Its strength is 0: type another");
-            return false;
-        }
-        PlacedMountain shape;
-        try {
-            Brush brush = getBrush();
-            shape = new PlacedMountain(brush instanceof RotatedBrush turned ? turned.getBrush() : brush, toWorld);
-        } catch (NoninvertibleTransformException exception) {
-            showMessage("It is scaled to nothing: make it larger");
-            return false;
-        }
-        var changes = new TerrainStroke(dimension, applyTheme, false);
-        dimension.setEventsInhibited(true);
-        try {
-            raise(dimension, shape, changes, changes.height(centreX, centreY));
-        } finally {
-            dimension.setEventsInhibited(false);
-        }
-        dimension.armSavePoint(); // one undo step
+        updatePreview();
+        if (applyTheme)
+            preview.applyTheme();
+        preview = null; // it stays
+        dimension.armSavePoint(); // everything since it was placed is one undo step
         showMessage((applyStrength > 0 ? "Mountain raised" : "Hole dug") + "; Ctrl + Z takes it back");
         return true;
-    }
-
-    private void raise(Dimension dimension, PlacedMountain shape, TerrainStroke changes, double foot) {
-        boolean hole = applyStrength < 0;
-        double peak = Math.clamp(foot + applyStrength, dimension.getMinHeight(), dimension.getMaxHeight() - 1);
-        var filter = getFilter();
-        Rectangle area = shape.bounds()
-                .intersection(new Rectangle(dimension.getLowestX() * TILE_SIZE, dimension.getLowestY() * TILE_SIZE,
-                        dimension.getWidth() * TILE_SIZE, dimension.getHeight() * TILE_SIZE));
-        for (int y = area.y; y < area.y + area.height; y++)
-            for (int x = area.x; x < area.x + area.width; x++) {
-                double share = shape.share(x, y);
-                float ground = share <= 0 ? Float.NaN : changes.height(x, y);
-                if (Float.isNaN(ground))
-                    continue; // beside the mountain or off the map
-                float strength = filter == null ? 1f : filter.modifyStrength(x, y, 1f);
-                if (strength > 0f)
-                    changes.pull(x, y, strength, (float) goal(ground, foot, peak, share, hole),
-                            hole ? Direction.DOWN : Direction.UP);
-            }
     }
 
     /**

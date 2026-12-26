@@ -17,6 +17,9 @@ import java.awt.event.MouseEvent;
 import java.util.Arrays;
 import java.util.List;
 import javax.swing.AbstractButton;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Positions;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TestMapView;
@@ -28,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.pepsoft.worldpainter.DefaultPlugin;
+import org.pepsoft.util.undo.UndoManager;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.Terrain;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
@@ -546,25 +550,135 @@ class HeightBrushTest
                 brush.dispatchKeyEvent(new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, 0, key, KeyEvent.CHAR_UNDEFINED))));
     }
 
+    /** The terrain follows a little later, by a timer. */
+    private void settle() throws Exception {
+        Thread.sleep(400);
+        SwingUtilities.invokeAndWait(() -> {
+        });
+    }
+
     @Test
-    void aPlacedMountainStaysUntilApplyRaisesIt() throws Exception {
-        int[] flat = heights();
+    void theTerrainFollowsAPlacedMountainUntilItIsApplied() throws Exception {
         Point at = placeMountain();
-        stroke(60, 60, false, 5);
-        click(at.x + 200, at.y + 150);
-        assertArrayEquals(flat, heights(), "placing and clicking beside it change nothing");
-        SwingUtilities.invokeAndWait(() -> brush.setStrength(80));
-        press(KeyEvent.VK_ENTER);
-        assertEquals(TERRAIN + 80f, dimension.getHeightAt(60, 60), 0.5f);
-        assertEquals(TERRAIN + 40f, dimension.getHeightAt(70, 60), 4f, "half way down");
+        settle();
+        assertEquals(TERRAIN + 50f, dimension.getHeightAt(60, 60), 0.5f, "shown at once");
+        assertEquals(TERRAIN + 25f, dimension.getHeightAt(70, 60), 3f, "half way down");
         assertEquals(TERRAIN, dimension.getHeightAt(82, 60), "beyond its radius");
+        click(at.x + 200, at.y + 150);
+        drag(at.x, at.y, at.x + 45, at.y);
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(80));
+        settle();
+        assertEquals(TERRAIN, dimension.getHeightAt(60, 60), "no longer where it was");
+        assertEquals(TERRAIN + 80f, dimension.getHeightAt(105, 60), 0.5f);
+        press(KeyEvent.VK_ENTER);
+        assertEquals(TERRAIN + 80f, dimension.getHeightAt(105, 60), 0.5f);
         assertFalse(brush.placed().isPlaced(), "ready for the next one");
+    }
+
+    /**
+     * However long and often it was changed; what was painted before is the next
+     * step.
+     */
+    @Test
+    void aPlacedMountainIsOneUndoStep() throws Exception {
+        var undo = new UndoManager(100);
+        dimension.registerUndoManager(undo);
+        dimension.armSavePoint();
+        int[] untouched = heights();
+        stroke(30, 30, false, 5);
+        dimension.armSavePoint(); // as WorldPainter after a stroke
+        int[] painted = heights();
+        Point at = placeMountain();
+        for (int step = 1; step <= 3; step++) {
+            settle();
+            drag(at.x + (step - 1) * 10, at.y, at.x + step * 10, at.y);
+        }
+        press(KeyEvent.VK_X);
+        press(KeyEvent.VK_ENTER);
+        assertFalse(Arrays.equals(painted, heights()));
+        assertTrue(undo.undo());
+        assertArrayEquals(painted, heights(), "one undo takes all of the mountain back");
+        assertTrue(undo.undo());
+        assertArrayEquals(untouched, heights());
+    }
+
+    @Test
+    void leavingAPlacedMountainAloneRestoresTheTerrain() throws Exception {
+        hills();
+        int[] ground = heights();
+        Point at = placeMountain();
+        settle();
+        assertFalse(Arrays.equals(ground, heights()));
+        SwingUtilities.invokeAndWait(brush::interrupt); // WorldPainter is about to save
+        assertArrayEquals(ground, heights(), "it is not saved");
+        mouse(MouseEvent.MOUSE_MOVED, at.x + 100, at.y);
+        settle();
+        assertFalse(Arrays.equals(ground, heights()), "and comes back with the mouse");
+        var menu = new JMenu("File");
+        new JMenuBar().add(menu);
+        SwingUtilities.invokeAndWait(() -> menu.dispatchEvent(
+                new MouseEvent(menu, MouseEvent.MOUSE_PRESSED, 0, 0, 1, 1, 1, false, MouseEvent.BUTTON1)));
+        assertArrayEquals(ground, heights(), "WorldPainter's menus");
+        mouse(MouseEvent.MOUSE_MOVED, at.x + 100, at.y);
+        settle();
+        assertArrayEquals(ground, heights(), "on the way to Save in the open menu");
+        SwingUtilities.invokeAndWait(() -> MenuSelectionManager.defaultManager().clearSelectedPath());
+        mouse(MouseEvent.MOUSE_MOVED, at.x + 100, at.y);
+        settle();
+        assertFalse(Arrays.equals(ground, heights()));
+        SwingUtilities.invokeAndWait(() -> assertFalse(brush.dispatchKeyEvent(
+                new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_S, 's'))));
+        assertArrayEquals(ground, heights(), "Ctrl + S goes on to WorldPainter, without the mountain");
+        mouse(MouseEvent.MOUSE_MOVED, at.x + 100, at.y);
+        settle();
+        assertFalse(Arrays.equals(ground, heights()));
+        mode(HeightBrush.Mode.SMOOTH);
+        assertArrayEquals(ground, heights(), "another mode");
+        mode(HeightBrush.Mode.PLACE_MOUNTAIN);
+        settle();
+        assertFalse(Arrays.equals(ground, heights()));
+        SwingUtilities.invokeAndWait(() -> setActive(false));
+        assertArrayEquals(ground, heights(), "another tool");
+        SwingUtilities.invokeAndWait(() -> setActive(true));
+        settle();
+        SwingUtilities.invokeAndWait(() -> assertTrue(brush.dispatchKeyEvent(
+                new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_Z, 'z'))));
+        assertArrayEquals(ground, heights(), "Ctrl + Z");
+        assertFalse(brush.placed().isPlaced());
+    }
+
+    /** The filter looks at the ground, not at the mountain on it. */
+    @Test
+    void theBrushFilterKeepsWorkingWhileAPlacedMountainChanges() throws Exception {
+        SwingUtilities.invokeAndWait(() -> brush.setFilter(heightFilter(Integer.MIN_VALUE, 75)));
+        placeMountain();
+        for (int strength : new int[]{40, 60, 50}) {
+            SwingUtilities.invokeAndWait(() -> brush.setStrength(strength));
+            settle();
+            assertEquals(TERRAIN + strength, dimension.getHeightAt(60, 60), 0.5f);
+        }
+    }
+
+    /** WorldPainter's Undo button reverts the terrain behind the tool's back. */
+    @Test
+    void afterAnUndoThePlacedMountainStartsFromTheTerrainAsItIs() throws Exception {
+        placeMountain();
+        settle();
+        for (int y = 0; y < SIZE; y++)
+            for (int x = 0; x < SIZE; x++)
+                dimension.setHeightAt(x, y, 80f);
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(20));
+        settle();
+        assertEquals(100f, dimension.getHeightAt(60, 60), 0.5f);
+        press(KeyEvent.VK_ESCAPE);
+        assertEquals(80f, dimension.getHeightAt(60, 60));
     }
 
     @Test
     void escRemovesAPlacedMountain() throws Exception {
         int[] flat = heights();
         placeMountain();
+        settle();
         press(KeyEvent.VK_ESCAPE);
         assertFalse(brush.placed().isPlaced());
         assertArrayEquals(flat, heights());
