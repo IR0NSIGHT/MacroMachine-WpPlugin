@@ -3974,7 +3974,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     /** Value next to a handle: a chip with text in the handle colour (white). */
-    private static void paintHandleLabel(Graphics2D g, String text, Point2D handle) {
+    public static void paintHandleLabel(Graphics2D g, String text, Point2D handle) {
         paintChip(g, text, handle.getX() + HOVERED_HANDLE_SIZE / 2.0 + 4, handle.getY() - 11, HANDLE_COLOR, true);
     }
 

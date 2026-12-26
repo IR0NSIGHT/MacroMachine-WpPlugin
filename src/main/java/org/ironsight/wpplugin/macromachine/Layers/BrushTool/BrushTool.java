@@ -65,7 +65,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     private static final int HANDLE_REACH = 12, SMALLEST_BOX = 24;
     /** From the node to the gauge of its strength, in pixels. */
     private static final double GAUGE_OFFSET = 40;
-    private static final int[] GAUGE_MARKS = {10, 100, 1000};
+    /** The gauge's greatest length, and where the anchor hangs below its node. */
+    private static final int GAUGE_LENGTH = 240, ANCHOR_OFFSET = 34;
     /**
      * Target bounds while no dimension is in the view (a 1.18+ Java world's
      * heights).
@@ -161,10 +162,14 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (overlayView == null || placed == null || !placed.dragging() || !SwingUtilities.isLeftMouseButton(event))
                 return;
             track(event);
-            if (placed.finishDrag(ownDegrees()))
-                selectEditor(placed.editor()); // a click on the node: the next one
-            else
-                placedChanged(true);
+            switch (placed.finishDrag(ownDegrees())) {
+                case NEXT_EDITOR -> selectEditor(placed.editor());
+                case ANCHOR_RESET -> {
+                    showMessage("Anchor back at the node");
+                    placedChanged(true);
+                }
+                case OTHER -> placedChanged(true);
+            }
             overlay.refresh();
         }
 
@@ -176,7 +181,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (placed != null && placed.dragging()) {
                 Point2D.Double cursor = placed.cursor(event.getPoint(), event.isShiftDown());
                 if (placed.gauging())
-                    modeNumber().set(placed.gauged(cursor, event.isShiftDown()));
+                    modeNumber().set(placed.gauged(cursor));
                 else
                     placed.drag(toWorld(cursor), ownDegrees());
                 placedChanged(false);
@@ -429,7 +434,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         }
         hoverPlaced(view);
         if (hoveredGauge)
-            placed.startGauge(view, modeNumber().value());
+            placed.startGauge(view, modeNumber().value(), gaugeScale());
+        else if (hoveredHandle != null && hoveredHandle.handle() == TransformBoxEditor.Handle.PIVOT)
+            placed.startAnchor(view, world, anchorBlock());
         else if (hoveredHandle != null)
             placed.startDrag(hoveredHandle, view, world);
         else if (hoveredNode)
@@ -447,11 +454,21 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         hoveredGauge = hoveredNode = false;
         if (!hasPlaced())
             return;
+        Point2D anchor = usesAnchor() ? anchorInView() : null;
         if (placed().editor() == PlacedBrush.Editor.TRANSFORM)
-            hoveredHandle = placed().handleAt(view, placedBox(), HANDLE_REACH);
-        else
-            hoveredGauge = groundAtNode() != null && gaugeHandle().distance(view) <= HANDLE_REACH;
-        hoveredNode = hoveredHandle == null && !hoveredGauge && nodeInView().distance(view) <= HANDLE_REACH;
+            hoveredHandle = placed().handleAt(view, placedBox(), anchor, HANDLE_REACH);
+        else {
+            hoveredGauge = groundAtFoot() != null && gaugeHandle().distance(view) <= HANDLE_REACH;
+            if (!hoveredGauge && anchor != null && anchor.distance(view) <= HANDLE_REACH)
+                hoveredHandle = new TransformBoxEditor.Hit(TransformBoxEditor.Handle.PIVOT, 0);
+        }
+        hoveredNode = !hoveredGauge && nodeInView().distance(view) <= HANDLE_REACH;
+        if (hoveredNode && hoveredHandle != null) // the anchor was put near the node: the nearer one
+            if (hoveredHandle.handle() == TransformBoxEditor.Handle.PIVOT
+                    && nodeInView().distance(view) <= anchor.distance(view))
+                hoveredHandle = null;
+            else
+                hoveredNode = false;
     }
 
     private JPopupMenu editorMenu() {
@@ -480,17 +497,55 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         return toView(placed().shown(ownDegrees()).centre());
     }
 
-    /** The terrain height under the node; null off the map. */
-    private Float groundAtNode() {
+    /**
+     * Whether the placed brush rises from the ground at one position, which an
+     * anchor selects.
+     */
+    protected boolean usesAnchor() {
+        return true;
+    }
+
+    /**
+     * The anchor's handle: on its block, or hanging below the node while it is
+     * there.
+     */
+    private Point2D.Double anchorInView() {
+        Point anchor = placed().anchor();
+        if (anchor != null)
+            return toView(new Point2D.Double(anchor.x + 0.5, anchor.y + 0.5));
+        Point2D.Double node = nodeInView();
+        return new Point2D.Double(node.x, node.y + ANCHOR_OFFSET);
+    }
+
+    private Point anchorBlock() {
+        Point2D.Double at = toWorld(anchorInView());
+        return new Point((int) Math.floor(at.x), (int) Math.floor(at.y));
+    }
+
+    /** The terrain height the placed brush rises from; null off the map. */
+    private Float groundAtFoot() {
         Dimension dimension = viewDimension();
         Point2D.Double centre = placed().shown(ownDegrees()).centre();
-        int x = (int) Math.floor(centre.x), y = (int) Math.floor(centre.y);
-        return dimension == null || !Positions.onMap(dimension, x, y) ? null : groundAt(dimension, x, y);
+        Point foot = usesAnchor()
+                ? placed().foot(ownDegrees())
+                : new Point((int) Math.floor(centre.x), (int) Math.floor(centre.y));
+        return dimension == null || !Positions.onMap(dimension, foot.x, foot.y)
+                ? null
+                : groundAt(dimension, foot.x, foot.y);
+    }
+
+    /**
+     * As the Path Tool's height gauge, but a very strong one still fits the view.
+     */
+    private double gaugeScale() {
+        return placed().gauging()
+                ? placed().gaugeScale()
+                : Math.min(3, GAUGE_LENGTH / Math.max(Math.abs(modeNumber().value()), 1));
     }
 
     private Point2D.Double gaugeHandle() {
         Point2D.Double node = nodeInView();
-        return new Point2D.Double(node.x + GAUGE_OFFSET, node.y - StrengthScale.pixels(modeNumber().value()));
+        return new Point2D.Double(node.x + GAUGE_OFFSET, node.y - modeNumber().value() * gaugeScale());
     }
 
     private boolean isInside(PlacedBrush placed, Point2D world) {
@@ -1033,7 +1088,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     ? null
                     : placed().gauging()
                             ? modeNumber().label() + ": " + modeNumber().text(modeNumber().value())
-                            : placed().header();
+                            : placed().draggedHandle() == TransformBoxEditor.Handle.PIVOT ? null : placed().header();
         String text = typedNumber.label() + ": " + typedNumber.unit()
                 + typing.display(typedNumber.digits(typingRevert));
         String result = typedNumber.text(typedNumber.value());
@@ -1474,6 +1529,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         /** The placed brush's square with its handles, and the node in its middle. */
         private void paintPlaced(Graphics2D g) {
             Point2D.Double node = nodeInView();
+            if (usesAnchor())
+                paintAnchor(g, node);
             if (placed().editor() == PlacedBrush.Editor.TRANSFORM) {
                 boolean dragsHandle = placed().dragging() && placed().draggedHandle() != null;
                 TransformBoxEditor.paint(g, placedBox(), false, true, null,
@@ -1486,7 +1543,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 g.setStroke(new BasicStroke(1.5f));
                 g.setColor(OverlayStyle.TEXT);
                 g.draw(outline.frame().createTransformedShape(outline.box()));
-                Float ground = groundAtNode();
+                Float ground = groundAtFoot();
                 if (ground != null)
                     paintGauge(g, node, ground);
             }
@@ -1497,24 +1554,21 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             g.fill(new Ellipse2D.Double(node.x - size / 2, node.y - size / 2, size, size));
         }
 
-        /** As the Path Tool's height gauge, but on a scale with marks. */
+        /** The anchor and the height of the ground there, as the Path Tool's pivot. */
+        private void paintAnchor(Graphics2D g, Point2D.Double node) {
+            boolean active = placed().draggedHandle() == TransformBoxEditor.Handle.PIVOT
+                    || hoveredHandle != null && hoveredHandle.handle() == TransformBoxEditor.Handle.PIVOT;
+            Point2D.Double at = anchorInView();
+            PathTool.strokeHandle(g, new Line2D.Double(node, at), 1f);
+            PathTool.paintIconHandle(g, "crosshair", at, 0, active);
+            if (active || placed().anchor() != null) {
+                Float ground = groundAtFoot();
+                PathTool.paintHandleLabel(g,
+                        ground == null ? "off the map" : "rises from " + digits(Math.round(ground * 10) / 10.0), at);
+            }
+        }
+
         private void paintGauge(Graphics2D g, Point2D.Double node, float ground) {
-            double x = node.x + GAUGE_OFFSET;
-            PathTool.strokeHandle(g,
-                    new Line2D.Double(x, node.y - StrengthScale.LENGTH, x, node.y + StrengthScale.LENGTH), 1f);
-            g.setFont(getFont().deriveFont(11f));
-            for (int mark : GAUGE_MARKS)
-                for (int sign = -1; sign <= 1; sign += 2) {
-                    double y = node.y - StrengthScale.pixels(sign * mark);
-                    PathTool.strokeHandle(g, new Line2D.Double(x - 5, y, x + 5, y), 1f);
-                    String text = String.valueOf(sign * mark);
-                    float left = (float) x - 9 - g.getFontMetrics().stringWidth(text), base = (float) y + 4;
-                    g.setColor(OverlayStyle.OUTLINE);
-                    for (int around = 0; around < 9; around++)
-                        g.drawString(text, left + around % 3 - 1, base + around / 3 - 1);
-                    g.setColor(OverlayStyle.TEXT);
-                    g.drawString(text, left, base);
-                }
             float strength = (float) modeNumber().value(), peak = ground + strength;
             Dimension dimension = viewDimension();
             String label = PathTool.heightLabel(ground, strength);
@@ -1522,7 +1576,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 label += ", cut off at the map's top";
             else if (peak < dimension.getMinHeight())
                 label += ", cut off at the map's bottom";
-            PathTool.paintHeightGauge(g, node, GAUGE_OFFSET, ground, StrengthScale.pixels(strength), label,
+            PathTool.paintHeightGauge(g, node, GAUGE_OFFSET, ground, strength * gaugeScale(), label,
                     hoveredGauge || placed().gauging());
         }
 

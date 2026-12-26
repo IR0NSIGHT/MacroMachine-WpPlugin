@@ -67,18 +67,17 @@ public final class HeightBrushScreenshot
             map.drag(at.x + block / 2, at.y - reach - 28, at.x + 60, at.y - reach - 10); // and turned
             brush.clearMessage();
         });
+        SwingUtilities.invokeAndWait(() -> { // the anchor beside it
+            map.drag(at.x + block / 2, at.y + block / 2 + 34, at.x + 250, at.y + 190);
+            brush.clearMessage();
+        });
+        Thread.sleep(500);
         SettledCapture.save(view, new File(out, "height-brush-place-mountain.png"));
         SwingUtilities.invokeAndWait(() -> { // a click on the node
             map.drag(at.x + block / 2, at.y + block / 2, at.x + block / 2, at.y + block / 2);
             brush.clearMessage();
         });
         SettledCapture.save(view, new File(out, "height-brush-apply-strength.png"));
-        SwingUtilities.invokeAndWait(() -> {
-            brush.setPlacesRaise(true);
-            brush.setStrength(300);
-        });
-        Thread.sleep(500);
-        SettledCapture.save(view, new File(out, "height-brush-apply-strength-300.png"));
         saveMenu(map, brush.settingsMenu(), new File(out, "height-brush-placing-settings.png"));
         SwingUtilities.invokeAndWait(() -> {
             brush.placed().remove();

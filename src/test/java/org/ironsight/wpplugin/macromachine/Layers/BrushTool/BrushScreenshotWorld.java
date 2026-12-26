@@ -13,6 +13,7 @@ import javax.swing.JFrame;
 import org.pepsoft.worldpainter.*;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.biomeschemes.CustomBiomeManager;
+import org.pepsoft.worldpainter.brushes.BrushShape;
 import org.pepsoft.worldpainter.brushes.BitmapBrush;
 import org.pepsoft.worldpainter.brushes.Brush;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
@@ -57,7 +58,7 @@ public final class BrushScreenshotWorld
     public void show(BrushTool<?> tool) {
         var frame = new JFrame(tool.getName());
         view.setLayout(null);
-        view.setDrawBrush(false);
+        view.setBrushShape(BrushShape.CIRCLE); // WorldPainter has one before it starts a tool
         view.setPreferredSize(new java.awt.Dimension(1200, 720));
         frame.setContentPane(view);
         frame.pack();

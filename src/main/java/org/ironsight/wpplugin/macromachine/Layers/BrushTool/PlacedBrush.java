@@ -59,6 +59,7 @@ public final class PlacedBrush
      * The strength when the drag of its gauge began; null while none is dragged.
      */
     private Double gaugeStart;
+    private double gaugeScale;
     private boolean onNode;
     private Point pressed;
     private boolean dragged;
@@ -74,6 +75,7 @@ public final class PlacedBrush
      */
     public void place(int blockX, int blockY, int radius) {
         editor.cancel();
+        editor.resetPivot();
         node = new Node(new Point2D.Double(blockX + 0.5, blockY + 0.5), radius, 1, 1, 0);
     }
 
@@ -116,6 +118,32 @@ public final class PlacedBrush
         return transform;
     }
 
+    /**
+     * The block the user put the anchor on, as the running drag shows it; null
+     * while it is at the node. As the Path Tool's pivot it travels with a move and
+     * stays put otherwise.
+     */
+    Point anchor() {
+        Point2D.Double at;
+        if (editor.kind() == TransformBoxEditor.Handle.PIVOT && dragged)
+            at = editor.displayedPivot(this, null);
+        else if (editor.customPivot(this))
+            at = editor.pivot(this, null);
+        else
+            return null;
+        boolean moves = editor.op() == TransformBoxEditor.Handle.MOVE;
+        return new Point((int) at.x + (moves ? editor.moveX() : 0), (int) at.y + (moves ? editor.moveY() : 0));
+    }
+
+    /** The block whose ground the brush rises from: the anchor's, or the node's. */
+    public Point foot(double ownDegrees) {
+        Point anchor = anchor();
+        if (anchor != null)
+            return anchor;
+        Point2D.Double centre = shown(ownDegrees).centre;
+        return new Point((int) Math.floor(centre.x), (int) Math.floor(centre.y));
+    }
+
     Editor editor() {
         return selected;
     }
@@ -136,12 +164,13 @@ public final class PlacedBrush
     }
 
     /** The strength's handle is pressed. */
-    void startGauge(Point view, double value) {
+    void startGauge(Point view, double value, double pixelsPerBlock) {
         cancelDrag();
         pressed = new Point(view);
         dragged = false;
         cursor.start(view);
         gaugeStart = value;
+        gaugeScale = pixelsPerBlock;
     }
 
     boolean gauging() {
@@ -153,16 +182,27 @@ public final class PlacedBrush
     }
 
     /**
-     * The strength for the mouse.
-     *
-     * @param exact
-     *            in single blocks also where a pixel is many
+     * Pixels per block of the dragged gauge: they stay the same during the drag.
      */
-    double gauged(Point2D.Double cursor, boolean exact) {
-        if (!dragged)
-            return gaugeStart;
-        double blocks = StrengthScale.blocks(StrengthScale.pixels(gaugeStart) + pressed.y - cursor.y);
-        return exact ? Math.round(blocks) : StrengthScale.rounded(blocks);
+    double gaugeScale() {
+        return gaugeScale;
+    }
+
+    /** The strength for the mouse, in whole blocks. */
+    double gauged(Point2D.Double cursor) {
+        return dragged ? Math.round(gaugeStart + (pressed.y - cursor.y) / gaugeScale) : gaugeStart;
+    }
+
+    /**
+     * The anchor's handle is pressed.
+     *
+     * @param block
+     *            where the handle is shown
+     */
+    void startAnchor(Point view, Point2D.Double world, Point block) {
+        startDrag(new TransformBoxEditor.Hit(TransformBoxEditor.Handle.PIVOT, 0), view, world);
+        editor.start(new TransformBoxEditor.Hit(TransformBoxEditor.Handle.PIVOT, 0),
+                new Point2D.Double(block.x, block.y), world, false);
     }
 
     void startDrag(TransformBoxEditor.Hit handle, Point view, Point2D.Double world) {
@@ -194,16 +234,23 @@ public final class PlacedBrush
         header = readout == null ? null : readout.label() + ": " + readout.value();
     }
 
+    /** What the end of a drag did. */
+    enum Released {
+        NEXT_EDITOR, ANCHOR_RESET, OTHER
+    }
+
     /**
-     * Returns true if it was a click on the node, which selects the next editor.
+     * A click on the node selects the next editor, a double click on the anchor
+     * puts it back at the node.
      */
-    boolean finishDrag(double ownDegrees) {
+    Released finishDrag(double ownDegrees) {
         boolean clicked = onNode && !dragged;
         node = shown(ownDegrees);
+        boolean reset = !gauging() && editor.finish(this, dragged, dragged);
         cancelDrag();
         if (clicked)
             selected = Editor.values()[(selected.ordinal() + 1) % Editor.values().length];
-        return clicked;
+        return clicked ? Released.NEXT_EDITOR : reset ? Released.ANCHOR_RESET : Released.OTHER;
     }
 
     void cancelDrag() {
@@ -219,7 +266,11 @@ public final class PlacedBrush
         return header;
     }
 
-    TransformBoxEditor.Hit handleAt(Point view, TransformBoxEditor.ShownBox box, double reach) {
-        return editor.hitTest(view, box, false, true, null, reach * reach);
+    /**
+     * @param anchor
+     *            its handle in view coordinates; null for none
+     */
+    TransformBoxEditor.Hit handleAt(Point view, TransformBoxEditor.ShownBox box, Point2D anchor, double reach) {
+        return editor.hitTest(view, box, false, true, anchor, reach * reach);
     }
 }
