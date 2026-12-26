@@ -799,7 +799,15 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
          * @param reach
          *            pixels from the middle to the side of the brush
          */
-        private record Stamp(BrushPicture picture, int peak, double reach, int degrees, double scale) {
+        private record Stamp(BrushPicture picture, int peak, double reach, int degrees, double scale, boolean blurry) {
+            Color footColour() {
+                return blurry ? OverlayStyle.WARNING.darker() : OverlayStyle.MAP_INACTIVE_ON_DARK;
+            }
+
+            Color colour() {
+                return blurry ? OverlayStyle.WARNING : OverlayStyle.ACCENT_HOVER;
+            }
+
             /** The lines turned and at their size, around (0, 0). */
             Shape place(Shape lines) {
                 var place = AffineTransform.getRotateInstance(Math.toRadians(degrees));
@@ -923,7 +931,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 g.setComposite(AlphaComposite.SrcOver.derive(PAINTING_OPACITY));
             int x = (int) Math.round(at.x + block / 2), y = (int) Math.round(at.y + block / 2);
             var wanted = new Stamp(picture, BrushPicker.peak(), reach, BrushPicture.degrees(brush),
-                    g.getTransform().getScaleX());
+                    g.getTransform().getScaleX(), getRadius() > picture.sharpRadius);
             if (!wanted.equals(stamped))
                 draw(wanted);
             if (stamped == null || stamped.picture != picture)
@@ -944,9 +952,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             g.draw(foot);
             g.draw(heights);
             g.translate(-1, -1);
-            g.setColor(OverlayStyle.MAP_INACTIVE_ON_DARK);
+            g.setColor(wanted.footColour());
             g.draw(foot);
-            g.setColor(OverlayStyle.ACCENT_HOVER);
+            g.setColor(wanted.colour());
             g.draw(heights);
         }
 
@@ -997,9 +1005,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             g.draw(foot);
             g.draw(heights);
             g.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g.setColor(OverlayStyle.MAP_INACTIVE_ON_DARK);
+            g.setColor(stamp.footColour());
             g.draw(foot);
-            g.setColor(OverlayStyle.ACCENT_HOVER);
+            g.setColor(stamp.colour());
             g.draw(heights);
             g.dispose();
             return image;
@@ -1044,16 +1052,36 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             Dimension dimension = getDimension();
             if (world == null || dimension == null || !Positions.onMap(dimension, world.x, world.y))
                 return;
-            String text = readout(dimension, world.x, world.y);
             Point at = overlayView.worldToView(world.x, world.y);
             g.setFont(OverlayStyle.font(Font.PLAIN, 13f));
+            String warning = sizeWarning();
+            int height = g.getFontMetrics().getHeight() + 6, lines = warning == null ? 1 : 2;
+            int y = Math.min(at.y + 22, getHeight() - lines * (height + 2) - GAP);
+            paintNote(g, readout(dimension, world.x, world.y), OverlayStyle.TEXT, at.x + 18, y, height);
+            if (warning != null)
+                paintNote(g, warning, OverlayStyle.WARNING, at.x + 18, y + height + 2, height);
+        }
+
+        private void paintNote(Graphics2D g, String text, Color colour, int left, int y, int height) {
             FontMetrics metrics = g.getFontMetrics();
-            int padding = 6;
-            int width = metrics.stringWidth(text) + 2 * padding, height = metrics.getHeight() + padding;
-            int x = Math.min(at.x + 18, getWidth() - width - GAP), y = Math.min(at.y + 22, getHeight() - height - GAP);
+            int padding = 6, width = metrics.stringWidth(text) + 2 * padding;
+            int x = Math.min(left, getWidth() - width - GAP);
             OverlayStyle.paintSurface(g, x, y, width, height, OverlayStyle.SURFACE);
-            g.setColor(OverlayStyle.TEXT);
+            g.setColor(colour);
             g.drawString(text, x + padding, y + padding / 2 + metrics.getAscent());
         }
+    }
+
+    /**
+     * What to expect when the brush is larger than its image, or null; also null
+     * while the image is being read.
+     */
+    public final String sizeWarning() {
+        if (getBrush() == null)
+            return null;
+        BrushPicture picture = BrushPicture.of(getBrush(), BrushPicker.peak(), overlay);
+        return picture == null || getRadius() <= picture.sharpRadius
+                ? null
+                : "Brush image too small: painted detail gets blurry above radius " + picture.sharpRadius;
     }
 }

@@ -1,6 +1,8 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
+import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -9,6 +11,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
 import javax.swing.ButtonGroup;
 import javax.swing.JToggleButton;
 import org.pepsoft.worldpainter.MainFrame;
@@ -82,6 +86,34 @@ final class WorldPainterBrushes implements BrushLibrary
         } catch (ReflectiveOperationException exception) {
             LOGGER.error("Cannot reload brush {}; it changes when WorldPainter starts again", brush.getName(),
                     exception);
+        }
+    }
+
+    /**
+     * The shorter side of the image a brush is made from, in pixels; 0 if it is not
+     * made from one.
+     */
+    static int imageSize(Brush brush) {
+        if (!(brush instanceof BitmapBrush))
+            return 0;
+        try {
+            if (read(brush, "image") instanceof BufferedImage image) // one of WorldPainter's own
+                return Math.min(image.getWidth(), image.getHeight());
+            try (var in = ImageIO.createImageInputStream(read(brush, "imageFile"))) {
+                var readers = ImageIO.getImageReaders(in);
+                if (!readers.hasNext())
+                    return 0;
+                ImageReader reader = readers.next();
+                try {
+                    reader.setInput(in); // reads the size, not the pixels
+                    return Math.min(reader.getWidth(0), reader.getHeight(0));
+                } finally {
+                    reader.dispose();
+                }
+            }
+        } catch (ReflectiveOperationException | IOException exception) {
+            LOGGER.error("Cannot read the image size of brush {}", brush.getName(), exception);
+            return 0;
         }
     }
 

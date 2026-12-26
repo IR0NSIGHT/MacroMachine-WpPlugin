@@ -52,7 +52,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Brush card (top left)",
                     "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("C / Contour (toolbar)",
-                    "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows."),
+                    "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows. Orange lines and a warning at the mouse: the radius is larger than the brush's image, so painted detail gets blurry"),
             new HelpItem("Tool > Trim brushes...",
                     "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. It asks first, says how many files change, and keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),

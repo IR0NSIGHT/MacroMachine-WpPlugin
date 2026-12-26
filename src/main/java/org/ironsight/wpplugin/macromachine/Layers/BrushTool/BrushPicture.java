@@ -42,6 +42,11 @@ final class BrushPicture
     /** 0 to 65535 for full strength, row by row. */
     private final char[] strengths;
     /**
+     * Up to here the brush's image has a pixel for every block; above, WorldPainter
+     * enlarges it and the terrain gets blurry.
+     */
+    final int sharpRadius;
+    /**
      * The mountains used last: the tile, the preview and the turned brush on the
      * map. Only used on the EDT once the picture is there.
      */
@@ -61,8 +66,9 @@ final class BrushPicture
     private Detail detail;
     private BrushContours.Lines contours;
 
-    private BrushPicture(char[] strengths, int peak) {
+    private BrushPicture(char[] strengths, int imageSize, int peak) {
         this.strengths = strengths;
+        sharpRadius = imageSize == 0 ? Integer.MAX_VALUE : (imageSize - 1) / 2;
         // most are only seen as tiles
         var tile = new View(BrushPicker.pictureRect(new Rectangle(BrushPicker.TILE_WIDTH, 0)).width, 0, peak);
         mountains.put(tile, draw(tile));
@@ -83,7 +89,7 @@ final class BrushPicture
             PENDING.put(upright, pending);
             Brush copy = upright.clone(); // the tool keeps using the original
             MAKER.execute(() -> {
-                var made = new BrushPicture(sample(copy), peak);
+                var made = new BrushPicture(sample(copy), WorldPainterBrushes.imageSize(copy), peak);
                 SwingUtilities.invokeLater(() -> {
                     PICTURES.put(upright, made);
                     PENDING.remove(upright).forEach(Component::repaint);
