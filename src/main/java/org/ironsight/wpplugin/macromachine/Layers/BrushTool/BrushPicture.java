@@ -94,6 +94,13 @@ final class BrushPicture
         return null;
     }
 
+    /**
+     * Brush images changed: all pictures are made again when they are next shown.
+     */
+    static void forgetAll() {
+        PICTURES.clear();
+    }
+
     static void inBackground(Runnable task) {
         MAKER.execute(task);
     }

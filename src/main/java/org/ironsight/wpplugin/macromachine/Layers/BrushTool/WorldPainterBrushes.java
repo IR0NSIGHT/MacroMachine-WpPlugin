@@ -1,14 +1,18 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
+import java.io.File;
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.swing.ButtonGroup;
 import javax.swing.JToggleButton;
 import org.pepsoft.worldpainter.MainFrame;
+import org.pepsoft.worldpainter.brushes.BitmapBrush;
 import org.pepsoft.worldpainter.brushes.Brush;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +63,32 @@ final class WorldPainterBrushes implements BrushLibrary
         } catch (ReflectiveOperationException exception) {
             LOGGER.error("Cannot select a WorldPainter brush", exception);
         }
+    }
+
+    @Override
+    public void reload(Set<Path> images) {
+        for (Entry entry : brushes())
+            if (entry.brush() instanceof BitmapBrush brush)
+                reload(brush, images);
+    }
+
+    /** WorldPainter reads an image once: this makes the brush read it again. */
+    static void reload(BitmapBrush brush, Set<Path> images) {
+        try {
+            if (read(brush, "imageFile") instanceof File file && images.contains(file.toPath())) {
+                clear(brush, "imageReference");
+                clear(brush, "dataReference");
+            }
+        } catch (ReflectiveOperationException exception) {
+            LOGGER.error("Cannot reload brush {}; it changes when WorldPainter starts again", brush.getName(),
+                    exception);
+        }
+    }
+
+    private static void clear(Object owner, String name) throws ReflectiveOperationException {
+        Field field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(owner, null);
     }
 
     private static Object read(Object owner, String name) throws ReflectiveOperationException {

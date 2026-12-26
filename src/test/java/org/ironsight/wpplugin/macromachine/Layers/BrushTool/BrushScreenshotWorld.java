@@ -3,7 +3,9 @@ package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 import java.awt.Point;
 import java.io.File;
 import java.util.ArrayList;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import javax.swing.JFrame;
 import org.pepsoft.worldpainter.*;
 import org.pepsoft.worldpainter.Dimension;
@@ -102,6 +104,10 @@ public final class BrushScreenshotWorld
         @Override
         public void select(Brush brush) {
             tool.setBrush(brush);
+        }
+
+        @Override
+        public void reload(Set<Path> images) {
         }
     }
 

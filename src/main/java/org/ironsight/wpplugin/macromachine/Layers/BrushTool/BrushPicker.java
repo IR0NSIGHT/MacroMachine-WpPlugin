@@ -33,6 +33,15 @@ final class BrushPicker extends GridPicker
      */
     private static int peak = 50;
 
+    /**
+     * How the picker looked when it was closed, until WorldPainter closes; for both
+     * brush tools too.
+     */
+    private record State(String folder, String searched, int scrolled, boolean bright) {
+    }
+
+    private static State state = new State(null, "", 0, false);
+
     private final JSpinner heightField = new JSpinner(new SpinnerNumberModel(peak, 10, 200, 10));
     private final JLabel heightLabel = new JLabel("Height"), percentLabel = new JLabel("%");
     private final Supplier<Brush> current;
@@ -89,8 +98,14 @@ final class BrushPicker extends GridPicker
             return false;
         heightField.setValue(peak); // the other brush tool may have changed it
         folderButton.setVisible(folders().size() > 1);
-        open(entries.stream().map(entry -> BrushPicture.name(entry.brush())).toList());
+        brightToggle().setSelected(state.bright);
+        open(entries.stream().map(entry -> BrushPicture.name(entry.brush())).toList(), state.searched, state.scrolled);
         return true;
+    }
+
+    /** The picker closes: it opens again like this. */
+    void remember() {
+        state = new State(folder, searched(), scrolled(), bright());
     }
 
     private List<String> folders() {
@@ -124,7 +139,7 @@ final class BrushPicker extends GridPicker
 
     @Override
     protected void resetFilters() {
-        show(null);
+        show(folders().contains(state.folder) ? state.folder : null);
     }
 
     @Override

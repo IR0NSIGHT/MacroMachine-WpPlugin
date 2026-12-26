@@ -11,8 +11,10 @@ import java.awt.event.MouseEvent;
 import java.beans.PropertyVetoException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import javax.swing.*;
 import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
@@ -23,15 +25,15 @@ import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.WorldPainterView;
 import org.pepsoft.worldpainter.brushes.Brush;
+import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import org.pepsoft.worldpainter.operations.AbstractBrushOperation;
 
 /**
  * A map tool that paints with WorldPainter's brush, radius, intensity and
  * filter, in one of several modes. This class is everything around the
- * painting: the HUD on the map (Tool Settings and Mode menus, the flatten
- * target with Auto, the brush card, the explanation and the readout at the
- * cursor), the brush picker, typing numbers over the map, the keys and the
- * operation panel.
+ * painting: the HUD on the map (Tool and Mode menus, the flatten target with
+ * Auto, the brush card, the explanation and the readout at the cursor), the
+ * brush picker, typing numbers over the map, the keys and the operation panel.
  *
  * @param <M>
  *            the tool's modes; their order is Tab's cycle
@@ -76,7 +78,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** Auto before typing the target: Escape restores it with the target. */
     private boolean typingAuto;
 
-    private final PathTool.DropdownButton settingsButton = new PathTool.DropdownButton("Tool Settings");
+    private final PathTool.DropdownButton settingsButton = new PathTool.DropdownButton("Tool");
     private final PathTool.DropdownButton modeButton;
     /** The tool's own dropdowns, between the mode and its value. */
     private final List<PathTool.DropdownButton> dropdowns = new ArrayList<>();
@@ -152,7 +154,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         overlay.add(picker);
 
         settingsButton.setName(componentName("ToolSettings"));
-        settingsButton.setToolTipText("The tool's settings, help");
+        settingsButton.setToolTipText("The tool's settings, trim brushes, help");
         opens(settingsButton, this::settingsMenu);
         modeButton.setName(componentName("ModeMenu"));
         modeButton.setToolTipText("What the brush does (Tab cycles the modes)");
@@ -174,7 +176,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     // ---- what a tool adds ----
 
-    /** The tool's own entries at the top of the Tool Settings menu. */
+    /** The tool's own entries at the top of the Tool menu. */
     protected abstract void addSettings(JPopupMenu menu);
 
     protected abstract void showHelp();
@@ -389,6 +391,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     public final void closePicker() {
         if (!picker.isVisible())
             return;
+        picker.remember();
         picker.setVisible(false);
         // the search field had the focus: back to the map, so its shortcuts work again
         if (overlayView != null)
@@ -399,6 +402,21 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** The open picker, or null (test and screenshot hook). */
     public final GridPicker picker() {
         return picker.isVisible() ? picker : null;
+    }
+
+    private void trimBrushes() {
+        Set<Path> trimmed = TrimBrushes.run(window());
+        if (!trimmed.isEmpty())
+            brushImagesChanged(trimmed);
+    }
+
+    /** Paints and shows the brushes as their image files are now. */
+    final void brushImagesChanged(Set<Path> images) {
+        library.reload(images);
+        BrushPicture.forgetAll();
+        if (getBrush() instanceof RotatedBrush turned) // keeps its own copy of the strengths
+            setBrush(RotatedBrush.rotate(turned.getBrush(), turned.getDegrees()));
+        overlay.refresh();
     }
 
     /** Test and screenshot hook: other brushes than WorldPainter's palettes. */
@@ -435,6 +453,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     public final JPopupMenu settingsMenu() {
         var menu = new JPopupMenu();
         addSettings(menu);
+        menu.addSeparator();
+        JMenuItem trim = item("Trim brushes...", componentName("TrimBrushes"), true, null, this::trimBrushes);
+        trim.setToolTipText("Cuts the empty edges off your custom brushes' image files, so a brush fills its radius");
+        menu.add(trim);
         menu.addSeparator();
         menu.add(item("Help...", componentName("Help"), true, null, this::showHelp));
         return menu;

@@ -48,12 +48,14 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
                     "On at first: each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
             new HelpItem("Fluid type menu",
                     "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Set to water / Set to lava: every position the brush leaves wet becomes that fluid"),
-            new HelpItem("Tool Settings > Set default water level...",
+            new HelpItem("Tool > Set default water level...",
                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
             new HelpItem("Brush card (top left)",
                     "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("C / Contour (toolbar)",
                     "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows."),
+            new HelpItem("Tool > Trim brushes...",
+                    "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. It asks first, says how many files change, and keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
             new HelpItem("Settings",
                     "Mode, fluid type, target, depth and Auto stay when you switch tools, until WorldPainter closes"),
@@ -355,8 +357,7 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
     }
 
     /**
-     * Tool Settings > Set default water level: the operation panel below the
-     * toolbar.
+     * Tool > Set default water level: the operation panel below the toolbar.
      */
     void openDefaultWaterLevel() {
         Dimension dimension = viewDimension();

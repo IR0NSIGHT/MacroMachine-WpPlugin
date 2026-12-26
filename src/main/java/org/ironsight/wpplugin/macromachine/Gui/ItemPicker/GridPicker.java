@@ -164,6 +164,14 @@ public abstract class GridPicker extends JComponent
 
     /** Shows these items, without search and filters, ready to type a search. */
     protected final void open(List<String> itemNames) {
+        open(itemNames, "", 0);
+    }
+
+    /**
+     * Shows these items as they were searched and scrolled; typing replaces the
+     * search.
+     */
+    protected final void open(List<String> itemNames, String searched, int scrolled) {
         names.clear();
         names.addAll(itemNames);
         nameLines.clear();
@@ -172,11 +180,20 @@ public abstract class GridPicker extends JComponent
         tileHeight = tileHeight(tileWidth, nameLines.stream().mapToInt(List::size).max().orElse(1));
         selected = -1;
         hover = -1;
-        scroll = 0;
         resetFilters();
-        search.setText("");
+        search.setText(searched);
+        search.selectAll();
+        scroll = scrolled;
         refilter();
         SwingUtilities.invokeLater(search::requestFocusInWindow); // type to search right away
+    }
+
+    protected final String searched() {
+        return search.getText();
+    }
+
+    protected final int scrolled() {
+        return scroll;
     }
 
     protected void refilter() {

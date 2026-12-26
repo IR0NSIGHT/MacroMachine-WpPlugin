@@ -41,9 +41,9 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Target button", "Click it to type the target"),
             new HelpItem("Auto",
                     "On at first: each Flatten stroke takes the terrain height where it starts as its target. A stroke that starts off the map flattens to Y 42, the floor of the endless ocean WorldPainter can put around a map"),
-            new HelpItem("Tool Settings > Apply theme",
+            new HelpItem("Tool > Apply theme",
                     "Off at first: paint the brushed positions with the terrain and layers the dimension's theme has for their new height, over what is there"),
-            new HelpItem("Tool Settings > Transform water",
+            new HelpItem("Tool > Transform water",
                     "Raise/Lower only, off at first: water and lava move along with the terrain, so their depth stays the same and dry land stays dry. Off: the water surface stays where it is"),
             new HelpItem("Next to the mouse",
                     "The terrain height, the most the running stroke has raised or lowered the terrain anywhere (Max), the slope, and the water depth where there is water"),
@@ -53,6 +53,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                     "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("C / Contour (toolbar)",
                     "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows."),
+            new HelpItem("Tool > Trim brushes...",
+                    "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. It asks first, says how many files change, and keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
             new HelpItem("Settings",
                     "Mode, target, Auto and the tool settings stay when you switch tools, until WorldPainter closes"));
@@ -123,7 +125,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             Mountain takes the mountain back or digs a hole; Flatten and Smooth do nothing
             <li>Ctrl + left click picks the target (Flatten modes)
             <li>Tab cycles the modes
-            <li>Mode, target and Tool Settings are on the map; the box at its bottom right lists the keys</ul>""");
+            <li>Mode, target and Tool are on the map; the box at its bottom right lists the keys</ul>""");
 
     public HeightBrush() {
         super(NAME, "Raise, lower, flatten or smooth the terrain, or raise a mountain, with the brush",

@@ -12,7 +12,7 @@ import org.ironsight.wpplugin.macromachine.Layers.BrushTool.BrushScreenshotWorld
  * Development harness: the Height Brush's HUD on WorldPainter's own map view of
  * a default (Perlin noise) world, with a raised ridge, a flattened plateau and
  * a mountain. Writes PNGs of the HUD while raising and flattening, and of the
- * Mode and Tool Settings menus, and of the brush picker. Usage:
+ * Mode and Tool menus, and of the brush picker. Usage:
  * {@code HeightBrushScreenshot <output dir>}.
  */
 public final class HeightBrushScreenshot

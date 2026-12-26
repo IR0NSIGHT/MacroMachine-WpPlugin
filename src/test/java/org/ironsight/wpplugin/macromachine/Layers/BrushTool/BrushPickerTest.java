@@ -13,7 +13,10 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import javax.swing.AbstractButton;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -37,6 +40,7 @@ class BrushPickerTest
 
     private TestMapView view;
     private HeightBrush tool;
+    private BrushLibrary library;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -45,7 +49,7 @@ class BrushPickerTest
         view.setSize(1200, 800);
         tool = new HeightBrush();
         SwingUtilities.invokeAndWait(() -> {
-            tool.setBrushLibrary(new BrushLibrary() {
+            library = new BrushLibrary() {
                 @Override
                 public List<Entry> brushes() {
                     return List.of(new Entry(ROUND, "WorldPainter"), new Entry(SQUARE, "WorldPainter"),
@@ -56,7 +60,12 @@ class BrushPickerTest
                 public void select(Brush brush) {
                     tool.setBrush(brush); // as WorldPainter does for the active tool
                 }
-            });
+
+                @Override
+                public void reload(Set<Path> images) {
+                }
+            };
+            tool.setBrushLibrary(library);
             tool.setView(view);
             tool.setBrush(ROUND);
             tool.setRadius(6);
@@ -64,6 +73,8 @@ class BrushPickerTest
             tool.hover(new Point(10, 10));
             tool.openPicker();
         });
+        folder("All folders"); // the picker stays as the last test left it
+        search("");
     }
 
     @AfterEach
@@ -93,6 +104,41 @@ class BrushPickerTest
         SwingUtilities
                 .invokeAndWait(() -> ((JTextField) OperationPanel.find(tool.picker(), "HeightBrush.BrushPicker.Search"))
                         .setText(text));
+    }
+
+    private void folder(String name) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (var item : ((BrushPicker) tool.picker()).folderMenu().getComponents())
+                if (((AbstractButton) item).getText().equals(name))
+                    ((AbstractButton) item).doClick(0);
+        });
+    }
+
+    /** For the session, in both brush tools. */
+    @Test
+    void thePickerOpensAsItWasClosed() throws Exception {
+        folder("My peaks");
+        search("spi");
+        SwingUtilities.invokeAndWait(() -> tool.picker().brightToggle().doClick(0));
+        click(2);
+        click(2); // chosen and closed
+        try {
+            var other = new HeightBrush();
+            SwingUtilities.invokeAndWait(() -> {
+                setActive(false);
+                other.setBrushLibrary(library);
+                other.setView(view);
+                tool = other;
+                setActive(true);
+                tool.openPicker();
+            });
+            assertEquals(List.of(2), tool.picker().visibleItems());
+            assertTrue(tool.picker().brightToggle().isSelected());
+            search("");
+            assertEquals(List.of(2), tool.picker().visibleItems(), "still only the folder's brushes");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> tool.picker().brightToggle().setSelected(false));
+        }
     }
 
     private boolean press(int key, char character) throws Exception {
@@ -160,6 +206,10 @@ class BrushPickerTest
 
                     @Override
                     public void select(Brush brush) {
+                    }
+
+                    @Override
+                    public void reload(Set<Path> images) {
                     }
                 });
             });
