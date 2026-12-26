@@ -712,17 +712,27 @@ class HeightBrushTest
     @Test
     void clickingTheNodeSwitchesToItsStrengthAndBack() throws Exception {
         Point at = placeMountain();
-        int gauge = at.x + 40, top = at.y - 3 * 50; // three pixels per block, as the Path Tool's
-        drag(gauge, top, gauge, top - 60);
+        dragGauge(at, 50, 70);
         assertEquals(50, strength(), "the Transform editor has no gauge");
         click(at.x, at.y);
-        drag(gauge, top, gauge, top - 60);
-        assertEquals(70, strength());
+        dragGauge(at, 50, 70);
+        assertEquals(70, strength(), 2);
         click(at.x, at.y);
-        drag(gauge, at.y - 3 * 70, gauge, at.y);
-        assertEquals(70, strength(), "back in Transform");
+        dragGauge(at, strength(), 0);
+        assertEquals(70, strength(), 2, "back in Transform");
         press(KeyEvent.VK_ENTER);
-        assertEquals(TERRAIN + 70f, dimension.getHeightAt(60, 60), 0.5f);
+        assertEquals(TERRAIN + strength(), dimension.getHeightAt(60, 60), 0.5f);
+    }
+
+    /** Along the gauge of a node at {@code node}, from one strength to another. */
+    private void dragGauge(Point node, double from, double to) throws Exception {
+        drag(node.x + 40, node.y - gaugePixels(from), node.x + 40, node.y - gaugePixels(to));
+    }
+
+    /** Logarithmic above about 20 blocks: 2000 are 260 pixels. */
+    private static double gaugePixels(double blocks) {
+        double size = Math.abs(blocks) / 20;
+        return Math.signum(blocks) * 260 * Math.log(size + Math.hypot(size, 1)) / Math.log(100 + Math.hypot(100, 1));
     }
 
     @Test
@@ -730,19 +740,88 @@ class HeightBrushTest
         Point at = placeMountain();
         click(at.x, at.y);
         drag(at.x, at.y, at.x, at.y + 10); // on the node: moves it instead of clicking
-        drag(at.x + 40, at.y + 10 - 150, at.x + 40, at.y + 10 + 60);
-        assertEquals(-20, strength());
+        dragGauge(new Point(at.x, at.y + 10), 50, -20);
+        assertEquals(-20, strength(), 1);
         press(KeyEvent.VK_ENTER);
-        assertEquals(TERRAIN - 20f, dimension.getHeightAt(60, 70), 0.5f);
+        assertEquals(TERRAIN + strength(), dimension.getHeightAt(60, 70), 0.5f);
+    }
+
+    @Test
+    void theGaugeReachesFromMinusToPlus2000() throws Exception {
+        Point at = placeMountain();
+        click(at.x, at.y);
+        dragGauge(at, 50, 2000);
+        assertEquals(2000, strength(), 50);
+        dragGauge(at, strength(), 5000);
+        assertEquals(2000, strength(), "the end");
+        dragGauge(at, 2000, 300);
+        assertEquals(300, strength(), 10);
+        assertEquals(0, strength() % 5, "round numbers");
+        dragGauge(at, strength(), -5000);
+        assertEquals(-2000, strength());
+        dragGauge(at, -2000, 0);
+        assertEquals(0, strength(), 1);
+        type('1', '2', '3', '4', '\n');
+        assertEquals(1234, strength());
+        type('2', '0', '0', '0', '-', '\n'); // alone, - is WorldPainter's key to zoom out
+        assertEquals(-2000, strength());
+    }
+
+    /** Above the map's top the mountain is cut off, not squashed. */
+    @Test
+    void aStrongerMountainIsSteeperEvenWhereTheMapEnds() throws Exception {
+        placeMountain();
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(400));
+        settle();
+        float side = dimension.getHeightAt(76, 60);
+        assertEquals(dimension.getMaxHeight() - 1, dimension.getHeightAt(60, 60));
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(2000));
+        settle();
+        assertEquals(dimension.getMaxHeight() - 1, dimension.getHeightAt(60, 60));
+        assertTrue(dimension.getHeightAt(76, 60) > side + 20, side + " -> " + dimension.getHeightAt(76, 60));
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(-2000));
+        settle();
+        assertEquals(dimension.getMinHeight(), dimension.getHeightAt(60, 60));
+    }
+
+    /** Raise keeps what is below the mountain on it; Mountain swallows it. */
+    @Test
+    void theToolSettingsPlaceItAsMountainOrRaise() throws Exception {
+        assertFalse(hasSetting("HeightBrush.PlaceAsRaise"), "Place mountain only");
+        dimension.setHeightAt(65, 60, TERRAIN + 10);
+        placeMountain();
+        settle();
+        float flat = dimension.getHeightAt(55, 60);
+        assertEquals(flat, dimension.getHeightAt(65, 60), 3f, "the bump is in the mountain");
+        choose("HeightBrush.PlaceAsRaise");
+        settle();
+        flat = dimension.getHeightAt(55, 60);
+        assertEquals(flat + 10, dimension.getHeightAt(65, 60), 3f, "the bump is on it");
+        assertEquals(TERRAIN + 50f, dimension.getHeightAt(60, 60), 0.5f);
+        choose("HeightBrush.PlaceAsMountain");
+        settle();
+        assertEquals(dimension.getHeightAt(55, 60), dimension.getHeightAt(65, 60), 3f);
+        choose("HeightBrush.PlaceAsRaise");
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(-20));
+        press(KeyEvent.VK_ENTER);
+        assertEquals(TERRAIN - 20f, dimension.getHeightAt(60, 60), 0.5f);
+    }
+
+    private void choose(String setting) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (Component item : brush.settingsMenu().getComponents())
+                if (setting.equals(item.getName()))
+                    ((AbstractButton) item).doClick();
+        });
     }
 
     @Test
     void escWhileDraggingTheGaugeRestoresTheStrength() throws Exception {
         Point at = placeMountain();
         click(at.x, at.y);
-        mouse(MouseEvent.MOUSE_PRESSED, at.x + 40, at.y - 150);
-        mouse(MouseEvent.MOUSE_DRAGGED, at.x + 40, at.y - 210);
-        assertEquals(70, strength());
+        mouse(MouseEvent.MOUSE_PRESSED, at.x + 40, at.y - gaugePixels(50));
+        mouse(MouseEvent.MOUSE_DRAGGED, at.x + 40, at.y - gaugePixels(200));
+        assertEquals(200, strength(), 10);
         press(KeyEvent.VK_ESCAPE);
         assertEquals(50, strength());
         assertTrue(brush.placed().isPlaced(), "only the drag ends");

@@ -3704,8 +3704,9 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     if (ground == null)
                         continue;
                     float relative = node.z - ground;
-                    paintHeightGauge(g, center, heightAxisOffset(), ground, relative,
-                            PathEditHandles.HEIGHT_PX_PER_BLOCK, isHovered(HitKind.HEIGHT, i, 0));
+                    paintHeightGauge(g, center, heightAxisOffset(), ground,
+                            relative * PathEditHandles.HEIGHT_PX_PER_BLOCK, heightLabel(ground, relative),
+                            isHovered(HitKind.HEIGHT, i, 0));
                 } else {
                     var tangent = PathEditHandles.tangent(view, i);
                     if (tangent == null)
@@ -3867,7 +3868,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     /** A handle line or ring: handle colour, no outline. */
-    private static void strokeHandle(Graphics2D g, Shape shape, float width) {
+    public static void strokeHandle(Graphics2D g, Shape shape, float width) {
         g.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.setColor(HANDLE_COLOR);
         g.draw(shape);
@@ -3924,29 +3925,37 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     /**
+     * A height relative to the ground and the one that makes, as "+50 (abs 118)".
+     */
+    public static String heightLabel(float ground, float relative) {
+        return PathEditHandles.signed(Math.round(relative * 10) / 10f) + " (abs "
+                + formatValue(Math.round((ground + relative) * 10) / 10f) + ")";
+    }
+
+    /**
      * The gauge for a height above ground, beside a node: a line at ground level
-     * through the node and a square handle {@code relative} blocks above (or below)
-     * it, both labelled.
+     * through the node and a square handle above (or below) it, both labelled.
      *
      * @param axisOffset
      *            from the node to the gauge, to the right
+     * @param rise
+     *            from the ground line up to the handle, in pixels
      */
-    public static void paintHeightGauge(Graphics2D g, Point2D node, double axisOffset, float ground, float relative,
-            double pixelsPerBlock, boolean hovered) {
+    public static void paintHeightGauge(Graphics2D g, Point2D node, double axisOffset, float ground, double rise,
+            String label, boolean hovered) {
         // the ground line leaves a gap for the node's marker and is extended right to
         // the gauge
         double gap = NODE_OUTLINE_DIAMETER / 2.0 + 2, reach = 34, x = node.getX(), y = node.getY();
         var axis = new Point2D.Double(x + axisOffset, y);
         strokeHandle(g, new Line2D.Double(x - reach, y, x - gap, y), 1.5f);
         strokeHandle(g, new Line2D.Double(x + gap, y, axis.x + 14, y), 1.5f);
-        var handle = PathEditHandles.heightHandle(axis, relative, pixelsPerBlock);
+        var handle = new Point2D.Double(axis.x, y - rise);
         // ground label on the opposite side of the line from the handle
         paintHandleLabel(g, "ground " + formatValue(Math.round(ground)),
                 new Point2D.Double(axis.x, handle.y <= y ? y + 20 : y - 2));
         strokeHandle(g, new Line2D.Double(axis, handle), 1.5f);
         paintSquareHandle(g, handle, hovered);
-        paintHandleLabel(g, PathEditHandles.signed(Math.round(relative * 10) / 10f) + " (abs "
-                + formatValue(Math.round((ground + relative) * 10) / 10f) + ")", handle);
+        paintHandleLabel(g, label, handle);
     }
 
     static void paintRoundHandle(Graphics2D g, Point2D center, boolean hovered) {

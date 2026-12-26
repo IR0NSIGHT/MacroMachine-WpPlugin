@@ -74,6 +74,13 @@ public final class HeightBrushScreenshot
         });
         SettledCapture.save(view, new File(out, "height-brush-apply-strength.png"));
         SwingUtilities.invokeAndWait(() -> {
+            brush.setPlacesRaise(true);
+            brush.setStrength(300);
+        });
+        Thread.sleep(500);
+        SettledCapture.save(view, new File(out, "height-brush-apply-strength-300.png"));
+        saveMenu(map, brush.settingsMenu(), new File(out, "height-brush-placing-settings.png"));
+        SwingUtilities.invokeAndWait(() -> {
             brush.placed().remove();
             brush.setRadius(18);
             brush.setMode(HeightBrush.Mode.RAISE_LOWER);

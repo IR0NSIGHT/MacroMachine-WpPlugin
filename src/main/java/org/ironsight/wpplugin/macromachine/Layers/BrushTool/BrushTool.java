@@ -6,6 +6,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.awt.event.AWTEventListener;
 import java.awt.event.ComponentAdapter;
@@ -62,10 +63,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      * brush's box.
      */
     private static final int HANDLE_REACH = 12, SMALLEST_BOX = 24;
-    /**
-     * Of the strength's gauge: its distance from the node and its greatest length.
-     */
-    private static final double GAUGE_OFFSET = 40, GAUGE_LENGTH = 240;
+    /** From the node to the gauge of its strength, in pixels. */
+    private static final double GAUGE_OFFSET = 40;
+    private static final int[] GAUGE_MARKS = {10, 100, 1000};
     /**
      * Target bounds while no dimension is in the view (a 1.18+ Java world's
      * heights).
@@ -176,7 +176,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (placed != null && placed.dragging()) {
                 Point2D.Double cursor = placed.cursor(event.getPoint(), event.isShiftDown());
                 if (placed.gauging())
-                    modeNumber().set(placed.gauged(cursor));
+                    modeNumber().set(placed.gauged(cursor, event.isShiftDown()));
                 else
                     placed.drag(toWorld(cursor), ownDegrees());
                 placedChanged(false);
@@ -429,7 +429,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         }
         hoverPlaced(view);
         if (hoveredGauge)
-            placed.startGauge(view, modeNumber().value(), gaugeScale());
+            placed.startGauge(view, modeNumber().value());
         else if (hoveredHandle != null)
             placed.startDrag(hoveredHandle, view, world);
         else if (hoveredNode)
@@ -488,18 +488,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         return dimension == null || !Positions.onMap(dimension, x, y) ? null : groundAt(dimension, x, y);
     }
 
-    /**
-     * As the Path Tool's height gauge, but a very strong one still fits the view.
-     */
-    private double gaugeScale() {
-        return placed().gauging()
-                ? placed().gaugeScale()
-                : Math.min(3, GAUGE_LENGTH / Math.max(Math.abs(modeNumber().value()), 1));
-    }
-
     private Point2D.Double gaugeHandle() {
         Point2D.Double node = nodeInView();
-        return new Point2D.Double(node.x + GAUGE_OFFSET, node.y - modeNumber().value() * gaugeScale());
+        return new Point2D.Double(node.x + GAUGE_OFFSET, node.y - StrengthScale.pixels(modeNumber().value()));
     }
 
     private boolean isInside(PlacedBrush placed, Point2D world) {
@@ -1485,14 +1476,42 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 g.draw(outline.frame().createTransformedShape(outline.box()));
                 Float ground = groundAtNode();
                 if (ground != null)
-                    PathTool.paintHeightGauge(g, node, GAUGE_OFFSET, ground, (float) modeNumber().value(), gaugeScale(),
-                            hoveredGauge || placed().gauging());
+                    paintGauge(g, node, ground);
             }
             double size = hoveredNode ? 12 : 8;
             g.setColor(OverlayStyle.OUTLINE);
             g.fill(new Ellipse2D.Double(node.x - size / 2 - 2, node.y - size / 2 - 2, size + 4, size + 4));
             g.setColor(OverlayStyle.ACCENT);
             g.fill(new Ellipse2D.Double(node.x - size / 2, node.y - size / 2, size, size));
+        }
+
+        /** As the Path Tool's height gauge, but on a scale with marks. */
+        private void paintGauge(Graphics2D g, Point2D.Double node, float ground) {
+            double x = node.x + GAUGE_OFFSET;
+            PathTool.strokeHandle(g,
+                    new Line2D.Double(x, node.y - StrengthScale.LENGTH, x, node.y + StrengthScale.LENGTH), 1f);
+            g.setFont(getFont().deriveFont(11f));
+            for (int mark : GAUGE_MARKS)
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    double y = node.y - StrengthScale.pixels(sign * mark);
+                    PathTool.strokeHandle(g, new Line2D.Double(x - 5, y, x + 5, y), 1f);
+                    String text = String.valueOf(sign * mark);
+                    float left = (float) x - 9 - g.getFontMetrics().stringWidth(text), base = (float) y + 4;
+                    g.setColor(OverlayStyle.OUTLINE);
+                    for (int around = 0; around < 9; around++)
+                        g.drawString(text, left + around % 3 - 1, base + around / 3 - 1);
+                    g.setColor(OverlayStyle.TEXT);
+                    g.drawString(text, left, base);
+                }
+            float strength = (float) modeNumber().value(), peak = ground + strength;
+            Dimension dimension = viewDimension();
+            String label = PathTool.heightLabel(ground, strength);
+            if (peak > dimension.getMaxHeight() - 1)
+                label += ", cut off at the map's top";
+            else if (peak < dimension.getMinHeight())
+                label += ", cut off at the map's bottom";
+            PathTool.paintHeightGauge(g, node, GAUGE_OFFSET, ground, StrengthScale.pixels(strength), label,
+                    hoveredGauge || placed().gauging());
         }
 
         /**

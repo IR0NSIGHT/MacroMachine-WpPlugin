@@ -44,15 +44,6 @@ public final class PlacedBrush
     }
 
     /**
-     * The strength's gauge while its handle is dragged.
-     *
-     * @param value
-     *            when the drag began
-     */
-    private record Gauge(double value, double pixelsPerBlock) {
-    }
-
-    /**
      * Pixels the mouse moves before a press becomes a drag, as in the other tools.
      */
     private static final int DRAG_DISTANCE = 3;
@@ -62,7 +53,10 @@ public final class PlacedBrush
     /** Stays for the next node. */
     private Editor selected = Editor.TRANSFORM;
     private Node node;
-    private Gauge gauge;
+    /**
+     * The strength when the drag of its gauge began; null while none is dragged.
+     */
+    private Double gaugeStart;
     private boolean onNode;
     private Point pressed;
     private boolean dragged;
@@ -138,33 +132,33 @@ public final class PlacedBrush
     }
 
     /** The strength's handle is pressed. */
-    void startGauge(Point view, double value, double pixelsPerBlock) {
+    void startGauge(Point view, double value) {
         cancelDrag();
         pressed = new Point(view);
         dragged = false;
         cursor.start(view);
-        gauge = new Gauge(value, pixelsPerBlock);
+        gaugeStart = value;
     }
 
     boolean gauging() {
-        return gauge != null;
-    }
-
-    /**
-     * Screen pixels per block of the dragged gauge: they stay the same during the
-     * drag.
-     */
-    double gaugeScale() {
-        return gauge.pixelsPerBlock;
+        return gaugeStart != null;
     }
 
     double gaugeStart() {
-        return gauge.value;
+        return gaugeStart;
     }
 
-    /** The strength for the mouse, in whole blocks. */
-    double gauged(Point2D.Double cursor) {
-        return dragged ? Math.round(gauge.value + (pressed.y - cursor.y) / gauge.pixelsPerBlock) : gauge.value;
+    /**
+     * The strength for the mouse.
+     *
+     * @param exact
+     *            in single blocks also where a pixel is many
+     */
+    double gauged(Point2D.Double cursor, boolean exact) {
+        if (!dragged)
+            return gaugeStart;
+        double blocks = StrengthScale.blocks(StrengthScale.pixels(gaugeStart) + pressed.y - cursor.y);
+        return exact ? Math.round(blocks) : StrengthScale.rounded(blocks);
     }
 
     void startDrag(TransformBoxEditor.Hit handle, Point view, Point2D.Double world) {
@@ -211,7 +205,7 @@ public final class PlacedBrush
     void cancelDrag() {
         editor.cancel();
         pressed = null;
-        gauge = null;
+        gaugeStart = null;
         onNode = false;
         header = null;
     }

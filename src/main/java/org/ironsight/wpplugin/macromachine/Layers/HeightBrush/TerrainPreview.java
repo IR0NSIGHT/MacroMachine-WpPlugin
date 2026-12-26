@@ -75,7 +75,7 @@ final class TerrainPreview
      * @param shape
      *            null for none: only the ground
      * @param foot
-     *            the height it rises from
+     *            the height it rises from; NaN to add it to the terrain instead
      * @param strength
      *            its height in blocks, negative for a hole
      */
@@ -88,7 +88,6 @@ final class TerrainPreview
                     if (tile != null && !tiles.containsKey(new Point(tileX, tileY)))
                         tiles.put(new Point(tileX, tileY), new State(tile, tileX, tileY, filter));
                 }
-        double peak = Math.clamp(foot + strength, dimension.getMinHeight(), dimension.getMaxHeight() - 1);
         dimension.setEventsInhibited(true);
         try {
             tiles.forEach((at, state) -> {
@@ -99,7 +98,7 @@ final class TerrainPreview
                         int height = state.ground[i];
                         double share = covered ? shape.share(left + x, top + y) : 0;
                         if (share > 0)
-                            height += raised(state, i, foot, peak, share, strength < 0);
+                            height += raised(state, i, foot, strength, share);
                         if (height != state.shown[i]) {
                             state.shown[i] = height;
                             dimension.setRawHeightAt(left + x, top + y, height);
@@ -111,10 +110,15 @@ final class TerrainPreview
         }
     }
 
-    private int raised(State state, int i, double foot, double peak, double share, boolean hole) {
+    private int raised(State state, int i, double foot, int strength, double share) {
         double ground = state.ground[i] / STEPS + dimension.getMinHeight();
-        double change = HeightBrush.goal(ground, foot, peak, share, hole) - ground;
-        if (hole ? change >= 0 : change <= 0)
+        // cut off where the map ends
+        double change = Math.clamp(
+                Double.isNaN(foot)
+                        ? ground + strength * share
+                        : HeightBrush.goal(ground, foot, foot + strength, share, strength < 0),
+                dimension.getMinHeight(), dimension.getMaxHeight() - 1) - ground;
+        if (strength < 0 ? change >= 0 : change <= 0)
             return 0;
         return (int) Math.round(change * (state.filtered == null ? 1 : state.filtered[i]) * STEPS);
     }
