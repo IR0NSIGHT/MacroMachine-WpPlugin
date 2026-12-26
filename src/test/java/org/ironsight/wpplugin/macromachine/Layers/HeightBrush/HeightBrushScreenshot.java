@@ -68,6 +68,11 @@ public final class HeightBrushScreenshot
             brush.clearMessage();
         });
         SettledCapture.save(view, new File(out, "height-brush-place-mountain.png"));
+        SwingUtilities.invokeAndWait(() -> { // a click on the node
+            map.drag(at.x + block / 2, at.y + block / 2, at.x + block / 2, at.y + block / 2);
+            brush.clearMessage();
+        });
+        SettledCapture.save(view, new File(out, "height-brush-apply-strength.png"));
         SwingUtilities.invokeAndWait(() -> {
             brush.placed().remove();
             brush.setRadius(18);

@@ -59,6 +59,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      */
     private static final int HANDLE_REACH = 12, SMALLEST_BOX = 24;
     /**
+     * Of the strength's gauge: its distance from the node and its greatest length.
+     */
+    private static final double GAUGE_OFFSET = 40, GAUGE_LENGTH = 240;
+    /**
      * Target bounds while no dimension is in the view (a 1.18+ Java world's
      * heights).
      */
@@ -105,10 +109,13 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     private final JToggleButton contourButton = new JToggleButton("Contour",
             LucideIcons.icon("eye", 16, OverlayStyle.TEXT), true);
     /** For a placed brush ({@link #placed}): shown while there is one. */
-    private final JButton mirrorButton = new JButton("Mirror"), removeButton = new JButton("Cancel"),
+    private final JButton mirrorButton = new JButton(), removeButton = new JButton("Cancel"),
             applyButton = new JButton("Apply");
     /** The handle of the placed brush under the mouse, or null. */
     private TransformBoxEditor.Hit hoveredHandle;
+    private boolean hoveredGauge, hoveredNode;
+    /** The placed brush's editor, as the Path Tool's. */
+    private final PathTool.DropdownButton editorButton = new PathTool.DropdownButton("");
     private BrushLibrary library = new WorldPainterBrushes();
     private final BrushPicker picker;
     private final BrushCard card;
@@ -147,7 +154,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (overlayView == null || placed == null || !placed.dragging() || !SwingUtilities.isLeftMouseButton(event))
                 return;
             track(event);
-            placed.finishDrag(ownDegrees());
+            if (placed.finishDrag(ownDegrees()))
+                selectEditor(placed.editor()); // a click on the node: the next one
             overlay.refresh();
         }
 
@@ -156,10 +164,14 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 return;
             cursorWorld = overlayView.viewToWorld(event.getPoint());
             PlacedBrush placed = placed();
-            if (placed != null && placed.dragging())
-                placed.drag(toWorld(placed.cursor(event.getPoint(), event.isShiftDown())), ownDegrees());
-            else
-                hoveredHandle = placed == null || !placed.isPlaced() ? null : handleAt(event.getPoint());
+            if (placed != null && placed.dragging()) {
+                Point2D.Double cursor = placed.cursor(event.getPoint(), event.isShiftDown());
+                if (placed.gauging())
+                    modeNumber().set(placed.gauged(cursor));
+                else
+                    placed.drag(toWorld(cursor), ownDegrees());
+            } else
+                hoverPlaced(event.getPoint());
             overlay.repaint();
         }
     };
@@ -220,7 +232,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         applyButton.setName(componentName("ApplyPlaced"));
         applyButton.setToolTipText("Change the terrain as shown (Enter)");
         applyButton.addActionListener(event -> applyPlacedNow());
-        for (JButton button : List.of(mirrorButton, removeButton, applyButton))
+        editorButton.setName(componentName("Editor"));
+        editorButton.setToolTipText("What the node's handles change (also: click the node for the next one)");
+        opens(editorButton, this::editorMenu);
+        for (JButton button : List.of(editorButton, mirrorButton, removeButton, applyButton))
             addToHud(button);
         OverlayStyle.primaryButton(applyButton);
         contourButton.setSelectedIcon(LucideIcons.icon("eye", 16, OverlayStyle.ON_ACCENT));
@@ -367,15 +382,79 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             overlay.refresh();
             return;
         }
-        TransformBoxEditor.Hit handle = handleAt(view);
-        if (handle == null && isInside(placed, world))
-            handle = move;
-        if (handle == null)
-            showMessage("Apply or cancel it before placing another");
+        hoverPlaced(view);
+        if (hoveredGauge)
+            placed.startGauge(view, modeNumber().value(), gaugeScale());
+        else if (hoveredHandle != null)
+            placed.startDrag(hoveredHandle, view, world);
+        else if (hoveredNode)
+            placed.startOnNode(view, world);
+        else if (isInside(placed, world))
+            placed.startDrag(move, view, world);
         else
-            placed.startDrag(handle, view, world);
-        hoveredHandle = handle;
+            showMessage("Apply or cancel it before placing another");
         overlay.repaint();
+    }
+
+    /** Finds what of the placed brush is under the mouse. */
+    private void hoverPlaced(Point view) {
+        hoveredHandle = null;
+        hoveredGauge = hoveredNode = false;
+        if (!hasPlaced())
+            return;
+        if (placed().editor() == PlacedBrush.Editor.TRANSFORM)
+            hoveredHandle = placed().handleAt(view, placedBox(), HANDLE_REACH);
+        else
+            hoveredGauge = groundAtNode() != null && gaugeHandle().distance(view) <= HANDLE_REACH;
+        hoveredNode = hoveredHandle == null && !hoveredGauge && nodeInView().distance(view) <= HANDLE_REACH;
+    }
+
+    private JPopupMenu editorMenu() {
+        var menu = new JPopupMenu();
+        var group = new ButtonGroup();
+        for (PlacedBrush.Editor choice : PlacedBrush.Editor.values()) {
+            var item = new JRadioButtonMenuItem(choice.title, LucideIcons.icon(choice.icon, 16, OverlayStyle.TEXT),
+                    choice == placed().editor());
+            item.setName(componentName("Editor." + choice.name()));
+            item.addActionListener(event -> selectEditor(choice));
+            group.add(item);
+            menu.add(item);
+        }
+        return menu;
+    }
+
+    private void selectEditor(PlacedBrush.Editor editor) {
+        placed().select(editor);
+        hoveredHandle = null;
+        hoveredGauge = false;
+        showMessage(editor.title);
+        overlay.refresh();
+    }
+
+    private Point2D.Double nodeInView() {
+        return toView(placed().shown(ownDegrees()).centre());
+    }
+
+    /** The terrain height under the node; null off the map. */
+    private Float groundAtNode() {
+        Dimension dimension = viewDimension();
+        Point2D.Double centre = placed().shown(ownDegrees()).centre();
+        int x = (int) Math.floor(centre.x), y = (int) Math.floor(centre.y);
+        return dimension == null || !Positions.onMap(dimension, x, y) ? null : dimension.getHeightAt(x, y);
+    }
+
+    /**
+     * As the Path Tool's height gauge, but a very strong one still fits the view.
+     */
+    private double gaugeScale() {
+        return placed().gauging()
+                ? placed().gaugeScale()
+                : Math.min(3, GAUGE_LENGTH / Math.max(Math.abs(modeNumber().value()), 1));
+    }
+
+    private Point2D.Double gaugeHandle() {
+        Point2D.Double node = nodeInView();
+        return new Point2D.Double(node.x + GAUGE_OFFSET, node.y - modeNumber().value() * gaugeScale());
     }
 
     private boolean isInside(PlacedBrush placed, Point2D world) {
@@ -385,10 +464,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         } catch (NoninvertibleTransformException exception) {
             return false; // scaled to nothing
         }
-    }
-
-    private TransformBoxEditor.Hit handleAt(Point view) {
-        return placed().handleAt(view, placedBox(), HANDLE_REACH);
     }
 
     /** The placed brush's square, at least large enough for its handles. */
@@ -795,9 +870,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     return true;
                 }
                 case KeyEvent.VK_ESCAPE, KeyEvent.VK_DELETE -> {
-                    if (placed().dragging())
+                    if (placed().dragging()) {
+                        if (placed().gauging())
+                            modeNumber().set(placed().gaugeStart());
                         placed().cancelDrag();
-                    else
+                    } else
                         removePlaced();
                     overlay.repaint();
                     return true;
@@ -903,7 +980,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      */
     public final String header() {
         if (typing == null)
-            return hasPlaced() ? placed().header() : null;
+            return !hasPlaced()
+                    ? null
+                    : placed().gauging()
+                            ? modeNumber().label() + ": " + modeNumber().text(modeNumber().value())
+                            : placed().header();
         String text = typedNumber.label() + ": " + typedNumber.unit()
                 + typing.display(typedNumber.digits(typingRevert));
         String result = typedNumber.text(typedNumber.value());
@@ -1078,8 +1159,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         void refresh() {
             valueButton.setVisible(modeNumber() != null);
             autoButton.setVisible(mode.flattens());
-            for (JButton button : List.of(mirrorButton, removeButton, applyButton))
+            for (JButton button : List.of(editorButton, mirrorButton, removeButton, applyButton))
                 button.setVisible(hasPlaced());
+            if (hasPlaced())
+                editorButton.setContent("Editor: " + placed().editor().shortTitle,
+                        LucideIcons.icon(placed().editor().icon, 16, OverlayStyle.TEXT));
             layoutToolbar();
         }
 
@@ -1097,7 +1181,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (autoButton.isVisible())
                 place(autoButton, x);
             if (applyButton.isVisible()) {
-                x = place(mirrorButton, x - PAIR_GAP + GAP) + GAP;
+                x = place(editorButton, x - PAIR_GAP + GAP) + GAP;
+                editorButton.validate();
+                x = place(mirrorButton, x) + GAP;
                 x = place(removeButton, x) + PAIR_GAP;
                 place(applyButton, x);
             }
@@ -1272,16 +1358,29 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
         /** The placed brush's square with its handles, and the node in its middle. */
         private void paintPlaced(Graphics2D g) {
-            var handle = placed().dragging()
-                    ? new TransformBoxEditor.Hit(placed().draggedHandle(),
-                            hoveredHandle == null ? 0 : hoveredHandle.axis())
-                    : hoveredHandle;
-            TransformBoxEditor.paint(g, placedBox(), false, true, null, handle);
-            Point2D centre = toView(placed().shown(ownDegrees()).centre());
+            Point2D.Double node = nodeInView();
+            if (placed().editor() == PlacedBrush.Editor.TRANSFORM) {
+                boolean dragsHandle = placed().dragging() && placed().draggedHandle() != null;
+                TransformBoxEditor.paint(g, placedBox(), false, true, null,
+                        dragsHandle
+                                ? new TransformBoxEditor.Hit(placed().draggedHandle(),
+                                        hoveredHandle == null ? 0 : hoveredHandle.axis())
+                                : hoveredHandle);
+            } else {
+                TransformBoxEditor.ShownBox outline = placedBox();
+                g.setStroke(new BasicStroke(1.5f));
+                g.setColor(OverlayStyle.TEXT);
+                g.draw(outline.frame().createTransformedShape(outline.box()));
+                Float ground = groundAtNode();
+                if (ground != null)
+                    PathTool.paintHeightGauge(g, node, GAUGE_OFFSET, ground, (float) modeNumber().value(), gaugeScale(),
+                            hoveredGauge || placed().gauging());
+            }
+            double size = hoveredNode ? 12 : 8;
             g.setColor(OverlayStyle.OUTLINE);
-            g.fill(new Ellipse2D.Double(centre.getX() - 6, centre.getY() - 6, 12, 12));
+            g.fill(new Ellipse2D.Double(node.x - size / 2 - 2, node.y - size / 2 - 2, size + 4, size + 4));
             g.setColor(OverlayStyle.ACCENT);
-            g.fill(new Ellipse2D.Double(centre.getX() - 4, centre.getY() - 4, 8, 8));
+            g.fill(new Ellipse2D.Double(node.x - size / 2, node.y - size / 2, size, size));
         }
 
         /**

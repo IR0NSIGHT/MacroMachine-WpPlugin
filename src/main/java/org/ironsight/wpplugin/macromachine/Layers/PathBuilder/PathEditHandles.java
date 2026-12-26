@@ -64,7 +64,11 @@ final class PathEditHandles
      * beside the node, so unlike the other handles it needs no minimum offset.
      */
     static Point2D.Double heightHandle(Point2D groundOnAxis, float relativeHeight) {
-        return new Point2D.Double(groundOnAxis.getX(), groundOnAxis.getY() - relativeHeight * HEIGHT_PX_PER_BLOCK);
+        return heightHandle(groundOnAxis, relativeHeight, HEIGHT_PX_PER_BLOCK);
+    }
+
+    static Point2D.Double heightHandle(Point2D groundOnAxis, float relativeHeight, double pixelsPerBlock) {
+        return new Point2D.Double(groundOnAxis.getX(), groundOnAxis.getY() - relativeHeight * pixelsPerBlock);
     }
 
     /**

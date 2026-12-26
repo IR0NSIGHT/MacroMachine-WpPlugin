@@ -553,7 +553,7 @@ class HeightBrushTest
         stroke(60, 60, false, 5);
         click(at.x + 200, at.y + 150);
         assertArrayEquals(flat, heights(), "placing and clicking beside it change nothing");
-        SwingUtilities.invokeAndWait(() -> brush.setPlacedHeight(80));
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(80));
         press(KeyEvent.VK_ENTER);
         assertEquals(TERRAIN + 80f, dimension.getHeightAt(60, 60), 0.5f);
         assertEquals(TERRAIN + 40f, dimension.getHeightAt(70, 60), 4f, "half way down");
@@ -585,9 +585,55 @@ class HeightBrushTest
     @Test
     void aNegativeHeightDigsAHole() throws Exception {
         placeMountain();
-        SwingUtilities.invokeAndWait(() -> brush.setPlacedHeight(-30));
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(-30));
         press(KeyEvent.VK_ENTER);
         assertEquals(TERRAIN - 30f, dimension.getHeightAt(60, 60), 0.5f);
+    }
+
+    private double strength() {
+        return brush.modeNumber().getter().getAsDouble();
+    }
+
+    /** As in the Path Tool: a click on the node goes on to the next editor. */
+    @Test
+    void clickingTheNodeSwitchesToItsStrengthAndBack() throws Exception {
+        Point at = placeMountain();
+        int gauge = at.x + 40, top = at.y - 3 * 50; // three pixels per block, as the Path Tool's
+        drag(gauge, top, gauge, top - 60);
+        assertEquals(50, strength(), "the Transform editor has no gauge");
+        click(at.x, at.y);
+        drag(gauge, top, gauge, top - 60);
+        assertEquals(70, strength());
+        click(at.x, at.y);
+        drag(gauge, at.y - 3 * 70, gauge, at.y);
+        assertEquals(70, strength(), "back in Transform");
+        press(KeyEvent.VK_ENTER);
+        assertEquals(TERRAIN + 70f, dimension.getHeightAt(60, 60), 0.5f);
+    }
+
+    @Test
+    void theGaugeGoesBelowTheGroundAndTheNodeStillMoves() throws Exception {
+        Point at = placeMountain();
+        click(at.x, at.y);
+        drag(at.x, at.y, at.x, at.y + 10); // on the node: moves it instead of clicking
+        drag(at.x + 40, at.y + 10 - 150, at.x + 40, at.y + 10 + 60);
+        assertEquals(-20, strength());
+        press(KeyEvent.VK_ENTER);
+        assertEquals(TERRAIN - 20f, dimension.getHeightAt(60, 70), 0.5f);
+    }
+
+    @Test
+    void escWhileDraggingTheGaugeRestoresTheStrength() throws Exception {
+        Point at = placeMountain();
+        click(at.x, at.y);
+        mouse(MouseEvent.MOUSE_PRESSED, at.x + 40, at.y - 150);
+        mouse(MouseEvent.MOUSE_DRAGGED, at.x + 40, at.y - 210);
+        assertEquals(70, strength());
+        press(KeyEvent.VK_ESCAPE);
+        assertEquals(50, strength());
+        assertTrue(brush.placed().isPlaced(), "only the drag ends");
+        mouse(MouseEvent.MOUSE_DRAGGED, at.x + 40, at.y - 240);
+        assertEquals(50, strength());
     }
 
     @Test

@@ -27,13 +27,43 @@ public final class PlacedBrush
     }
 
     /**
+     * What the node's handles change; a click on the node goes to the next one, as
+     * in the Path Tool.
+     */
+    enum Editor {
+        TRANSFORM("Transform", "Transform", "scaling"), STRENGTH("Strength", "Apply strength", "arrow-up-from-line");
+
+        /** The short title is for the toolbar. */
+        final String shortTitle, title, icon;
+
+        Editor(String shortTitle, String title, String icon) {
+            this.shortTitle = shortTitle;
+            this.title = title;
+            this.icon = icon;
+        }
+    }
+
+    /**
+     * The strength's gauge while its handle is dragged.
+     *
+     * @param value
+     *            when the drag began
+     */
+    private record Gauge(double value, double pixelsPerBlock) {
+    }
+
+    /**
      * Pixels the mouse moves before a press becomes a drag, as in the other tools.
      */
     private static final int DRAG_DISTANCE = 3;
 
     private final TransformBoxEditor editor = new TransformBoxEditor();
     private final PreciseDrag cursor = new PreciseDrag();
+    /** Stays for the next node. */
+    private Editor selected = Editor.TRANSFORM;
     private Node node;
+    private Gauge gauge;
+    private boolean onNode;
     private Point pressed;
     private boolean dragged;
     private String header;
@@ -88,9 +118,57 @@ public final class PlacedBrush
         return transform;
     }
 
+    Editor editor() {
+        return selected;
+    }
+
+    void select(Editor editor) {
+        selected = editor;
+    }
+
     // ---- dragging ----
 
+    /**
+     * The node itself is pressed: dragging moves it, a click goes to the next
+     * editor.
+     */
+    void startOnNode(Point view, Point2D.Double world) {
+        startDrag(new TransformBoxEditor.Hit(TransformBoxEditor.Handle.MOVE, 0), view, world);
+        onNode = true;
+    }
+
+    /** The strength's handle is pressed. */
+    void startGauge(Point view, double value, double pixelsPerBlock) {
+        cancelDrag();
+        pressed = new Point(view);
+        dragged = false;
+        cursor.start(view);
+        gauge = new Gauge(value, pixelsPerBlock);
+    }
+
+    boolean gauging() {
+        return gauge != null;
+    }
+
+    /**
+     * Screen pixels per block of the dragged gauge: they stay the same during the
+     * drag.
+     */
+    double gaugeScale() {
+        return gauge.pixelsPerBlock;
+    }
+
+    double gaugeStart() {
+        return gauge.value;
+    }
+
+    /** The strength for the mouse, in whole blocks. */
+    double gauged(Point2D.Double cursor) {
+        return dragged ? Math.round(gauge.value + (pressed.y - cursor.y) / gauge.pixelsPerBlock) : gauge.value;
+    }
+
     void startDrag(TransformBoxEditor.Hit handle, Point view, Point2D.Double world) {
+        cancelDrag();
         pressed = new Point(view);
         dragged = false;
         cursor.start(view);
@@ -118,14 +196,23 @@ public final class PlacedBrush
         header = readout == null ? null : readout.label() + ": " + readout.value();
     }
 
-    void finishDrag(double ownDegrees) {
+    /**
+     * Returns true if it was a click on the node, which selects the next editor.
+     */
+    boolean finishDrag(double ownDegrees) {
+        boolean clicked = onNode && !dragged;
         node = shown(ownDegrees);
         cancelDrag();
+        if (clicked)
+            selected = Editor.values()[(selected.ordinal() + 1) % Editor.values().length];
+        return clicked;
     }
 
     void cancelDrag() {
         editor.cancel();
         pressed = null;
+        gauge = null;
+        onNode = false;
         header = null;
     }
 

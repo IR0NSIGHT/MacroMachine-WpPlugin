@@ -3704,20 +3704,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     if (ground == null)
                         continue;
                     float relative = node.z - ground;
-                    // ground level: horizontal line through the node (gap for the marker),
-                    // extended right to the height gauge, which sits beside the node
-                    double gap = NODE_OUTLINE_DIAMETER / 2.0 + 2, reach = 34;
-                    var axis = new Point2D.Double(center.x + heightAxisOffset(), center.y);
-                    strokeHandle(g, new Line2D.Double(center.x - reach, center.y, center.x - gap, center.y), 1.5f);
-                    strokeHandle(g, new Line2D.Double(center.x + gap, center.y, axis.x + 14, center.y), 1.5f);
-                    var handle = PathEditHandles.heightHandle(axis, relative);
-                    // ground label on the opposite side of the line from the handle
-                    paintHandleLabel(g, "ground " + formatValue(Math.round(ground)),
-                            new Point2D.Double(axis.x, handle.y <= center.y ? center.y + 20 : center.y - 2));
-                    strokeHandle(g, new Line2D.Double(axis, handle), 1.5f);
-                    paintSquareHandle(g, handle, isHovered(HitKind.HEIGHT, i, 0));
-                    paintHandleLabel(g, PathEditHandles.signed(Math.round(relative * 10) / 10f) + " (abs "
-                            + formatValue(Math.round(node.z * 10) / 10f) + ")", handle);
+                    paintHeightGauge(g, center, heightAxisOffset(), ground, relative,
+                            PathEditHandles.HEIGHT_PX_PER_BLOCK, isHovered(HitKind.HEIGHT, i, 0));
                 } else {
                     var tangent = PathEditHandles.tangent(view, i);
                     if (tangent == null)
@@ -3933,6 +3921,32 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     public static void paintIconHandle(Graphics2D g, String icon, Point2D center, double degrees, boolean hovered) {
         LucideIcons.paint(g, icon, center, hovered ? HOVERED_ICON_HANDLE_SIZE : ICON_HANDLE_SIZE, degrees,
                 hovered ? HANDLE_HOVER : HANDLE_COLOR, null);
+    }
+
+    /**
+     * The gauge for a height above ground, beside a node: a line at ground level
+     * through the node and a square handle {@code relative} blocks above (or below)
+     * it, both labelled.
+     *
+     * @param axisOffset
+     *            from the node to the gauge, to the right
+     */
+    public static void paintHeightGauge(Graphics2D g, Point2D node, double axisOffset, float ground, float relative,
+            double pixelsPerBlock, boolean hovered) {
+        // the ground line leaves a gap for the node's marker and is extended right to
+        // the gauge
+        double gap = NODE_OUTLINE_DIAMETER / 2.0 + 2, reach = 34, x = node.getX(), y = node.getY();
+        var axis = new Point2D.Double(x + axisOffset, y);
+        strokeHandle(g, new Line2D.Double(x - reach, y, x - gap, y), 1.5f);
+        strokeHandle(g, new Line2D.Double(x + gap, y, axis.x + 14, y), 1.5f);
+        var handle = PathEditHandles.heightHandle(axis, relative, pixelsPerBlock);
+        // ground label on the opposite side of the line from the handle
+        paintHandleLabel(g, "ground " + formatValue(Math.round(ground)),
+                new Point2D.Double(axis.x, handle.y <= y ? y + 20 : y - 2));
+        strokeHandle(g, new Line2D.Double(axis, handle), 1.5f);
+        paintSquareHandle(g, handle, hovered);
+        paintHandleLabel(g, PathEditHandles.signed(Math.round(relative * 10) / 10f) + " (abs "
+                + formatValue(Math.round((ground + relative) * 10) / 10f) + ")", handle);
     }
 
     static void paintRoundHandle(Graphics2D g, Point2D center, boolean hovered) {
