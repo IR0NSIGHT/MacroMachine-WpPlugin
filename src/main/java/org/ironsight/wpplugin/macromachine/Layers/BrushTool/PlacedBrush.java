@@ -29,6 +29,15 @@ public final class PlacedBrush
     }
 
     /**
+     * @param node
+     *            its degrees include the brush's own rotation then
+     * @param anchor
+     *            blocks from the node; null while it is at the node
+     */
+    private record Applied(Node node, Point anchor) {
+    }
+
+    /**
      * What the node's handles change; a click on the node goes to the next one, as
      * in the Path Tool.
      */
@@ -55,6 +64,8 @@ public final class PlacedBrush
     /** Stays for the next node. */
     private Editor selected = Editor.TRANSFORM;
     private Node node;
+    /** What was applied last, which the next node repeats; null for none. */
+    private Applied last;
     /**
      * The strength when the drag of its gauge began; null while none is dragged.
      */
@@ -70,13 +81,45 @@ public final class PlacedBrush
     }
 
     /**
-     * In the middle of a block, turned as the brush. It keeps {@code radius} when
-     * the brush's radius changes.
+     * Places {@link #next}; it keeps its radius when the brush's changes.
      */
-    public void place(int blockX, int blockY, int radius) {
+    public void place(int blockX, int blockY, int radius, double ownDegrees) {
         editor.cancel();
         editor.resetPivot();
-        node = new Node(new Point2D.Double(blockX + 0.5, blockY + 0.5), radius, 1, 1, 0);
+        node = next(blockX, blockY, radius, ownDegrees);
+        if (last != null && last.anchor != null)
+            editor.placePivot(this, new Point2D.Double(blockX + last.anchor.x, blockY + last.anchor.y));
+    }
+
+    /**
+     * The node a click on a block places: as the one applied last, or in the
+     * brush's radius and rotation.
+     */
+    Node next(int blockX, int blockY, int radius, double ownDegrees) {
+        var centre = new Point2D.Double(blockX + 0.5, blockY + 0.5);
+        return last == null
+                ? new Node(centre, radius, 1, 1, 0)
+                : new Node(centre, last.node.radius, last.node.scaleX, last.node.scaleY,
+                        last.node.degrees - ownDegrees);
+    }
+
+    /** The node is applied: the next one repeats it. */
+    void remember(double ownDegrees) {
+        Point anchor = anchor();
+        if (anchor != null)
+            anchor.translate(-(int) Math.floor(node.centre.x), -(int) Math.floor(node.centre.y));
+        last = new Applied(new Node(node.centre, node.radius, node.scaleX, node.scaleY, node.degrees + ownDegrees),
+                anchor);
+    }
+
+    /** The next node is as the brush again. */
+    void forget() {
+        last = null;
+    }
+
+    /** Whether the next node is as the one applied last. */
+    public boolean repeats() {
+        return last != null;
     }
 
     public void remove() {

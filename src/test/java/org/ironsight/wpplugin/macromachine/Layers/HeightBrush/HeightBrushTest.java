@@ -34,6 +34,7 @@ import org.pepsoft.worldpainter.DefaultPlugin;
 import org.pepsoft.util.undo.UndoManager;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.Terrain;
+import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
 import org.pepsoft.worldpainter.operations.MouseOrTabletOperation;
 import org.pepsoft.worldpainter.layers.FloodWithLava;
@@ -825,11 +826,68 @@ class HeightBrushTest
         assertArrayEquals(placed, heights());
         press(KeyEvent.VK_ENTER);
         assertArrayEquals(placed, heights());
-        Point next = view.worldToView(60, 60);
-        SwingUtilities.invokeAndWait(() -> brush.setStrength(100));
+    }
+
+    /**
+     * Terrain heights around one position, further than the mountains there reach.
+     */
+    private float[] around(int centreX) {
+        var heights = new float[49 * 49];
+        for (int i = 0; i < heights.length; i++)
+            heights[i] = dimension.getHeightAt(centreX - 24 + i % 49, 60 - 24 + i / 49);
+        return heights;
+    }
+
+    /**
+     * Size, rotation, mirroring, strength and anchor, whatever the brush is set to.
+     */
+    @Test
+    void theNextMountainRepeatsTheAppliedOne() throws Exception {
+        for (int y = 0; y < SIZE; y++) // a step at the anchors: 10 lower than the rest
+            for (int x : new int[]{36, 86})
+                dimension.setHeightAt(x, y, TERRAIN - 10);
+        SwingUtilities.invokeAndWait(() -> brush.setBrush(SymmetricBrush.COSINE_SQUARE.clone()));
+        Point at = placeMountain();
+        drag(at.x, at.y, at.x - 25, at.y);
+        at.x -= 25;
+        drag(at.x, at.y + 34, at.x + 1, at.y); // the anchor on the step
+        drag(at.x + 24, at.y, at.x + 12, at.y); // the right handle: half as wide
+        drag(at.x, at.y - 48, at.x + 34, at.y - 34); // the handle above: turned by 45 degrees
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(80));
+        press(KeyEvent.VK_X);
+        settle();
+        press(KeyEvent.VK_ENTER);
+        assertEquals(TERRAIN + 70f, dimension.getHeightAt(35, 60), 0.5f, "from its anchor");
+        assertTrue(Math.abs(dimension.getHeightAt(42, 53) - dimension.getHeightAt(42, 67)) > 10, "turned");
+        float[] first = around(35);
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setRadius(45);
+            brush.setBrush(RotatedBrush.rotate(brush.getBrush(), 30));
+        });
+        Point next = view.worldToView(85, 60);
         click(next.x, next.y);
         settle();
-        assertTrue(dimension.getHeightAt(90, 60) > TERRAIN + 5, "the next one has the new radius");
+        assertTrue(brush.placed().toWorld(0).getDeterminant() < 0, "mirrored");
+        assertArrayEquals(first, around(85), 0.01f);
+        press(KeyEvent.VK_ENTER);
+        assertArrayEquals(first, around(85), 0.01f);
+    }
+
+    @Test
+    void escWithoutAPlacedMountainGoesBackToTheBrush() throws Exception {
+        Point at = placeMountain();
+        press(KeyEvent.VK_ENTER);
+        SwingUtilities.invokeAndWait(() -> brush.setRadius(40));
+        click(at.x, at.y);
+        press(KeyEvent.VK_ESCAPE); // removes only this one
+        click(at.x, at.y);
+        settle();
+        assertEquals(TERRAIN, dimension.getHeightAt(85, 60), "still the radius of the applied one");
+        press(KeyEvent.VK_ESCAPE);
+        press(KeyEvent.VK_ESCAPE);
+        click(at.x, at.y);
+        settle();
+        assertTrue(dimension.getHeightAt(85, 60) > TERRAIN + 1, "the brush's radius");
     }
 
     @Test

@@ -426,7 +426,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         var world = toWorld(new Point2D.Double(view.x, view.y));
         var move = new TransformBoxEditor.Hit(TransformBoxEditor.Handle.MOVE, 0);
         if (!placed.isPlaced()) {
-            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y), getRadius());
+            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y), getRadius(), ownDegrees());
             placed.startDrag(move, view, world);
             placedChanged(true);
             overlay.refresh();
@@ -601,15 +601,24 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     private void applyPlacedNow() {
         keepTypedValue();
         placed().cancelDrag();
-        if (applyPlaced())
+        if (applyPlaced()) {
+            placed().remember(ownDegrees());
             removePlaced();
+        }
     }
 
-    /** Radius of the brush as it is shown, placed or at the mouse. */
+    /** The brush as it is shown: placed, or at a block below the mouse. */
+    private PlacedBrush.Node shownNode(int blockX, int blockY) {
+        if (hasPlaced())
+            return placed().shown(ownDegrees());
+        return placed() != null
+                ? placed().next(blockX, blockY, getRadius(), ownDegrees())
+                : new PlacedBrush.Node(new Point2D.Double(blockX + 0.5, blockY + 0.5), getRadius(), 1, 1, 0);
+    }
+
+    /** Radius of the brush as it is shown. */
     private double shownRadius() {
-        if (!hasPlaced())
-            return getRadius();
-        PlacedBrush.Node node = placed().shown(ownDegrees());
+        PlacedBrush.Node node = shownNode(0, 0);
         return (node.radius() + 0.5) * Math.max(Math.abs(node.scaleX()), Math.abs(node.scaleY())) - 0.5;
     }
 
@@ -990,6 +999,12 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 default -> {
                 }
             }
+        if (code == KeyEvent.VK_ESCAPE && !event.isShiftDown() && placed() != null && placed().repeats()) {
+            placed().forget();
+            showMessage("Brush size and rotation");
+            overlay.repaint();
+            return true;
+        }
         // WorldPainter has no shortcut on C alone
         if (code == KeyEvent.VK_C && !event.isShiftDown()) {
             setContour(!contour());
@@ -1435,23 +1450,20 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
          */
         private void paintBrush(Graphics2D g) {
             Brush brush = getBrush();
-            boolean isPlaced = hasPlaced();
-            if (!isPlaced && cursorWorld == null || brush == null || picker.isVisible() || !contour())
+            if (!hasPlaced() && cursorWorld == null || brush == null || picker.isVisible() || !contour())
                 return;
             BrushPicture picture = BrushPicture.of(brush, BrushPicker.peak(), this);
             if (picture == null)
                 return; // painted once it is read
-            PlacedBrush.Node node = isPlaced ? placed().shown(ownDegrees()) : null;
-            double reach = ((isPlaced ? node.radius() : getRadius()) + 0.5) * pixelsPerBlock(); // the block in the
-                                                                                                // middle has no half
-            var centre = toView(
-                    isPlaced ? node.centre() : new Point2D.Double(cursorWorld.x + 0.5, cursorWorld.y + 0.5));
+            PlacedBrush.Node node = cursorWorld == null ? shownNode(0, 0) : shownNode(cursorWorld.x, cursorWorld.y);
+            // the block in the middle has no half
+            double reach = (node.radius() + 0.5) * pixelsPerBlock();
+            var centre = toView(node.centre());
             if (painting())
                 g.setComposite(AlphaComposite.SrcOver.derive(PAINTING_OPACITY));
             int x = (int) Math.round(centre.x), y = (int) Math.round(centre.y);
-            var wanted = new Stamp(picture, contourHeight(), isPlaced ? reach * node.scaleX() : reach,
-                    isPlaced ? reach * node.scaleY() : reach, isPlaced ? -ownDegrees() - node.degrees() : -ownDegrees(),
-                    g.getTransform().getScaleX(), shownRadius() > picture.sharpRadius);
+            var wanted = new Stamp(picture, contourHeight(), reach * node.scaleX(), reach * node.scaleY(),
+                    -ownDegrees() - node.degrees(), g.getTransform().getScaleX(), shownRadius() > picture.sharpRadius);
             if (!wanted.equals(stamped))
                 draw(wanted);
             if (stamped == null || stamped.picture != picture)

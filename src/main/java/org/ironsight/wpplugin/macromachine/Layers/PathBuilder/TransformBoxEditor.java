@@ -139,6 +139,14 @@ public final class TransformBoxEditor
             pivot = new Point2D.Double(pivot.x + deltaX, pivot.y + deltaY);
     }
 
+    /**
+     * Puts the pivot of {@code selection} at a position, as dragging it there does.
+     */
+    public void placePivot(Object selection, Point2D.Double at) {
+        pivot = at;
+        pivotOwner = selection;
+    }
+
     public void resetPivot() {
         pivot = null;
     }
