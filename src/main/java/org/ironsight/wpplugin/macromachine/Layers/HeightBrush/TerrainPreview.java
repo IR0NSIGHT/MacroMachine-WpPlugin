@@ -41,19 +41,11 @@ final class TerrainPreview
                         filtered[at] = filter.modifyStrength((tileX << TILE_SIZE_BITS) + x,
                                 (tileY << TILE_SIZE_BITS) + y, 1f);
         }
-
-        boolean isAsShown(Tile tile) {
-            for (int y = 0, at = 0; y < TILE_SIZE; y++)
-                for (int x = 0; x < TILE_SIZE; x++, at++)
-                    if (tile.getRawHeight(x, y) != shown[at])
-                        return false;
-            return true;
-        }
     }
 
     final Dimension dimension;
     final Filter filter;
-    /** The tiles the mountain has been on. */
+    /** The tiles the mountain is on. */
     private final Map<Point, State> tiles = new HashMap<>();
 
     TerrainPreview(Dimension dimension, Filter filter) {
@@ -90,7 +82,9 @@ final class TerrainPreview
                 }
         dimension.setEventsInhibited(true);
         try {
-            tiles.forEach((at, state) -> {
+            tiles.entrySet().removeIf(entry -> {
+                Point at = entry.getKey();
+                State state = entry.getValue();
                 int left = at.x << TILE_SIZE_BITS, top = at.y << TILE_SIZE_BITS;
                 boolean covered = area.intersects(left, top, TILE_SIZE, TILE_SIZE);
                 for (int y = 0, i = 0; y < TILE_SIZE; y++)
@@ -104,6 +98,7 @@ final class TerrainPreview
                             dimension.setRawHeightAt(left + x, top + y, height);
                         }
                     }
+                return !covered; // it is ground again
             });
         } finally {
             dimension.setEventsInhibited(false);
@@ -125,31 +120,51 @@ final class TerrainPreview
 
     /** The terrain as it was before. */
     void restore() {
+        adoptChanges();
         show(null, 0, 0);
     }
 
     /**
-     * False after the terrain changed otherwise, as by WorldPainter's Undo button.
+     * Where something else changed the terrain since, as a macro or WorldPainter's
+     * undo, its height now is the ground. Call before {@link #ground} and
+     * {@link #show}, which would overwrite it.
      */
-    boolean isIntact() {
-        for (var entry : tiles.entrySet()) {
-            Tile tile = dimension.getTile(entry.getKey().x, entry.getKey().y);
-            if (tile == null || !entry.getValue().isAsShown(tile))
-                return false;
-        }
-        return true;
+    void adoptChanges() {
+        tiles.entrySet().removeIf(entry -> {
+            int tileX = entry.getKey().x, tileY = entry.getKey().y;
+            Tile tile = dimension.getTile(tileX, tileY);
+            if (tile == null)
+                return true;
+            State state = entry.getValue();
+            for (int y = 0, i = 0; y < TILE_SIZE; y++)
+                for (int x = 0; x < TILE_SIZE; x++, i++) {
+                    int height = tile.getRawHeight(x, y);
+                    if (height != state.shown[i]) {
+                        state.ground[i] = state.shown[i] = height;
+                        if (filter != null)
+                            state.filtered[i] = filter.modifyStrength((tileX << TILE_SIZE_BITS) + x,
+                                    (tileY << TILE_SIZE_BITS) + y, 1f);
+                    }
+                }
+            return false;
+        });
     }
 
     /**
      * The dimension's terrain and layers for the new heights, where they changed.
      */
     void applyTheme() {
-        tiles.forEach((at, state) -> {
-            for (int i = 0; i < state.shown.length; i++)
-                if (state.shown[i] != state.ground[i])
-                    dimension.applyTheme((at.x << TILE_SIZE_BITS) + i % TILE_SIZE,
-                            (at.y << TILE_SIZE_BITS) + i / TILE_SIZE);
-        });
+        dimension.setEventsInhibited(true);
+        try {
+            tiles.forEach((at, state) -> {
+                for (int i = 0; i < state.shown.length; i++)
+                    if (state.shown[i] != state.ground[i])
+                        dimension.applyTheme((at.x << TILE_SIZE_BITS) + i % TILE_SIZE,
+                                (at.y << TILE_SIZE_BITS) + i / TILE_SIZE);
+            });
+        } finally {
+            dimension.setEventsInhibited(false);
+        }
     }
 
     private static int index(int x, int y) {

@@ -130,4 +130,13 @@ class BrushTrimmerTest
         WorldPainterBrushes.reload(brush, Set.of(file));
         assertEquals(1f, brush.getFullStrength(18, 18));
     }
+
+    @Test
+    void aBrushWhoseFileIsGoneHasNoImageSize() throws IOException {
+        Path file = brush("peak.png", 200, 100, BufferedImage.TYPE_USHORT_GRAY, new Rectangle(75, 25, 50, 50));
+        var brush = new BitmapBrush(file.toFile());
+        assertEquals(100, WorldPainterBrushes.imageSize(brush));
+        Files.delete(file);
+        assertEquals(0, WorldPainterBrushes.imageSize(brush));
+    }
 }

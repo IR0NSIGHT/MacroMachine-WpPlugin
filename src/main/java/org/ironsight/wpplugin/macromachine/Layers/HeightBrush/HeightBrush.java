@@ -1,16 +1,16 @@
 package org.ironsight.wpplugin.macromachine.Layers.HeightBrush;
 
-import static org.pepsoft.worldpainter.Constants.TILE_SIZE;
-
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TypedNumber;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.PlacedBrush;
 import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.AffineTransform;
-import java.awt.Rectangle;
 import java.awt.*;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
 import javax.swing.*;
 import org.ironsight.wpplugin.macromachine.Gui.HelpDialog;
 import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
@@ -39,7 +39,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Right click / drag",
                     "Raise/Lower: lower the terrain. Flatten up/down: lower it to the target. Mountain: take the mountain under the cursor back, or dig a hole. Flatten and Smooth: nothing"),
             new HelpItem("Taking a mountain back",
-                    "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until WorldPainter closes, but not where undo or another tool changed the terrain since"),
+                    "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until you close the world, but not where undo or another tool changed the terrain since"),
             new HelpItem("Place mountain",
                     "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. X or Mirror flips it, the brush's rotation and the brush picker work on it too. It keeps the radius it was placed with; changing the brush's radius does not resize it. After Apply, the next click places the same mountain again, with its size, rotation, mirroring, strength and anchor, whatever the brush's radius and rotation are; Esc while none is placed goes back to the brush's. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its anchor, up to 2000, negative for a hole; beyond the map's top or bottom it is cut off. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
             new HelpItem("Ctrl + left click",
@@ -47,7 +47,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Tab / Mode menu (top left)",
                     "Cycle the modes: Raise/Lower, Flatten, Flatten up/down, Smooth, Mountain, Place mountain"),
             new HelpItem("Type a number",
-                    "Flatten modes: the target height, decimals allowed (digit keys then type instead of setting WorldPainter's intensity). Enter confirms, Esc restores, a stroke keeps the typed number. Place mountain: its strength in blocks; press - after the digits for a hole, since - alone zooms out"),
+                    "Flatten modes: the target height, decimals allowed (digit keys then type instead of setting WorldPainter's intensity). Enter confirms, Esc restores, a stroke keeps the typed number. Place mountain: its strength in blocks; press - after the digits for a hole, since - alone makes the brush smaller"),
             new HelpItem("Target button", "Click it to type the target"),
             new HelpItem("Auto",
                     "On at first: each Flatten stroke takes the terrain height where it starts as its target. A stroke that starts off the map flattens to Y 42, the floor of the endless ocean WorldPainter can put around a map"),
@@ -130,7 +130,9 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     private TerrainStroke stroke;
     /** Made for the current brush by the first Mountain tick; null before. */
     private MountainShape mountain;
-    /** What Mountain made in the dimension it last painted; null before. */
+    /** What Mountain made, for as long as WorldPainter has the dimension. */
+    private final Map<Dimension, Map<Long, MountainMemory.Page>> made = new WeakHashMap<>();
+    /** For the running Mountain stroke. */
     private MountainMemory mountains;
     /**
      * Where the running Mountain stroke started; NaN while it was only off the map.
@@ -243,6 +245,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             else if (onMap)
                 warnIfNoEffect(dimension.getHeightAt(x, y), inverse);
         }
+        if (mode() == Mode.MOUNTAIN)
+            mountains = new MountainMemory(dimension, made.computeIfAbsent(dimension, missing -> new HashMap<>()));
         return new TerrainStroke(dimension, applyTheme, transformWater && mode() == Mode.RAISE_LOWER);
     }
 
@@ -254,6 +258,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     @Override
     protected void finished() {
         stroke = null;
+        mountains = null;
         repaintHud(); // the readout drops the stroke's change
     }
 
@@ -311,8 +316,6 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             float dynamicLevel) {
         if (mountain == null)
             mountain = new MountainShape(getBrush());
-        if (mountains == null || !mountains.isFor(dimension))
-            mountains = new MountainMemory(dimension);
         int peakX = centreX + mountain.peakX, peakY = centreY + mountain.peakY;
         boolean onMap = Positions.onMap(dimension, peakX, peakY);
         if (first) {
@@ -415,15 +418,16 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     private void updatePreview() {
         previewTimer.stop();
         Dimension dimension = getDimension();
-        if (dimension == null || placed() == null || !placed.isPlaced() || getBrush() == null) {
+        if (dimension == null || !hasPlaced()) {
             hidePlaced();
             return;
         }
         if (preview != null && (preview.dimension != dimension || preview.filter != getFilter()))
             hidePlaced();
-        if (preview == null || !preview.isIntact()) // after Undo in WorldPainter: from the terrain as it is now
+        if (preview == null)
             preview = new TerrainPreview(dimension, getFilter());
         long start = System.nanoTime();
+        preview.adoptChanges();
         if (placedProblem(dimension) != null)
             preview.restore();
         else
@@ -456,6 +460,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     @Override
     protected void brushImagesReloaded() {
         samples = null;
+        mountain = null;
+        placedChanged(true);
     }
 
     @Override
@@ -644,7 +650,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             case FLATTEN_UP_DOWN -> List.of("Left drag: raise terrain to " + to, "Right drag: lower terrain to " + to);
             case SMOOTH -> List.of("Left drag: smooth terrain");
             case MOUNTAIN -> List.of("Left drag: raise a mountain", "Right drag: take it back, or dig a hole");
-            case PLACE_MOUNTAIN -> placed.isPlaced()
+            case PLACE_MOUNTAIN -> hasPlaced()
                     ? List.of("Drag it or its handles · Shift: precisely · Click its node: next editor",
                             "X: mirror · Enter: apply · Esc: remove",
                             placesRaise

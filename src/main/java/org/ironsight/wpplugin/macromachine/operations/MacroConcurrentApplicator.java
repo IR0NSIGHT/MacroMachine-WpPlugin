@@ -10,6 +10,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.*;
 import org.ironsight.wpplugin.macromachine.Gui.GlobalActionPanel;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.BrushTool;
 import org.ironsight.wpplugin.macromachine.Layers.CustomLayerControllerWrapper;
 import org.ironsight.wpplugin.macromachine.REST.DTOs.ExecutionStateDTO;
 import org.ironsight.wpplugin.macromachine.REST.DTOs.ExecutionStatus;
@@ -72,7 +73,7 @@ public class MacroConcurrentApplicator implements MacroApplicator
                                                                                                             // static
                                                                                                             // access
                                                                                                             // here
-        return Macro.applyMacroToDimension(context, macro, callback);
+        return BrushTool.withoutPlaced(() -> Macro.applyMacroToDimension(context, macro, callback));
     }
 
     // FIXME this interface should have a onError callback

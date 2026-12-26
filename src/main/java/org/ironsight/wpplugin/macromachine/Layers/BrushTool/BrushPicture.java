@@ -4,6 +4,7 @@ import java.awt.Component;
 import java.awt.Image;
 import java.awt.Rectangle;
 import java.awt.geom.Path2D;
+import java.lang.ref.SoftReference;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -25,8 +26,11 @@ final class BrushPicture
 {
     private static final int RADIUS = 127; // blocks
     static final int SIZE = 2 * RADIUS + 1;
-    /** By brush without its rotation; only used on the EDT. */
-    private static final Map<Brush, BrushPicture> PICTURES = new IdentityHashMap<>();
+    /**
+     * By brush without its rotation; only used on the EDT. Made again when memory
+     * was needed for something else.
+     */
+    private static final Map<Brush, SoftReference<BrushPicture>> PICTURES = new IdentityHashMap<>();
     /** Who to repaint once a picture that is being made is there. */
     private static final Map<Brush, Set<Component>> PENDING = new IdentityHashMap<>();
     private static final ExecutorService MAKER = Executors
@@ -80,7 +84,8 @@ final class BrushPicture
      */
     static BrushPicture of(Brush brush, int peak, Component waiting) {
         Brush upright = unrotated(brush);
-        BrushPicture picture = PICTURES.get(upright);
+        SoftReference<BrushPicture> kept = PICTURES.get(upright);
+        BrushPicture picture = kept == null ? null : kept.get();
         if (picture != null)
             return picture;
         Set<Component> pending = PENDING.get(upright);
@@ -91,7 +96,7 @@ final class BrushPicture
             MAKER.execute(() -> {
                 var made = new BrushPicture(sample(copy), WorldPainterBrushes.imageSize(copy), peak);
                 SwingUtilities.invokeLater(() -> {
-                    PICTURES.put(upright, made);
+                    PICTURES.put(upright, new SoftReference<>(made));
                     PENDING.remove(upright).forEach(Component::repaint);
                 });
             });

@@ -6,21 +6,28 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.awt.Component;
+import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.InputEvent;
 import java.awt.image.BufferedImage;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
 import java.util.Arrays;
 import java.util.List;
 import javax.swing.AbstractButton;
+import javax.swing.JFrame;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.BrushTool;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Positions;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TestMapView;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.TestDimension;
@@ -30,10 +37,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.pepsoft.worldpainter.App;
 import org.pepsoft.worldpainter.DefaultPlugin;
 import org.pepsoft.util.undo.UndoManager;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.Terrain;
+import org.pepsoft.worldpainter.brushes.AbstractBrush;
+import org.pepsoft.worldpainter.brushes.BrushShape;
 import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
 import org.pepsoft.worldpainter.operations.MouseOrTabletOperation;
@@ -648,6 +659,264 @@ class HeightBrushTest
         assertFalse(brush.placed().isPlaced());
     }
 
+    private void raiseEverythingBy(float blocks) {
+        for (int y = 0; y < SIZE; y++)
+            for (int x = 0; x < SIZE; x++)
+                dimension.setHeightAt(x, y, dimension.getHeightAt(x, y) + blocks);
+    }
+
+    /** As the applicator runs a macro, on the EDT or a thread of its own. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aMacroDoesNotSeeAPlacedMountain(boolean onEdt) throws Exception {
+        Point at = placeMountain();
+        settle();
+        Runnable macro = () -> BrushTool.withoutPlaced(() -> {
+            try {
+                if (!onEdt) {
+                    mouse(MouseEvent.MOUSE_MOVED, at.x + 100, at.y); // must not bring it back yet
+                    settle();
+                }
+            } catch (Exception exception) {
+                throw new AssertionError(exception);
+            }
+            assertEquals(TERRAIN, dimension.getHeightAt(60, 60));
+            raiseEverythingBy(10);
+            return null;
+        });
+        if (onEdt)
+            SwingUtilities.invokeAndWait(macro);
+        else
+            macro.run();
+        mouse(MouseEvent.MOUSE_MOVED, at.x + 100, at.y);
+        settle();
+        assertEquals(TERRAIN + 60f, dimension.getHeightAt(60, 60), 0.5f, "back, on the new ground");
+        press(KeyEvent.VK_ESCAPE);
+        assertEquals(TERRAIN + 10f, dimension.getHeightAt(60, 60));
+        assertEquals(TERRAIN + 10f, dimension.getHeightAt(5, 5));
+    }
+
+    /** Something changed part of the terrain without telling the tool. */
+    @Test
+    void escKeepsWhatElseChangedBelowAPlacedMountain() throws Exception {
+        placeMountain();
+        settle();
+        dimension.setHeightAt(60, 60, 90f);
+        press(KeyEvent.VK_ESCAPE);
+        assertEquals(90f, dimension.getHeightAt(60, 60), "the other change");
+        assertEquals(TERRAIN, dimension.getHeightAt(61, 60), "the mountain is gone beside it");
+    }
+
+    @Test
+    void closingWorldPainterOrPressingOutsideTheMapTakesAPlacedMountainOff() throws Exception {
+        int[] ground = heights();
+        Point at = placeMountain();
+        settle();
+        var layerPalette = new JPanel();
+        SwingUtilities.invokeAndWait(() -> layerPalette.dispatchEvent(
+                new MouseEvent(layerPalette, MouseEvent.MOUSE_PRESSED, 0, 0, 1, 1, 1, false, MouseEvent.BUTTON1)));
+        assertArrayEquals(ground, heights(), "a palette");
+        mouse(MouseEvent.MOUSE_MOVED, at.x + 100, at.y);
+        settle();
+        assertFalse(Arrays.equals(ground, heights()));
+        var ownMenu = new JPopupMenu();
+        ownMenu.setInvoker(view);
+        SwingUtilities.invokeAndWait(() -> ownMenu.dispatchEvent(
+                new MouseEvent(ownMenu, MouseEvent.MOUSE_PRESSED, 0, 0, 1, 1, 1, false, MouseEvent.BUTTON1)));
+        assertFalse(Arrays.equals(ground, heights()), "the tool's own menus leave it");
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            var window = new JFrame();
+            window.dispatchEvent(new WindowEvent(window, WindowEvent.WINDOW_CLOSING));
+            window.dispose();
+        });
+        assertArrayEquals(ground, heights(), "the window's X");
+    }
+
+    @Test
+    void aPlacedMountainStaysInItsDimension() throws Exception {
+        Point at = placeMountain();
+        settle();
+        Dimension surface = dimension;
+        Dimension nether = TestDimension.createDimension(new TestDimension.DimensionParams(
+                new Rectangle(0, 0, SIZE, SIZE), MIN, 320, 90, 1, WATER, DefaultPlugin.JAVA_ANVIL_1_19, Terrain.GRASS));
+        SwingUtilities.invokeAndWait(() -> {
+            brush.interrupt();
+            view.setDimension(nether);
+            view.moveTo(new Point(60, 60));
+        });
+        mouse(MouseEvent.MOUSE_MOVED, at.x, at.y);
+        settle();
+        assertEquals(TERRAIN, surface.getHeightAt(60, 60));
+        assertEquals(90f, nether.getHeightAt(60, 60));
+        SwingUtilities.invokeAndWait(() -> {
+            setActive(false);
+            setActive(true);
+        });
+        settle();
+        assertEquals(90f, nether.getHeightAt(60, 60), "nor when the tool is chosen again");
+        SwingUtilities.invokeAndWait(() -> view.setDimension(surface));
+        mouse(MouseEvent.MOUSE_MOVED, at.x, at.y);
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(30));
+        settle();
+        assertEquals(TERRAIN + 30f, surface.getHeightAt(60, 60), 0.5f, "still there");
+        assertEquals(90f, nether.getHeightAt(60, 60));
+    }
+
+    // ---- WorldPainter's own handling of the mouse buttons ----
+
+    /**
+     * WorldPainter then takes the buttons from Swing's events, as on Linux with
+     * Wayland, instead of from the tablet library, which tests cannot drive.
+     */
+    private void withoutTabletSupport() throws Exception {
+        String property = "org.pepsoft.worldpainter.disableTabletSupport";
+        SwingUtilities.invokeAndWait(() -> setActive(false));
+        System.setProperty(property, "true");
+        try {
+            brush = new HeightBrush();
+        } finally {
+            System.clearProperty(property);
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setView(view);
+            brush.setBrush(SymmetricBrush.COSINE_CIRCLE.clone());
+            brush.setRadius(6);
+            brush.setLevel(0.5f);
+            view.setSize(900, 700);
+            view.moveTo(new Point(60, 60));
+            setActive(true);
+            brush.hover(new Point(60, 60));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+        });
+    }
+
+    @Test
+    void aPlacedMountainCanBeDraggedWithoutTabletSupport() throws Exception {
+        withoutTabletSupport();
+        var undo = new UndoManager(100);
+        dimension.registerUndoManager(undo);
+        dimension.armSavePoint();
+        int[] ground = heights();
+        Point at = placeMountain();
+        settle();
+        drag(at.x, at.y, at.x + 30, at.y);
+        settle();
+        assertEquals(TERRAIN + 50f, dimension.getHeightAt(90, 60), 0.5f);
+        press(KeyEvent.VK_ENTER);
+        assertTrue(undo.undo());
+        assertArrayEquals(ground, heights(), "one undo step");
+    }
+
+    /** The release belongs to another mode than the press. */
+    @ParameterizedTest
+    @EnumSource(value = HeightBrush.Mode.class, names = {"RAISE_LOWER", "MOUNTAIN"})
+    void changingTheModeEndsARunningStroke(HeightBrush.Mode first) throws Exception {
+        withoutTabletSupport();
+        mode(first);
+        Point at = view.worldToView(60, 60);
+        mouse(MouseEvent.MOUSE_PRESSED, at.x, at.y);
+        settle();
+        assertTrue(dimension.getHeightAt(60, 60) > TERRAIN, "the stroke runs");
+        assertTrue(App.getInstance().isAutosavePaused());
+        mode(HeightBrush.Mode.PLACE_MOUNTAIN);
+        assertFalse(App.getInstance().isAutosavePaused());
+        mouse(MouseEvent.MOUSE_RELEASED, at.x, at.y);
+        mode(HeightBrush.Mode.RAISE_LOWER);
+        int[] after = heights();
+        settle();
+        assertArrayEquals(after, heights(), "nothing paints without a button");
+    }
+
+    @Test
+    void changingTheModeEndsADragOfAPlacedMountain() throws Exception {
+        Point at = placeMountain();
+        mouse(MouseEvent.MOUSE_PRESSED, at.x, at.y);
+        mouse(MouseEvent.MOUSE_DRAGGED, at.x + 10, at.y);
+        press(KeyEvent.VK_TAB);
+        mouse(MouseEvent.MOUSE_RELEASED, at.x + 10, at.y);
+        mode(HeightBrush.Mode.PLACE_MOUNTAIN);
+        mouse(MouseEvent.MOUSE_MOVED, at.x + 40, at.y);
+        settle();
+        assertEquals(TERRAIN + 50f, dimension.getHeightAt(60, 60), 0.5f, "where it was");
+        assertEquals(TERRAIN, dimension.getHeightAt(100, 60));
+    }
+
+    /**
+     * A cone whose image can change: its tip moves from the right to the centre.
+     */
+    private static final class ConeBrush extends AbstractBrush
+    {
+        private final int[] tip;
+        private int radius;
+
+        ConeBrush(int[] tip) {
+            super("Cone");
+            this.tip = tip; // shared with the copies tools make, as an image file
+        }
+
+        @Override
+        public float getStrength(int x, int y) {
+            return getFullStrength(x, y) * getLevel();
+        }
+
+        @Override
+        public float getFullStrength(int x, int y) {
+            return (float) Math.max(0, 1 - Math.hypot(x - tip[0] * radius / 2.0, y) / (radius / 2.0));
+        }
+
+        @Override
+        public int getRadius() {
+            return radius;
+        }
+
+        @Override
+        public void setRadius(int radius) {
+            this.radius = radius;
+        }
+
+        @Override
+        public float getLevel() {
+            return 0.5f;
+        }
+
+        @Override
+        public void setLevel(float level) {
+        }
+
+        @Override
+        public BrushShape getBrushShape() {
+            return BrushShape.BITMAP;
+        }
+    }
+
+    /** As Trim brushes changes them. */
+    @Test
+    void newBrushImagesAreUsedAtOnce() throws Exception {
+        int[] tip = {1};
+        SwingUtilities.invokeAndWait(() -> brush.setBrush(new ConeBrush(tip)));
+        placeMountain();
+        settle();
+        assertEquals(TERRAIN + 50f, dimension.getHeightAt(70, 60), 2f);
+        tip[0] = 0;
+        SwingUtilities.invokeAndWait(() -> brush.brushImagesReloaded());
+        settle();
+        assertEquals(TERRAIN + 50f, dimension.getHeightAt(60, 60), 2f, "the placed mountain");
+        assertEquals(TERRAIN, dimension.getHeightAt(72, 60));
+        press(KeyEvent.VK_ESCAPE);
+
+        tip[0] = 1;
+        mode(HeightBrush.Mode.MOUNTAIN);
+        SwingUtilities.invokeAndWait(() -> brush.brushImagesReloaded());
+        stroke(30, 30, false, 3);
+        assertTrue(dimension.getHeightAt(40, 30) > TERRAIN + 2);
+        tip[0] = 0;
+        SwingUtilities.invokeAndWait(() -> brush.brushImagesReloaded());
+        stroke(30, 90, false, 3);
+        assertEquals(TERRAIN + 3f, dimension.getHeightAt(30, 90), 0.1f, "Mountain, with its tip under the mouse");
+    }
+
     /** The filter looks at the ground, not at the mountain on it. */
     @Test
     void theBrushFilterKeepsWorkingWhileAPlacedMountainChanges() throws Exception {
@@ -755,7 +1024,7 @@ class HeightBrushTest
         assertEquals(-2000, strength());
         type('1', '2', '3', '4', '\n');
         assertEquals(1234, strength());
-        type('2', '0', '0', '0', '-', '\n'); // alone, - is WorldPainter's key to zoom out
+        type('2', '0', '0', '0', '-', '\n'); // alone, - is WorldPainter's key for a smaller brush
         assertEquals(-2000, strength());
     }
 

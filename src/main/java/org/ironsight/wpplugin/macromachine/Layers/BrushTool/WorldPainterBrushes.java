@@ -100,6 +100,8 @@ final class WorldPainterBrushes implements BrushLibrary
             if (read(brush, "image") instanceof BufferedImage image) // one of WorldPainter's own
                 return Math.min(image.getWidth(), image.getHeight());
             try (var in = ImageIO.createImageInputStream(read(brush, "imageFile"))) {
+                if (in == null)
+                    return 0; // the file is gone
                 var readers = ImageIO.getImageReaders(in);
                 if (!readers.hasNext())
                     return 0;

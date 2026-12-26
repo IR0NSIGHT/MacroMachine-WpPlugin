@@ -1,11 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Layers.HeightBrush;
 
-import static org.pepsoft.worldpainter.Constants.TILE_SIZE;
-import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
-import static org.pepsoft.worldpainter.Constants.TILE_SIZE_MASK;
-
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Positions;
 import org.pepsoft.worldpainter.Dimension;
@@ -21,54 +16,63 @@ final class MountainMemory
     private static final double STEPS = 256;
     private static final int NOTHING = -1;
 
-    private static final class TileRecord
+    /** Blocks along a page, as a power of two. */
+    private static final int PAGE_BITS = 5, PAGE_MASK = (1 << PAGE_BITS) - 1;
+
+    /** A small square of the map, so only what Mountain touched takes memory. */
+    static final class Page
     {
         /** WorldPainter's raw heights: before Mountain, and as Mountain left it. */
-        final int[] ground = new int[TILE_SIZE * TILE_SIZE], written = new int[TILE_SIZE * TILE_SIZE];
-        /** With fractions: now, and after the tick that first covered the ground. */
-        final double[] height = new double[TILE_SIZE * TILE_SIZE], entry = new double[TILE_SIZE * TILE_SIZE];
+        final int[] ground = new int[1 << 2 * PAGE_BITS], written = new int[1 << 2 * PAGE_BITS];
+        /**
+         * Above the ground, with fractions: now, and after the tick that first covered
+         * it.
+         */
+        final float[] rise = new float[1 << 2 * PAGE_BITS], entry = new float[1 << 2 * PAGE_BITS];
 
-        TileRecord() {
+        Page() {
             Arrays.fill(written, NOTHING);
         }
     }
 
     private final Dimension dimension;
-    private final Map<Long, TileRecord> tiles = new HashMap<>();
-    /** The tile looked up last: brushes go tile by tile. */
-    private TileRecord lastTile;
+    private final Map<Long, Page> pages;
+    /** The page looked up last: brushes go line by line. */
+    private Page lastPage;
     private long lastKey;
 
-    MountainMemory(Dimension dimension) {
+    /**
+     * @param pages
+     *            what Mountain made in the dimension before; filled further
+     */
+    MountainMemory(Dimension dimension, Map<Long, Page> pages) {
         this.dimension = dimension;
-    }
-
-    boolean isFor(Dimension dimension) {
-        return this.dimension == dimension;
+        this.pages = pages;
     }
 
     /** 1 on a mountain, -1 in a hole, 0 on ground. */
     int side(int x, int y) {
-        TileRecord tile = record(x, y);
-        return tile == null ? 0 : (int) Math.signum(tile.height[index(x, y)] - ground(x, y));
+        Page page = record(x, y);
+        return page == null ? 0 : (int) Math.signum(page.rise[index(x, y)]);
     }
 
     /** The terrain with the fractions Mountain gave it; NaN off the map. */
     double height(int x, int y) {
-        TileRecord tile = record(x, y);
-        if (tile != null)
-            return tile.height[index(x, y)];
+        Page page = record(x, y);
+        if (page != null)
+            return toHeight(page.ground[index(x, y)]) + page.rise[index(x, y)];
         return Positions.onMap(dimension, x, y) ? toHeight(dimension.getRawHeightAt(x, y)) : Double.NaN;
     }
 
     double ground(int x, int y) {
-        TileRecord tile = record(x, y);
-        return toHeight(tile == null ? dimension.getRawHeightAt(x, y) : tile.ground[index(x, y)]);
+        Page page = record(x, y);
+        return toHeight(page == null ? dimension.getRawHeightAt(x, y) : page.ground[index(x, y)]);
     }
 
     /** Where the mountain or hole began at this position. */
     double entry(int x, int y) {
-        return record(x, y).entry[index(x, y)];
+        Page page = record(x, y);
+        return toHeight(page.ground[index(x, y)]) + page.entry[index(x, y)];
     }
 
     /**
@@ -76,40 +80,40 @@ final class MountainMemory
      */
     void build(int x, int y, double height) {
         int at = index(x, y);
-        double ground = ground(x, y);
-        boolean begins = side(x, y) != (int) Math.signum(height - ground);
-        TileRecord tile = record(x, y);
-        if (tile == null) {
-            tile = tiles.computeIfAbsent(key(x, y), missing -> new TileRecord());
-            lastTile = null;
-            tile.ground[at] = dimension.getRawHeightAt(x, y);
+        float rise = (float) (height - ground(x, y));
+        boolean begins = side(x, y) != (int) Math.signum(rise);
+        Page page = record(x, y);
+        if (page == null) {
+            page = pages.computeIfAbsent(key(x, y), missing -> new Page());
+            lastPage = null;
+            page.ground[at] = dimension.getRawHeightAt(x, y);
         }
         if (begins)
-            tile.entry[at] = height;
-        tile.height[at] = height;
+            page.entry[at] = rise;
+        page.rise[at] = rise;
     }
 
     /** The terrain now is what Mountain made of it. */
     void written(int x, int y) {
-        tiles.get(key(x, y)).written[index(x, y)] = dimension.getRawHeightAt(x, y);
+        pages.get(key(x, y)).written[index(x, y)] = dimension.getRawHeightAt(x, y);
     }
 
     /** The position is ground again. */
     void forget(int x, int y) {
-        tiles.get(key(x, y)).written[index(x, y)] = NOTHING;
+        pages.get(key(x, y)).written[index(x, y)] = NOTHING;
     }
 
-    /** The tile's record if it still holds for this position, else null. */
-    private TileRecord record(int x, int y) {
+    /** The position's page if it still holds for it, else null. */
+    private Page record(int x, int y) {
         long key = key(x, y);
-        if (lastTile == null || key != lastKey) {
-            lastTile = tiles.get(key);
+        if (lastPage == null || key != lastKey) {
+            lastPage = pages.get(key);
             lastKey = key;
         }
-        if (lastTile == null)
+        if (lastPage == null)
             return null;
-        int written = lastTile.written[index(x, y)];
-        return written != NOTHING && written == dimension.getRawHeightAt(x, y) ? lastTile : null;
+        int written = lastPage.written[index(x, y)];
+        return written != NOTHING && written == dimension.getRawHeightAt(x, y) ? lastPage : null;
     }
 
     private double toHeight(int raw) {
@@ -117,10 +121,10 @@ final class MountainMemory
     }
 
     private static long key(int x, int y) {
-        return ((long) (x >> TILE_SIZE_BITS) << 32) | ((y >> TILE_SIZE_BITS) & 0xFFFFFFFFL);
+        return ((long) (x >> PAGE_BITS) << 32) | ((y >> PAGE_BITS) & 0xFFFFFFFFL);
     }
 
     private static int index(int x, int y) {
-        return (x & TILE_SIZE_MASK) | ((y & TILE_SIZE_MASK) << TILE_SIZE_BITS);
+        return (x & PAGE_MASK) | ((y & PAGE_MASK) << PAGE_BITS);
     }
 }
