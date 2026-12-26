@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -13,6 +14,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
@@ -139,6 +141,50 @@ class BrushPickerTest
         click(2);
         press(KeyEvent.VK_ENTER, '\n');
         assertSame(SPIKE, tool.getBrush());
+    }
+
+    @Test
+    void theHeightOfThePicturesIsTheSameForBothBrushTools() throws Exception {
+        var height = (JSpinner) OperationPanel.find(tool.picker(), "HeightBrush.BrushPicker.Height");
+        assertEquals(50, height.getValue());
+        var other = new BrushPicker("Other", () -> ROUND, () -> {
+        });
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                height.setValue(120);
+                other.open(new BrushLibrary() {
+                    @Override
+                    public List<Entry> brushes() {
+                        return List.of(new Entry(ROUND, "WorldPainter"));
+                    }
+
+                    @Override
+                    public void select(Brush brush) {
+                    }
+                });
+            });
+            assertEquals(120, ((JSpinner) OperationPanel.find(other, "Other.Height")).getValue());
+        } finally {
+            SwingUtilities.invokeAndWait(() -> height.setValue(50));
+        }
+    }
+
+    @Test
+    void typingAHeightIsNoShortcutAndEscCloses() throws Exception {
+        var height = (JSpinner) OperationPanel.find(tool.picker(), "HeightBrush.BrushPicker.Height");
+        var field = ((JSpinner.DefaultEditor) height.getEditor()).getTextField();
+        var digit = new KeyEvent(field, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_8, '8');
+        SwingUtilities.invokeAndWait(() -> {
+            for (var listener : field.getKeyListeners())
+                listener.keyPressed(digit);
+        });
+        assertTrue(digit.isConsumed(), "8 would set WorldPainter's intensity");
+        SwingUtilities.invokeAndWait(() -> {
+            for (var listener : field.getKeyListeners())
+                listener.keyPressed(
+                        new KeyEvent(field, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED));
+        });
+        assertNull(tool.picker());
     }
 
     @Test

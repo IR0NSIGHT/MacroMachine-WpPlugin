@@ -35,14 +35,14 @@ final class BrushPicture
                 return thread;
             });
 
-    private record View(int width, int degrees) {
+    private record View(int width, int degrees, int peak) {
     }
 
     /** 0 to 65535 for full strength, row by row. */
     private final char[] strengths;
     /**
-     * The mountains drawn last: the tile, the preview and the turned brush on the
-     * map.
+     * The mountains used last: the tile, the preview and the turned brush on the
+     * map. Only used on the EDT once the picture is there.
      */
     private final Map<View, Image> mountains = new LinkedHashMap<>(8, 0.75f, true) {
         @Override
@@ -50,17 +50,20 @@ final class BrushPicture
             return size() > 4;
         }
     };
+    private final Set<View> drawing = new HashSet<>();
 
-    private BrushPicture(char[] strengths) {
+    private BrushPicture(char[] strengths, int peak) {
         this.strengths = strengths;
-        mountain(BrushPicker.pictureRect(new Rectangle(GridPicker.TILE, 0)).width, 0); // most are only seen as tiles
+        // most are only seen as tiles
+        var tile = new View(BrushPicker.pictureRect(new Rectangle(GridPicker.TILE, 0)).width, 0, peak);
+        mountains.put(tile, draw(tile));
     }
 
     /**
      * The picture of a brush, or null while it is being made; {@code waiting} is
-     * repainted when it is there.
+     * repainted when it is there. Its tile is drawn {@code peak} blocks high.
      */
-    static BrushPicture of(Brush brush, Component waiting) {
+    static BrushPicture of(Brush brush, int peak, Component waiting) {
         Brush upright = unrotated(brush);
         BrushPicture picture = PICTURES.get(upright);
         if (picture != null)
@@ -71,7 +74,7 @@ final class BrushPicture
             PENDING.put(upright, pending);
             Brush copy = upright.clone(); // the tool keeps using the original
             MAKER.execute(() -> {
-                var made = new BrushPicture(sample(copy));
+                var made = new BrushPicture(sample(copy), peak);
                 SwingUtilities.invokeLater(() -> {
                     PICTURES.put(upright, made);
                     PENDING.remove(upright).forEach(Component::repaint);
@@ -110,12 +113,33 @@ final class BrushPicture
     }
 
     /**
-     * The brush turned by {@code degrees} as a mountain, {@code width} pixels wide
-     * and high.
+     * The brush turned by {@code degrees} as a mountain {@code peak} blocks high,
+     * in an image {@code width} pixels wide and high. While that is being drawn,
+     * the closest one there is; {@code waiting} is repainted when it is done.
      */
-    Image mountain(int width, int degrees) {
-        return mountains.computeIfAbsent(new View(width, degrees),
-                view -> BrushMountain.render(strengths, SIZE, width, degrees));
+    Image mountain(int width, int degrees, int peak, Component waiting) {
+        var view = new View(width, degrees, peak);
+        Image drawn = mountains.get(view);
+        if (drawn != null)
+            return drawn;
+        if (drawing.add(view))
+            MAKER.execute(() -> {
+                Image made = draw(view);
+                SwingUtilities.invokeLater(() -> {
+                    drawing.remove(view);
+                    mountains.put(view, made);
+                    waiting.repaint();
+                });
+            });
+        Image closest = null;
+        for (var other : mountains.entrySet()) // the last used one of this size, or any
+            if (closest == null || other.getKey().width == width)
+                closest = other.getValue();
+        return closest;
+    }
+
+    private Image draw(View view) {
+        return BrushMountain.render(strengths, SIZE, view.width, view.degrees, view.peak);
     }
 
     /**

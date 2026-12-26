@@ -53,6 +53,8 @@ public abstract class GridPicker extends JComponent
             LucideIcons.icon("sun", 16, OverlayStyle.TEXT));
     /** Every word typed must appear in the item's search text (any case). */
     private final JTextField search;
+    /** Left of the Bright button; empty unless the picker adds something. */
+    protected final JPanel headerRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
     protected final JPanel searchRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
 
     /**
@@ -79,6 +81,8 @@ public abstract class GridPicker extends JComponent
         add(chooseButton);
         search = searchField(searchHint);
         search.setName(name + ".Search");
+        headerRow.setOpaque(false);
+        add(headerRow);
         searchRow.setOpaque(false);
         searchRow.add(search);
         add(searchRow);
@@ -253,6 +257,16 @@ public abstract class GridPicker extends JComponent
                 refilter();
             }
         });
+        keepKeys(field);
+        field.addActionListener(event -> chooseSelected()); // Enter
+        return field;
+    }
+
+    /**
+     * For a text field on the picker: Esc closes the picker, typing stays in the
+     * field.
+     */
+    protected final void keepKeys(JTextField field) {
         field.addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent event) {
@@ -262,8 +276,6 @@ public abstract class GridPicker extends JComponent
                     event.consume(); // not one of WorldPainter's shortcuts: digits set its intensity
             }
         });
-        field.addActionListener(event -> chooseSelected()); // Enter
-        return field;
     }
 
     /** The key types a character; the text field inserts it on KEY_TYPED. */
@@ -397,6 +409,10 @@ public abstract class GridPicker extends JComponent
         var size = brightToggle.getPreferredSize();
         // left of the close cross, level with the title
         brightToggle.setBounds(width - MARGIN - 24 - size.width, 36 - size.height / 2, size.width, size.height);
+        var controls = headerRow.getComponentCount() == 0 ? new Dimension() : headerRow.getPreferredSize();
+        headerRow.setBounds(brightToggle.getX() - 6 - controls.width, 36 - controls.height / 2, controls.width,
+                controls.height);
+        headerRow.validate();
         placeChooseButton();
         searchRow.setBounds(MARGIN - 6, SEARCH_ROW_Y, Math.min(searchRow.getPreferredSize().width, width - 2 * MARGIN),
                 ROW_HEIGHT + 4);
@@ -410,7 +426,7 @@ public abstract class GridPicker extends JComponent
         var size = chooseButton.getPreferredSize();
         var preview = previewBounds();
         var bounds = preview.isEmpty()
-                ? new Rectangle(brightToggle.getX() - 8 - size.width, 36 - size.height / 2, size.width, size.height)
+                ? new Rectangle(headerRow.getX() - 8 - size.width, 36 - size.height / 2, size.width, size.height)
                 : new Rectangle(preview.x + preview.width - size.width, preview.y + preview.height + 8, size.width,
                         size.height);
         if (!bounds.equals(chooseButton.getBounds()))

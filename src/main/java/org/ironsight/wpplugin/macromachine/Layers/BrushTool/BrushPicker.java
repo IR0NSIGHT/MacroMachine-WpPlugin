@@ -5,8 +5,11 @@ import java.awt.geom.Path2D;
 import java.util.List;
 import java.util.function.Supplier;
 import javax.swing.ButtonGroup;
+import javax.swing.JLabel;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
@@ -22,6 +25,14 @@ final class BrushPicker extends GridPicker
     private static final String ALL_FOLDERS = "All folders";
     private static final Font FOLDER_FONT = OverlayStyle.font(Font.PLAIN, 12f);
 
+    /**
+     * How high the brushes are drawn, in blocks (100% is 100 blocks); for both
+     * brush tools.
+     */
+    private static int peak = 50;
+
+    private final JSpinner heightField = new JSpinner(new SpinnerNumberModel(peak, 10, 200, 10));
+    private final JLabel heightLabel = new JLabel("Height"), percentLabel = new JLabel("%");
     private final Supplier<Brush> current;
     private final Runnable close;
     private final PathTool.DropdownButton folderButton = new PathTool.DropdownButton(ALL_FOLDERS);
@@ -40,6 +51,27 @@ final class BrushPicker extends GridPicker
         folderButton.addActionListener(
                 event -> OverlayStyle.popup(folderMenu()).show(folderButton, 0, folderButton.getHeight()));
         searchRow.add(folderButton);
+        heightField.setName(name + ".Height");
+        heightField.setToolTipText(
+                "How high the brushes are drawn: 100% is 100 blocks, with a line every 10. Does not change how they paint");
+        OverlayStyle.spinner(heightField);
+        var text = ((JSpinner.DefaultEditor) heightField.getEditor()).getTextField();
+        text.setColumns(3);
+        keepKeys(text);
+        heightField.addChangeListener(event -> {
+            peak = (int) heightField.getValue();
+            repaint();
+        });
+        headerRow.add(OverlayStyle.label(heightLabel, false));
+        headerRow.add(heightField);
+        headerRow.add(OverlayStyle.label(percentLabel, false));
+    }
+
+    @Override
+    protected void brightChanged() {
+        heightLabel.setForeground(text());
+        percentLabel.setForeground(text());
+        super.brightChanged();
     }
 
     /** False if the library has no brushes to show. */
@@ -48,6 +80,7 @@ final class BrushPicker extends GridPicker
         entries = library.brushes();
         if (entries.isEmpty())
             return false;
+        heightField.setValue(peak); // the other brush tool may have changed it
         folderButton.setVisible(folders().size() > 1);
         open(entries.stream().map(entry -> BrushPicture.name(entry.brush())).toList());
         return true;
@@ -173,7 +206,7 @@ final class BrushPicker extends GridPicker
         g.setColor(bright() ? new Color(0, 0, 0, 14) : new Color(255, 255, 255, 10));
         g.fill(OverlayStyle.rounded(area.x, area.y, area.width, area.height));
         g.fill(OverlayStyle.rounded(strip.x, strip.y, strip.width, strip.height));
-        BrushPicture picture = BrushPicture.of(brush, on);
+        BrushPicture picture = BrushPicture.of(brush, peak, on);
         if (picture == null) {
             g.setFont(FOLDER_FONT);
             g.setColor(muted());
@@ -184,7 +217,7 @@ final class BrushPicker extends GridPicker
         }
         int degrees = BrushPicture.degrees(brush);
         int pixels = (int) Math.round(area.width * g.getTransform().getScaleX()); // of the screen
-        g.drawImage(picture.mountain(pixels, degrees), area.x, area.y, area.width, area.height, null);
+        g.drawImage(picture.mountain(pixels, degrees, peak, on), area.x, area.y, area.width, area.height, null);
         double bottom = strip.y + strip.height - 3, height = strip.height - 6;
         var line = new Path2D.Double();
         for (int x = 0; x <= strip.width; x++) {

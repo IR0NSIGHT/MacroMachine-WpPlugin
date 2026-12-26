@@ -39,7 +39,7 @@ The map tool that shapes the terrain with the brush, in one of five modes: Raise
 _Avoid_: terrain brush, Height (WorldPainter's own tool)
 
 **Brush picker**:
-The grid of WorldPainter's and the user's custom brushes that the Water Brush and Height Brush open from the brush card, the tile on the map that shows the brush in use. Both draw a brush as a mountain 100 blocks high with a contour line every 10 blocks.
+The grid of WorldPainter's and the user's custom brushes that the Water Brush and Height Brush open from the brush card, the tile on the map that shows the brush in use. Both draw a brush as a mountain with a contour line every 10 blocks, as high as the picker's Height says (100% is 100 blocks).
 
 **Raise/Lower**:
 In the Height Brush, the mode that moves the terrain at each brushed position up or down from its own height, so its bumps survive. In the Water Brush, the mode that raises or lowers the water from the water surface (or terrain, if dry) under the cursor, keeping the brushed water level with that point.
