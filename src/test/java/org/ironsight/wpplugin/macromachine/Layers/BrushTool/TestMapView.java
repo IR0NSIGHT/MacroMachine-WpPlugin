@@ -1,0 +1,102 @@
+package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
+
+import org.pepsoft.worldpainter.BrushControl;
+import org.pepsoft.worldpainter.Dimension;
+import org.pepsoft.worldpainter.MapDragControl;
+import org.pepsoft.worldpainter.WorldPainterView;
+
+/** A map view without WorldPainter's main window. */
+public final class TestMapView extends WorldPainterView
+{
+    private Dimension dimension;
+    private boolean dragInhibited;
+    private int radius = 10, rotation;
+
+    public TestMapView(Dimension dimension) {
+        super(false, false);
+        this.dimension = dimension;
+    }
+
+    @Override
+    public Dimension getDimension() {
+        return dimension;
+    }
+
+    @Override
+    public void setDimension(Dimension dimension) {
+        this.dimension = dimension;
+    }
+
+    @Override
+    public void updateStatusBar(int x, int y) {
+    }
+
+    @Override
+    public boolean isDrawBrush() {
+        return false;
+    }
+
+    @Override
+    public void setDrawBrush(boolean drawBrush) {
+    }
+
+    @Override
+    public MapDragControl getMapDragControl() {
+        return new MapDragControl() {
+            @Override
+            public boolean isMapDraggingInhibited() {
+                return dragInhibited;
+            }
+
+            @Override
+            public void setMapDraggingInhibited(boolean inhibited) {
+                dragInhibited = inhibited;
+            }
+        };
+    }
+
+    @Override
+    public BrushControl getBrushControl() {
+        return new BrushControl() {
+            @Override
+            public int getRadius() {
+                return radius;
+            }
+
+            @Override
+            public void setRadius(int newRadius) {
+                radius = newRadius;
+            }
+
+            @Override
+            public void increaseRadius(int amount) {
+                radius += amount;
+            }
+
+            @Override
+            public void increaseRadiusByOne() {
+                radius++;
+            }
+
+            @Override
+            public void decreaseRadius(int amount) {
+                radius = Math.max(0, radius - amount);
+            }
+
+            @Override
+            public void decreaseRadiusByOne() {
+                decreaseRadius(1);
+            }
+
+            @Override
+            public int getRotation() {
+                return rotation;
+            }
+
+            @Override
+            public void setRotation(int newRotation) {
+                rotation = newRotation;
+            }
+        };
+    }
+}

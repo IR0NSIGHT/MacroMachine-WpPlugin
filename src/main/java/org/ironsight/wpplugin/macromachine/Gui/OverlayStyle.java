@@ -16,6 +16,7 @@ import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -25,6 +26,7 @@ import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSpinner;
 import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicButtonUI;
+import javax.swing.plaf.basic.BasicCheckBoxMenuItemUI;
 import javax.swing.plaf.basic.BasicMenuItemUI;
 import javax.swing.plaf.basic.BasicPopupMenuSeparatorUI;
 import javax.swing.plaf.basic.BasicRadioButtonMenuItemUI;
@@ -289,6 +291,19 @@ public final class OverlayStyle
                 }
             });
             menuItemLook(item);
+        } else if (child instanceof JCheckBoxMenuItem item) {
+            item.setUI(new BasicCheckBoxMenuItemUI() {
+                @Override
+                protected void installDefaults() {
+                    super.installDefaults();
+                    checkIcon = CHECK_BOX;
+                    selectionBackground = ACCENT_SOFT_SOLID;
+                    selectionForeground = TEXT;
+                    disabledForeground = TEXT_DISABLED;
+                    acceleratorForeground = TEXT_MUTED;
+                }
+            });
+            menuItemLook(item);
         } else if (child instanceof JMenuItem item) {
             item.setUI(new BasicMenuItemUI() {
                 @Override
@@ -317,6 +332,40 @@ public final class OverlayStyle
                 }
         }
     }
+
+    /** An option in a menu: an outlined box, filled with a tick when on. */
+    private static final javax.swing.Icon CHECK_BOX = new javax.swing.Icon() {
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            boolean on = component instanceof AbstractButton button && button.isSelected();
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                g.setColor(on ? ACCENT : TEXT_MUTED);
+                if (!on) {
+                    g.drawRoundRect(x, y, 11, 11, 4, 4);
+                    return;
+                }
+                g.fillRoundRect(x, y, 12, 12, 4, 4);
+                g.setColor(SURFACE_SOLID);
+                g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawPolyline(new int[]{x + 3, x + 5, x + 9}, new int[]{y + 6, y + 8, y + 4}, 3);
+            } finally {
+                g.dispose();
+            }
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 12;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 12;
+        }
+    };
 
     /**
      * Marks the current choice in a menu: a small lavender dot (nothing for the

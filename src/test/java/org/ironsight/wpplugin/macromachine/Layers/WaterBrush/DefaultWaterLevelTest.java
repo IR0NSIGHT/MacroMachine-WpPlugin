@@ -11,7 +11,7 @@ class DefaultWaterLevelTest
     private Dimension dimension;
 
     /**
-     * Terrain 70 with a sea column (terrain 50, water at the default 62), a lake
+     * Terrain 70 with a sea position (terrain 50, water at the default 62), a lake
      * above the default (75) and water one block above and below the default.
      */
     @BeforeEach
@@ -32,7 +32,7 @@ class DefaultWaterLevelTest
     }
 
     @Test
-    void raisingWithTheWaterGivesEveryColumnAtLeastTheNewLevel() throws Exception {
+    void raisingWithTheWaterGivesEveryPositionAtLeastTheNewLevel() throws Exception {
         DefaultWaterLevel.moveWater(dimension, 62, 66, null);
         assertEquals(66, dimension.getWaterLevelAt(10, 10), "the sea rises");
         assertEquals(66, dimension.getWaterLevelAt(30, 10), "water between old and new level rises too");

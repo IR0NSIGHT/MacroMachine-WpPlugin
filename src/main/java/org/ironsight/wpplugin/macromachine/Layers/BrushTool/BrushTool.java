@@ -1,0 +1,836 @@
+package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
+
+import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.beans.PropertyVetoException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import javax.swing.*;
+import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
+import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
+import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.NumericInput;
+import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
+import org.pepsoft.worldpainter.Dimension;
+import org.pepsoft.worldpainter.WorldPainterView;
+import org.pepsoft.worldpainter.brushes.Brush;
+import org.pepsoft.worldpainter.operations.AbstractBrushOperation;
+
+/**
+ * A map tool that paints with WorldPainter's brush, radius, intensity and
+ * filter, in one of several modes. This class is everything around the
+ * painting: the HUD on the map (Tool Settings and Mode menus, the flatten
+ * target with Auto, the brush info, the explanation and the readout at the
+ * cursor), typing numbers over the map, the keys and the operation panel.
+ *
+ * @param <M>
+ *            the tool's modes; their order is Tab's cycle
+ */
+public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractBrushOperation
+        implements
+            KeyEventDispatcher
+{
+    /** The flatten target before the tool has met a dimension. */
+    private static final float FALLBACK_TARGET = 62;
+    private static final int INFO_MS = 2400;
+    /**
+     * Target bounds while no dimension is in the view (a 1.18+ Java world's
+     * heights).
+     */
+    private static final int DEFAULT_MIN_TARGET = -64, DEFAULT_MAX_TARGET = 319;
+
+    private M mode;
+    /** Whether heights are whole blocks (water) or have fractions (terrain). */
+    private final boolean wholeBlocks;
+    /**
+     * Flatten's target height; null until the tool first meets a dimension. Kept
+     * until WorldPainter closes.
+     */
+    private Float target;
+    private final TypedNumber targetNumber;
+
+    private WorldPainterView overlayView;
+    /** The map block under the mouse, or null when the mouse is not on the map. */
+    private Point cursorWorld;
+    /** The open operation panel, its number and its Apply. */
+    private JPanel operationPanel;
+    private TypedNumber panelNumber;
+    private Runnable applyOperation;
+    /**
+     * A number being typed over the map, what it sets (the mode's value or the open
+     * panel's number) and the value before.
+     */
+    private NumericInput typing;
+    private TypedNumber typedNumber;
+    private double typingRevert;
+    /** Auto before typing the target: Escape restores it with the target. */
+    private boolean typingAuto;
+
+    private final PathTool.DropdownButton settingsButton = new PathTool.DropdownButton("Tool Settings");
+    private final PathTool.DropdownButton modeButton;
+    /** The tool's own dropdowns, between the mode and its value. */
+    private final List<PathTool.DropdownButton> dropdowns = new ArrayList<>();
+    /**
+     * Shows the mode's value; a click, or typing a number over the map, edits it,
+     * as in the other map tools.
+     */
+    private final JButton valueButton = new JButton();
+    private final JToggleButton autoButton = new JToggleButton("Auto");
+    private final HudOverlay overlay;
+
+    private final MouseAdapter mapMouse = new MouseAdapter() {
+        @Override
+        public void mouseMoved(MouseEvent event) {
+            track(event);
+        }
+
+        @Override
+        public void mouseDragged(MouseEvent event) {
+            track(event);
+        }
+
+        @Override
+        public void mouseExited(MouseEvent event) {
+            // moving onto a HUD control also fires an exit; only leaving the view counts
+            if (overlayView != null && !new Rectangle(overlayView.getSize()).contains(event.getPoint())) {
+                cursorWorld = null;
+                overlay.repaint();
+            }
+        }
+
+        private void track(MouseEvent event) {
+            if (overlayView == null)
+                return;
+            cursorWorld = overlayView.viewToWorld(event.getPoint());
+            overlay.repaint();
+        }
+    };
+    private final ComponentAdapter resizeListener = new ComponentAdapter() {
+        @Override
+        public void componentResized(ComponentEvent event) {
+            resizeOverlay();
+        }
+    };
+
+    /**
+     * @param wholeBlocks
+     *            whether the flatten target is a whole block
+     * @param overlayIcon
+     *            resource path of the SVG next to the tool's name on the map
+     */
+    protected BrushTool(String name, String description, String statisticsKey, M firstMode, boolean wholeBlocks,
+            String overlayIcon) {
+        super(name, description, 100, statisticsKey);
+        this.mode = firstMode;
+        this.wholeBlocks = wholeBlocks;
+        targetNumber = new TypedNumber("target", "Flatten target", "Y ", wholeBlocks, this::target,
+                height -> setTarget((float) height));
+        modeButton = new PathTool.DropdownButton(modeText());
+        overlay = new HudOverlay(overlayIcon);
+
+        settingsButton.setName(componentName("ToolSettings"));
+        settingsButton.setToolTipText("The tool's settings, help");
+        opens(settingsButton, this::settingsMenu);
+        modeButton.setName(componentName("ModeMenu"));
+        modeButton.setToolTipText("What the brush does (Tab cycles the modes)");
+        opens(modeButton, this::modeMenu);
+        autoButton.setName(componentName("AutoTarget"));
+        autoButton.setSelected(true); // on at first: a Flatten stroke levels to where it starts
+        autoButton.addActionListener(event -> overlay.repaint());
+        valueButton.setName(componentName("Target"));
+        valueButton.addActionListener(event -> typeValue());
+        for (AbstractButton button : List.of(settingsButton, modeButton, valueButton, autoButton))
+            addToHud(button);
+        showValue();
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this);
+    }
+
+    // ---- what a tool adds ----
+
+    /** The tool's own entries at the top of the Tool Settings menu. */
+    protected abstract void addSettings(JPopupMenu menu);
+
+    protected abstract void showHelp();
+
+    /** How to paint in the current mode, one line per action. */
+    protected abstract List<String> modeExplanation();
+
+    /** What is at a position on the map, next to the mouse. */
+    protected abstract String readout(Dimension dimension, int x, int y);
+
+    /** The flatten target when the tool first meets a dimension. */
+    protected abstract float initialTarget(Dimension dimension);
+
+    /** The number the current mode works with, or null if it has none. */
+    protected TypedNumber modeNumber() {
+        return mode.flattens() ? targetNumber : null;
+    }
+
+    /** The value button's text and tooltip for {@link #modeNumber}. */
+    protected String valueText() {
+        return "Target: " + targetText();
+    }
+
+    protected String valueTooltip() {
+        return "The height Flatten pulls to: click or type a number over the map, or Ctrl + left click the map to pick it";
+    }
+
+    /** Adds a dropdown to the toolbar, right of the mode. */
+    protected final void addDropdown(PathTool.DropdownButton button, java.util.function.Supplier<JPopupMenu> menu) {
+        opens(button, menu);
+        dropdowns.add(button);
+        addToHud(button);
+    }
+
+    protected final void setAutoTooltip(String tooltip) {
+        autoButton.setToolTipText(tooltip);
+    }
+
+    private void addToHud(AbstractButton button) {
+        OverlayStyle.button(button);
+        button.setFocusable(false);
+        overlay.add(button);
+    }
+
+    private static void opens(PathTool.DropdownButton button, java.util.function.Supplier<JPopupMenu> menu) {
+        button.addActionListener(event -> {
+            if (button.isShowing())
+                OverlayStyle.popup(menu.get()).show(button, 0, button.getHeight());
+        });
+    }
+
+    /** Names of Swing components start with the tool: "WaterBrush.ModeMenu". */
+    protected final String componentName(String part) {
+        return getName().replace(" ", "") + "." + part;
+    }
+
+    // ---- the flatten target ----
+
+    /**
+     * Ctrl + left click in the Flatten modes: the terrain height on dry land
+     * becomes the target; on water a menu at the click offers the terrain height or
+     * the water surface.
+     */
+    protected final void pickTarget(Dimension dimension, int x, int y) {
+        float terrain = wholeBlocks ? dimension.getIntHeightAt(x, y) : dimension.getHeightAt(x, y);
+        if (!Positions.isWet(dimension, x, y)) {
+            pick(terrain, "terrain");
+            return;
+        }
+        int surface = dimension.getWaterLevelAt(x, y);
+        WorldPainterView view = overlayView;
+        if (view == null)
+            return;
+        Point at = view.worldToView(x, y);
+        SwingUtilities.invokeLater(() -> {
+            interrupt(); // the menu takes the mouse release: end the press here
+            var menu = new JPopupMenu();
+            menu.add(item("Terrain: Y " + digits(terrain), componentName("PickTerrain"), true, null,
+                    () -> pick(terrain, "terrain")));
+            menu.add(item("Water surface: Y " + surface, componentName("PickSurface"), true, null,
+                    () -> pick(surface, "water surface")));
+            if (view.isShowing())
+                OverlayStyle.popup(menu).show(view, at.x, at.y);
+        });
+    }
+
+    /**
+     * A picked target is meant for the following strokes, like a typed one: Auto
+     * goes off.
+     */
+    public final void pick(float height, String what) {
+        setTarget(height);
+        setAutoTarget(false);
+        showMessage("Flatten target: " + targetText() + " (" + what + ")");
+    }
+
+    public final void setAutoTarget(boolean auto) {
+        autoButton.setSelected(auto);
+        overlay.repaint();
+    }
+
+    public final boolean autoTarget() {
+        return autoButton.isSelected();
+    }
+
+    /** Sets the target (clamped to the dimension's heights) and shows it. */
+    public final void setTarget(float height) {
+        target = Math.clamp(wholeBlocks ? Math.round(height) : height, (float) minHeight(), (float) maxHeight());
+        valueChanged();
+    }
+
+    /** The target, within the heights of the dimension now in the view. */
+    public final float target() {
+        return target != null ? Math.clamp(target, (float) minHeight(), (float) maxHeight()) : FALLBACK_TARGET;
+    }
+
+    protected final String targetText() {
+        return targetNumber.text(target());
+    }
+
+    /** At most two decimals, none for a whole number: "70", "70.3". */
+    protected static String digits(double value) {
+        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }
+
+    // ---- settings ----
+
+    public final void setMode(M mode) {
+        this.mode = mode;
+        if (typing != null && typedNumber != panelNumber)
+            endTyping(); // the typed number belongs to the mode it was typed in
+        modeButton.setContent(modeText(), null);
+        valueChanged();
+        showMessage(mode.title());
+    }
+
+    public final M mode() {
+        return mode;
+    }
+
+    private M nextMode() {
+        M[] modes = mode.getDeclaringClass().getEnumConstants();
+        return modes[(mode.ordinal() + 1) % modes.length];
+    }
+
+    private String modeText() {
+        return "Mode: " + mode.title();
+    }
+
+    /** Shows the mode's value again after it changed; its width may change. */
+    protected final void valueChanged() {
+        showValue();
+        overlay.refresh();
+    }
+
+    /**
+     * The mode's value in the toolbar; while it is typed, the header shows the
+     * typed text.
+     */
+    private void showValue() {
+        if (modeNumber() == null)
+            return;
+        valueButton.setText(valueText());
+        valueButton.setToolTipText(valueTooltip());
+    }
+
+    /** The dimension in the view, or null without a view. */
+    protected final Dimension viewDimension() {
+        return getView() == null ? null : getDimension();
+    }
+
+    protected final int minHeight() {
+        Dimension dimension = viewDimension();
+        return dimension == null ? DEFAULT_MIN_TARGET : dimension.getMinHeight();
+    }
+
+    /** The highest block of the dimension in the view. */
+    protected final int maxHeight() {
+        Dimension dimension = viewDimension();
+        return dimension == null ? DEFAULT_MAX_TARGET : dimension.getMaxHeight() - 1;
+    }
+
+    /** The brush info below the toolbar follows WorldPainter's intensity... */
+    @Override
+    public void setLevel(float level) {
+        super.setLevel(level);
+        repaintHud();
+    }
+
+    /** ...and its radius and brush. */
+    @Override
+    protected void brushChanged(Brush brush) {
+        super.brushChanged(brush);
+        repaintHud();
+    }
+
+    protected final void repaintHud() {
+        if (overlay != null) // null while WorldPainter's constructor sets the first level
+            overlay.repaint();
+    }
+
+    /** A message that fades after a moment. */
+    protected final void showMessage(String text) {
+        overlay.showTransientInfoText(text, INFO_MS);
+    }
+
+    // ---- menus and the operation panel ----
+
+    public final JPopupMenu settingsMenu() {
+        var menu = new JPopupMenu();
+        addSettings(menu);
+        menu.addSeparator();
+        menu.add(item("Help...", componentName("Help"), true, null, this::showHelp));
+        return menu;
+    }
+
+    public final JPopupMenu modeMenu() {
+        var menu = new JPopupMenu();
+        var group = new ButtonGroup();
+        for (M choice : mode.getDeclaringClass().getEnumConstants()) {
+            var item = new JRadioButtonMenuItem(choice.title(), choice == mode);
+            item.setName(componentName("Mode." + choice.name()));
+            item.setToolTipText(choice.tooltip());
+            item.addActionListener(event -> setMode(choice));
+            group.add(item);
+            menu.add(item);
+        }
+        return menu;
+    }
+
+    protected static JMenuItem item(String text, String name, boolean enabled, String disabledHint, Runnable action) {
+        var item = new JMenuItem(text);
+        item.setName(name);
+        item.setEnabled(enabled);
+        if (!enabled)
+            item.setToolTipText(disabledHint);
+        item.addActionListener(event -> action.run());
+        return item;
+    }
+
+    /**
+     * Shows an operation panel below the toolbar.
+     *
+     * @param number
+     *            what typing a number over the map sets while the panel is open
+     */
+    protected final void openOperation(JPanel panel, TypedNumber number, Runnable apply) {
+        closeOperation();
+        operationPanel = panel;
+        panelNumber = number;
+        applyOperation = apply;
+        overlay.showOperationPanel(panel);
+    }
+
+    protected final void closeOperation() {
+        if (operationPanel == null)
+            return;
+        if (typing != null && typedNumber == panelNumber)
+            endTyping();
+        overlay.hideOperationPanel(operationPanel);
+        operationPanel = null;
+        panelNumber = null;
+        applyOperation = null;
+        overlay.repaint();
+    }
+
+    public final JPanel operationPanel() {
+        return operationPanel;
+    }
+
+    // ---- keys ----
+
+    /**
+     * Keys over the map, as in the Path Tool: typing a number edits the open
+     * panel's number or the mode's value (Enter confirms, Escape restores); Enter /
+     * Escape apply / cancel the open panel, also from its own field; Tab cycles the
+     * modes while no panel is open.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (!isActive() || overlayView == null)
+            return false;
+        Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        int code = event.getKeyCode();
+        boolean finishesPanel = operationPanel != null && event.getID() == KeyEvent.KEY_PRESSED
+                && (code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE);
+        if (finishesPanel && focus != null && SwingUtilities.isDescendingFrom(focus, operationPanel)) {
+            finishOperation(code);
+            return true;
+        }
+        if (focus != null && focus.isShowing() && !PathTool.allowsMapShortcut(overlayView, focus))
+            return false;
+        if (typing != null) {
+            if (event.getID() == KeyEvent.KEY_TYPED)
+                return true; // typed characters belong to the number
+            return event.getID() != KeyEvent.KEY_PRESSED || handleTyping(event);
+        }
+        if (finishesPanel) {
+            finishOperation(code);
+            return true;
+        }
+        if (event.getID() != KeyEvent.KEY_PRESSED)
+            return event.getID() == KeyEvent.KEY_TYPED && event.getKeyChar() == '\t' && cursorWorld != null
+                    && operationPanel == null;
+        if (cursorWorld == null || event.isControlDown() || event.isAltDown() || event.isMetaDown())
+            return false;
+        TypedNumber number = operationPanel != null ? panelNumber : modeNumber();
+        if (number != null && NumericInput.startsTyping(code, event.getKeyChar())) {
+            startTyping(number);
+            return handleTyping(event);
+        }
+        if (code == KeyEvent.VK_TAB && !event.isShiftDown() && operationPanel == null) {
+            setMode(nextMode());
+            return true;
+        }
+        return false;
+    }
+
+    /** Enter applies the open panel, Escape cancels it. */
+    private void finishOperation(int code) {
+        if (code == KeyEvent.VK_ENTER)
+            applyOperation.run();
+        else
+            closeOperation();
+    }
+
+    /**
+     * The value button: start typing the mode's value, as typing a digit over the
+     * map does.
+     */
+    private void typeValue() {
+        closeOperation();
+        if (typing == null) {
+            startTyping(modeNumber());
+            overlay.refresh();
+        }
+    }
+
+    private void startTyping(TypedNumber number) {
+        typing = new NumericInput();
+        typedNumber = number;
+        typingRevert = number.value();
+        typingAuto = autoButton.isSelected();
+    }
+
+    /**
+     * One key while typing a number; other keys do nothing until Enter or Escape.
+     */
+    private boolean handleTyping(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (code == KeyEvent.VK_ESCAPE) {
+            cancelTyping();
+            return true;
+        }
+        if (code == KeyEvent.VK_ENTER) {
+            boolean panel = typedNumber == panelNumber;
+            endTyping();
+            // Enter on the panel's number applies the panel, as in the Path Tool
+            if (panel)
+                applyOperation.run();
+            return true;
+        }
+        if (typing.handleKey(code, event.getKeyChar(), event.isControlDown())) {
+            typedNumber.set(typedValue());
+            // a typed target is meant for the following strokes
+            if (typedNumber == targetNumber)
+                autoButton.setSelected(false);
+            overlay.repaint();
+        }
+        return true;
+    }
+
+    /** The number as typed, before it is kept within the allowed range. */
+    private double typedValue() {
+        return typing.edited() ? typing.apply(typingRevert) : typingRevert;
+    }
+
+    /** Escape: the value, and Auto, as before typing. */
+    private void cancelTyping() {
+        typedNumber.set(typingRevert);
+        autoButton.setSelected(typingAuto);
+        endTyping();
+    }
+
+    private void endTyping() {
+        typing = null;
+        typedNumber = null;
+        overlay.refresh();
+    }
+
+    /** Painting keeps the typed number, as a left click does in the Path Tool. */
+    protected final void keepTypedValue() {
+        if (typing != null && typedNumber != panelNumber)
+            endTyping();
+    }
+
+    // ---- HUD texts ----
+
+    /**
+     * The number being typed, for the header at the top centre, with the value it
+     * is kept to when out of range; null while not typing.
+     */
+    public final String header() {
+        if (typing == null)
+            return null;
+        String text = typedNumber.label() + ": " + typedNumber.unit()
+                + typing.display(typedNumber.digits(typingRevert));
+        String result = typedNumber.text(typedNumber.value());
+        return typedNumber.text(typedValue()).equals(result) ? text : text + " → " + result;
+    }
+
+    /**
+     * How to use the tool right now, one line per action: the explanation at the
+     * bottom right.
+     */
+    public final List<String> explanation() {
+        if (typing != null) {
+            String keep = typedNumber == panelNumber
+                    ? "Enter: apply"
+                    : "Enter or a stroke: keep the " + typedNumber.noun();
+            String before = typedNumber.text(typingRevert);
+            return List.of(keep,
+                    "Esc: restore " + (typedNumber.unit().isEmpty() ? typedNumber.noun() + " " : "") + before);
+        }
+        if (operationPanel != null)
+            return List.of("Type a number: " + panelNumber.noun(), "Enter: apply · Esc: cancel");
+        var lines = new ArrayList<>(modeExplanation());
+        if (modeNumber() != null)
+            lines.add("Type a number: " + modeNumber().noun() + " · Ctrl + left click: pick it");
+        lines.add("Tab: " + nextMode().title());
+        return lines;
+    }
+
+    private String brushInfo() {
+        return String.format(Locale.ROOT, "Radius %d · Intensity %d%%", getRadius(), Math.round(getLevel() * 100));
+    }
+
+    // ---- overlay lifecycle ----
+
+    @Override
+    protected void activate() throws PropertyVetoException {
+        super.activate();
+        attachOverlay();
+    }
+
+    @Override
+    protected void deactivate() {
+        if (typing != null)
+            cancelTyping(); // an unfinished number does not survive switching tools
+        closeOperation();
+        detachOverlay();
+        super.deactivate();
+    }
+
+    private void attachOverlay() {
+        WorldPainterView view = getView();
+        if (view == null || overlayView == view)
+            return;
+        detachOverlay();
+        overlayView = view;
+        overlay.setMapView(view);
+        view.addComponentListener(resizeListener);
+        view.addMouseListener(mapMouse);
+        view.addMouseMotionListener(mapMouse);
+        view.add(overlay);
+        view.setComponentZOrder(overlay, 0);
+        Dimension dimension = viewDimension();
+        if (dimension != null && target == null)
+            setTarget(initialTarget(dimension));
+        resizeOverlay();
+        overlay.refresh();
+        overlay.showOverlayText(getName());
+    }
+
+    private void resizeOverlay() {
+        if (overlayView != null)
+            overlay.setBounds(0, 0, overlayView.getWidth(), overlayView.getHeight());
+    }
+
+    private void detachOverlay() {
+        cursorWorld = null;
+        overlay.clearOverlayText();
+        overlay.clearInfoText();
+        if (overlayView == null)
+            return;
+        overlayView.removeMouseListener(mapMouse);
+        overlayView.removeMouseMotionListener(mapMouse);
+        overlayView.removeComponentListener(resizeListener);
+        overlayView.remove(overlay);
+        overlayView.repaint();
+        overlay.setMapView(null);
+        overlayView = null;
+    }
+
+    /** The window a dialog of the tool belongs to, or null. */
+    protected final Window window() {
+        return overlayView == null ? null : SwingUtilities.getWindowAncestor(overlayView);
+    }
+
+    /** Test and screenshot hook: the mouse is over this map block. */
+    public final void hover(Point world) {
+        cursorWorld = world;
+        overlay.repaint();
+    }
+
+    /** Screenshot hook: drops the fading message (mode switched, target picked). */
+    public final void clearMessage() {
+        overlay.clearInfoText();
+    }
+
+    // ---- the floating HUD ----
+
+    private class HudOverlay extends MapToolOverlay
+    {
+        /**
+         * Between groups of the toolbar, and around the HUD, as in the Path and City
+         * Tools.
+         */
+        private static final int GAP = 8;
+        /** Between buttons that belong together (the target and Auto). */
+        private static final int PAIR_GAP = 4;
+
+        /** Left edge of the toolbar and of the brush info below it. */
+        private int toolbarLeft;
+        /** Right edge of the brush info (painted, measured when painted). */
+        private int brushInfoRight;
+
+        HudOverlay(String icon) {
+            super(MapToolOverlay.overlayIcon(icon));
+        }
+
+        /**
+         * Buttons follow the mode: the value shows in the modes with one, Auto only in
+         * the Flatten modes.
+         */
+        void refresh() {
+            valueButton.setVisible(modeNumber() != null);
+            autoButton.setVisible(mode.flattens());
+            layoutToolbar();
+        }
+
+        private void layoutToolbar() {
+            int height = settingsButton.getPreferredSize().height;
+            // two characters in from the left: WorldPainter draws an icon in the view's
+            // top left corner
+            toolbarLeft = GAP + 2 * settingsButton.getFontMetrics(settingsButton.getFont()).charWidth('M');
+            int x = place(settingsButton, toolbarLeft, height) + GAP;
+            x = place(modeButton, x, height) + GAP;
+            for (PathTool.DropdownButton dropdown : dropdowns)
+                x = place(dropdown, x, height) + GAP;
+            if (valueButton.isVisible())
+                x = place(valueButton, x, height) + PAIR_GAP;
+            if (autoButton.isVisible())
+                place(autoButton, x, height);
+            settingsButton.validate();
+            modeButton.validate();
+            dropdowns.forEach(Component::validate);
+            layoutOperationPanel();
+            repaint();
+        }
+
+        private int place(JComponent control, int x, int height) {
+            control.setBounds(x, GAP, control.getPreferredSize().width, height);
+            return x + control.getWidth();
+        }
+
+        int toolbarBottom() {
+            return settingsButton.getY() + settingsButton.getHeight();
+        }
+
+        /** Operation panels go below the brush info. */
+        @Override
+        protected int operationPanelTop() {
+            return toolbarBottom() + GAP + settingsButton.getHeight() + GAP;
+        }
+
+        @Override
+        public void setBounds(int x, int y, int width, int height) {
+            super.setBounds(x, y, width, height);
+            layoutToolbar();
+        }
+
+        /** Mouse-transparent like the base overlay, except over the HUD controls. */
+        @Override
+        public boolean contains(int x, int y) {
+            if (operationPanelContains(x, y))
+                return true;
+            for (Component control : getComponents())
+                if (control instanceof AbstractButton && control.isVisible() && control.getBounds().contains(x, y))
+                    return true;
+            return false;
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            if (overlayView == null)
+                return;
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                paintBrushInfo(g);
+                String header = header();
+                if (header != null)
+                    paintHeader(g, header);
+                paintExplanation(g, explanation());
+                paintReadout(g);
+            } finally {
+                g.dispose();
+            }
+        }
+
+        /** One box at the bottom right, its lines right-aligned. */
+        private void paintExplanation(Graphics2D g, List<String> lines) {
+            g.setFont(OverlayStyle.font(Font.PLAIN, 14f));
+            FontMetrics metrics = g.getFontMetrics();
+            int padding = 8, lineHeight = metrics.getHeight();
+            int width = lines.stream().mapToInt(metrics::stringWidth).max().orElse(0) + 2 * padding;
+            int height = lines.size() * lineHeight + padding;
+            int x = getWidth() - width - GAP, y = getHeight() - height - GAP;
+            // fading messages (mode switched, target picked) stay above the box
+            setBottomReserve(height + 2 * GAP);
+            OverlayStyle.paintSurface(g, x, y, width, height, OverlayStyle.SURFACE);
+            g.setColor(OverlayStyle.TEXT);
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i);
+                g.drawString(line, x + width - padding - metrics.stringWidth(line),
+                        y + padding / 2 + i * lineHeight + metrics.getAscent());
+            }
+        }
+
+        /**
+         * Radius and intensity of WorldPainter's brush, below the toolbar (display
+         * only).
+         */
+        private void paintBrushInfo(Graphics2D g) {
+            g.setFont(OverlayStyle.font(Font.PLAIN, 14f));
+            FontMetrics metrics = g.getFontMetrics();
+            String text = brushInfo();
+            int padding = 10, height = settingsButton.getHeight(), y = toolbarBottom() + GAP;
+            int width = metrics.stringWidth(text) + 2 * padding;
+            OverlayStyle.paintSurface(g, toolbarLeft, y, width, height, OverlayStyle.SURFACE);
+            g.setColor(OverlayStyle.TEXT_MUTED);
+            g.drawString(text, toolbarLeft + padding, y + (height - metrics.getHeight()) / 2 + metrics.getAscent());
+            brushInfoRight = toolbarLeft + width;
+        }
+
+        /** Blender-like header box at the top centre, below the toolbar. */
+        private void paintHeader(Graphics2D g, String text) {
+            g.setFont(OverlayStyle.font(Font.BOLD, 16.5f));
+            FontMetrics metrics = g.getFontMetrics();
+            int padding = 8;
+            int width = metrics.stringWidth(text) + 2 * padding, height = metrics.getHeight() + padding;
+            int x = Math.max((getWidth() - width) / 2, Math.max(brushInfoRight, operationPanelRight()) + GAP);
+            int y = toolbarBottom() + GAP;
+            OverlayStyle.paintSurface(g, x, y, width, height, OverlayStyle.SURFACE);
+            g.setColor(OverlayStyle.TEXT);
+            g.drawString(text, x + padding, y + padding / 2 + metrics.getAscent());
+        }
+
+        /** What is under the mouse (the brush centre while painting). */
+        private void paintReadout(Graphics2D g) {
+            Point world = cursorWorld;
+            Dimension dimension = getDimension();
+            if (world == null || dimension == null || !Positions.onMap(dimension, world.x, world.y))
+                return;
+            String text = readout(dimension, world.x, world.y);
+            Point at = overlayView.worldToView(world.x, world.y);
+            g.setFont(OverlayStyle.font(Font.PLAIN, 13f));
+            FontMetrics metrics = g.getFontMetrics();
+            int padding = 6;
+            int width = metrics.stringWidth(text) + 2 * padding, height = metrics.getHeight() + padding;
+            int x = Math.min(at.x + 18, getWidth() - width - GAP), y = Math.min(at.y + 22, getHeight() - height - GAP);
+            OverlayStyle.paintSurface(g, x, y, width, height, OverlayStyle.SURFACE);
+            g.setColor(OverlayStyle.TEXT);
+            g.drawString(text, x + padding, y + padding / 2 + metrics.getAscent());
+        }
+    }
+}

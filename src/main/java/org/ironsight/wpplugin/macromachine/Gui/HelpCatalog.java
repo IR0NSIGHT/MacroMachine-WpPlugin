@@ -7,7 +7,8 @@ import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
 
 /**
  * Central registry for tool help dialogs that are screenshotted in isolation.
- * Only tool helps (city / road / water / 3d) are included per requirements.
+ * Only tool helps (city / road / water / height / 3d) are included per
+ * requirements.
  * <p>
  * Strings are duplicated here to avoid classloading heavy tool classes
  * (PathTool -> PaintOperation/WPCore) during screenshot generation, which may
@@ -109,12 +110,12 @@ public enum HelpCatalog {
                                                             new HelpItem("Target / Depth button",
                                                                     "Click it to type the target or the depth"),
                                                             new HelpItem("Set depth and the brush",
-                                                                    "Set depth sets whole columns: those where the brush and its filter reach more than 75 %, as WorldPainter paints layers without dithering. The intensity does not matter"),
+                                                                    "Set depth changes the positions where the brush and its filter reach more than 75 %, as WorldPainter paints layers without dithering. The intensity does not matter"),
                                                             new HelpItem("Auto",
                                                                     "On at first: each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
                                                             new HelpItem("Fluid type menu",
-                                                                    "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Set to water / Set to lava: every column the brush leaves wet becomes that fluid"),
-                                                            new HelpItem("Water > Set default water level...",
+                                                                    "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Set to water / Set to lava: every position the brush leaves wet becomes that fluid"),
+                                                            new HelpItem("Tool Settings > Set default water level...",
                                                                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
                                                             new HelpItem("Ctrl + Z",
                                                                     "Takes back a whole stroke: each stroke is one undo step"),
@@ -123,11 +124,44 @@ public enum HelpCatalog {
                                                             new HelpItem("Dry land",
                                                                     "Water lowered to the terrain, or set to depth 0, is removed completely, lava included"),
                                                             new HelpItem("Off the map",
-                                                                    "A stroke that starts off the map beeps and paints nothing"))), THREE_D(
-                                                                            "3d-preview",
-                                                                            RendererKeyBindingsPanel.HELP_TITLE,
-                                                                            RendererKeyBindingsPanel.HELP_EXPLANATION,
-                                                                            RendererKeyBindingsPanel::getHelpItems);
+                                                                    "A stroke that starts off the map beeps and paints nothing"))), HEIGHT(
+                                                                            "height-brush", "Height Brush",
+                                                                            """
+                                                                                    Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises a mountain, or digs a hole, in the shape of the brush.
+                                                                                    """,
+                                                                            List.of(new HelpItem("Left click / drag",
+                                                                                    "Raise/Lower: raise the terrain. Flatten: pull it to the target. Flatten up/down: raise it to the target. Smooth: even it out. Mountain: raise a mountain"),
+                                                                                    new HelpItem("Right click / drag",
+                                                                                            "Raise/Lower: lower the terrain. Flatten up/down: lower it to the target. Mountain: dig a hole. Flatten and Smooth: nothing"),
+                                                                                    new HelpItem("Ctrl + left click",
+                                                                                            "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
+                                                                                    new HelpItem(
+                                                                                            "Tab / Mode menu (top left)",
+                                                                                            "Cycle the modes: Raise/Lower, Flatten, Flatten up/down, Smooth, Mountain"),
+                                                                                    new HelpItem("Type a number",
+                                                                                            "Flatten modes: the target height, decimals allowed (digit keys then type instead of setting WorldPainter's intensity). Enter confirms, Esc restores, a stroke keeps the typed number"),
+                                                                                    new HelpItem("Target button",
+                                                                                            "Click it to type the target"),
+                                                                                    new HelpItem("Auto",
+                                                                                            "On at first: each Flatten stroke takes the terrain height where it starts as its target. A stroke that starts off the map flattens to Y 42, the floor of the endless ocean WorldPainter can put around a map"),
+                                                                                    new HelpItem(
+                                                                                            "Tool Settings > Apply theme",
+                                                                                            "Off at first: paint the brushed positions with the terrain and layers the dimension's theme has for their new height, over what is there"),
+                                                                                    new HelpItem(
+                                                                                            "Tool Settings > Transform water",
+                                                                                            "Raise/Lower only, off at first: water and lava move along with the terrain, so their depth stays the same and dry land stays dry. Off: the water surface stays where it is"),
+                                                                                    new HelpItem("Next to the mouse",
+                                                                                            "The terrain height, how far the running stroke has moved it, the slope, and the water depth where there is water"),
+                                                                                    new HelpItem("Edge of the map",
+                                                                                            "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
+                                                                                    new HelpItem("Ctrl + Z",
+                                                                                            "Takes back a whole stroke: each stroke is one undo step"),
+                                                                                    new HelpItem("Settings",
+                                                                                            "Mode, target, Auto and the tool settings stay when you switch tools, until WorldPainter closes"))), THREE_D(
+                                                                                                    "3d-preview",
+                                                                                                    RendererKeyBindingsPanel.HELP_TITLE,
+                                                                                                    RendererKeyBindingsPanel.HELP_EXPLANATION,
+                                                                                                    RendererKeyBindingsPanel::getHelpItems);
 
     private final String fileName;
     private final String title;

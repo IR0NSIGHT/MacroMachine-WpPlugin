@@ -1,0 +1,354 @@
+package org.ironsight.wpplugin.macromachine.Layers.HeightBrush;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Component;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
+import java.util.Arrays;
+import javax.swing.SwingUtilities;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Positions;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TestMapView;
+import org.ironsight.wpplugin.macromachine.operations.ValueProviders.TestDimension;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.pepsoft.worldpainter.DefaultPlugin;
+import org.pepsoft.worldpainter.Dimension;
+import org.pepsoft.worldpainter.Terrain;
+import org.pepsoft.worldpainter.brushes.SymmetricBrush;
+import org.pepsoft.worldpainter.layers.FloodWithLava;
+import org.pepsoft.worldpainter.panels.DefaultFilter;
+
+/** Strokes of the Height Brush as WorldPainter's timer runs them. */
+class HeightBrushTest
+{
+    private static final int MIN = -64, SIZE = 128, TERRAIN = 70, WATER = 62;
+    /** Five seconds of holding the mouse button. */
+    private static final int FIVE_SECONDS = 50;
+
+    private Dimension dimension;
+    private TestMapView view;
+    private HeightBrush brush;
+
+    /** Flat terrain at 70, stored water level 62 everywhere: dry land. */
+    @BeforeEach
+    void setUp() throws Exception {
+        dimension = TestDimension.createDimension(new TestDimension.DimensionParams(new Rectangle(0, 0, SIZE, SIZE),
+                MIN, 320, TERRAIN, 1, WATER, DefaultPlugin.JAVA_ANVIL_1_19, Terrain.GRASS));
+        view = new TestMapView(dimension);
+        brush = new HeightBrush();
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setView(view);
+            brush.setBrush(SymmetricBrush.COSINE_CIRCLE.clone());
+            brush.setRadius(6);
+            brush.setLevel(0.5f); // one block per tick at the brush's centre
+            setActive(true);
+            brush.hover(new Point(60, 60));
+        });
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        SwingUtilities.invokeAndWait(() -> setActive(false));
+    }
+
+    private void setActive(boolean active) {
+        try {
+            brush.setActive(active);
+        } catch (Exception exception) {
+            throw new AssertionError(exception);
+        }
+    }
+
+    private void mode(HeightBrush.Mode mode) throws Exception {
+        SwingUtilities.invokeAndWait(() -> brush.setMode(mode));
+    }
+
+    private void stroke(int x, int y, boolean rightClick, int ticks) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (int tick = 0; tick < ticks; tick++)
+                brush.tick(x, y, rightClick, tick == 0, 1f);
+            brush.finished();
+        });
+    }
+
+    /** WorldPainter's brush filter with only its heights set. */
+    private DefaultFilter heightFilter(int above, int below) {
+        return new DefaultFilter(dimension, false, false, above, below, false, false, null, false, null, -1, false);
+    }
+
+    /** Hills with heights between whole blocks, across the water level. */
+    private void hills() {
+        for (int x = 0; x < SIZE; x++)
+            for (int y = 0; y < SIZE; y++)
+                dimension.setHeightAt(x, y, (float) (63.37 + 9 * Math.sin(x / 7.0) * Math.cos(y / 5.0)));
+    }
+
+    private int[] heights() {
+        var heights = new int[SIZE * SIZE];
+        Arrays.setAll(heights, i -> dimension.getRawHeightAt(i % SIZE, i / SIZE));
+        return heights;
+    }
+
+    private int[] waterLevels() {
+        var levels = new int[SIZE * SIZE];
+        Arrays.setAll(levels, i -> dimension.getWaterLevelAt(i % SIZE, i / SIZE));
+        return levels;
+    }
+
+    // ---- Raise/Lower ----
+
+    /** Weak and strong brushes, in the middle, on the edge and off the map. */
+    @ParameterizedTest
+    @CsvSource({"0.01,60,60,false", "0.03,60,60,true", "0.1,60,60,false", "0.37,60,60,true", "0.5,1,60,true",
+            "0.37,-4,60,true", "0.7,60,60,false"})
+    void raisingAndThenLoweringForFiveSecondsRestoresTheTerrain(float intensity, int x, int y, boolean transformWater)
+            throws Exception {
+        hills();
+        int[] heights = heights(), water = waterLevels();
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setRadius(15);
+            brush.setLevel(intensity);
+            brush.setTransformWater(transformWater);
+        });
+        stroke(x, y, false, FIVE_SECONDS);
+        assertFalse(Arrays.equals(heights, heights()), "the first stroke raises the terrain");
+        stroke(x, y, true, FIVE_SECONDS);
+        assertArrayEquals(heights, heights(), "terrain");
+        assertArrayEquals(water, waterLevels(), "water");
+        // and the other way round
+        stroke(x, y, true, FIVE_SECONDS);
+        stroke(x, y, false, FIVE_SECONDS);
+        assertArrayEquals(heights, heights(), "terrain, lowered first");
+        assertArrayEquals(water, waterLevels(), "water, lowered first");
+    }
+
+    @Test
+    void raisingKeepsTheBumps() throws Exception {
+        dimension.setHeightAt(61, 60, 73.5f);
+        SwingUtilities.invokeAndWait(() -> brush.setBrush(SymmetricBrush.CONSTANT_SQUARE.clone()));
+        stroke(60, 60, false, 5);
+        assertEquals(75f, dimension.getHeightAt(60, 60));
+        assertEquals(78.5f, dimension.getHeightAt(61, 60), "raised from its own height");
+    }
+
+    @Test
+    void theFiltersHeightsLimitRaisingAndLowering() throws Exception {
+        SwingUtilities.invokeAndWait(() -> brush.setFilter(heightFilter(68, 73)));
+        stroke(60, 60, false, 20);
+        assertEquals(73f, dimension.getHeightAt(60, 60), 0.01f);
+        stroke(60, 60, true, 20);
+        assertEquals(68f, dimension.getHeightAt(60, 60), 0.01f);
+    }
+
+    @Test
+    void terrainStopsAtTheEndsOfTheWorld() throws Exception {
+        SwingUtilities.invokeAndWait(() -> brush.setLevel(1f));
+        stroke(60, 60, false, 100);
+        assertEquals(319f, dimension.getHeightAt(60, 60));
+        stroke(60, 60, true, 200);
+        assertEquals(MIN, dimension.getHeightAt(60, 60));
+    }
+
+    // ---- water ----
+
+    @Test
+    void theWaterSurfaceStaysUnlessWaterIsTransformed() throws Exception {
+        dimension.setWaterLevelAt(60, 60, 75);
+        stroke(60, 60, false, 2);
+        assertEquals(75, dimension.getWaterLevelAt(60, 60), "three deep now");
+        stroke(60, 60, true, 12); // to 60, below the stored level of 62 around the lake
+        assertTrue(Positions.isWet(dimension, 61, 60), "land lowered below its water level floods");
+    }
+
+    @Test
+    void transformWaterKeepsTheDepthAndDryLandDry() throws Exception {
+        dimension.setWaterLevelAt(60, 60, 75);
+        dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, 60, 60, true);
+        SwingUtilities.invokeAndWait(() -> brush.setTransformWater(true));
+        stroke(60, 60, true, 12);
+        assertEquals(58f, dimension.getHeightAt(60, 60));
+        assertEquals(63, dimension.getWaterLevelAt(60, 60), "still five deep");
+        assertTrue(dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, 60, 60), "lava moves along as lava");
+        assertFalse(Positions.isWet(dimension, 61, 60), "dry land stays dry below the water level");
+    }
+
+    @Test
+    void transformWaterIsOnlyForRaiseLower() throws Exception {
+        dimension.setWaterLevelAt(60, 60, 75);
+        SwingUtilities.invokeAndWait(() -> brush.setTransformWater(true));
+        assertTrue(hasSetting("HeightBrush.TransformWater"));
+        mode(HeightBrush.Mode.MOUNTAIN);
+        assertFalse(hasSetting("HeightBrush.TransformWater"));
+        assertTrue(hasSetting("HeightBrush.ApplyTheme"));
+        stroke(60, 60, false, 3);
+        assertEquals(75, dimension.getWaterLevelAt(60, 60));
+    }
+
+    private boolean hasSetting(String name) {
+        for (Component item : brush.settingsMenu().getComponents())
+            if (name.equals(item.getName()))
+                return true;
+        return false;
+    }
+
+    // ---- Flatten ----
+
+    @Test
+    void autoFlattensToTheExactHeightWhereTheStrokeStarts() throws Exception {
+        dimension.setHeightAt(60, 60, 73.25f);
+        mode(HeightBrush.Mode.FLATTEN);
+        stroke(60, 60, true, 5);
+        assertEquals(TERRAIN, dimension.getHeightAt(61, 60), "right click does nothing");
+        SwingUtilities.invokeAndWait(() -> brush.setLevel(0.02f)); // weak strokes reach the target too
+        stroke(60, 60, false, 2000);
+        assertEquals(73.25f, dimension.getHeightAt(61, 60));
+        assertEquals(73.25f, brush.target());
+    }
+
+    @Test
+    void aFlattenStrokeFromOffTheMapPullsToTheOceanFloor() throws Exception {
+        mode(HeightBrush.Mode.FLATTEN);
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setLevel(1f);
+            brush.setBrush(SymmetricBrush.CONSTANT_SQUARE.clone());
+            brush.tick(-3, 60, false, true, 1f);
+        });
+        assertEquals(42f, dimension.getHeightAt(3, 60));
+        assertEquals(TERRAIN, dimension.getHeightAt(4, 60), "beyond the brush");
+        SwingUtilities.invokeAndWait(() -> brush.tick(20, 60, false, false, 1f));
+        assertEquals(42f, dimension.getHeightAt(20, 60), "dragged onto the map the stroke keeps its target");
+    }
+
+    @Test
+    void aTypedTargetWithDecimalsAlsoHoldsOffTheMap() throws Exception {
+        mode(HeightBrush.Mode.FLATTEN);
+        type('6', '5', '.', '5', '\n');
+        assertEquals(65.5f, brush.target());
+        assertFalse(brush.autoTarget());
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setLevel(1f);
+            brush.setBrush(SymmetricBrush.CONSTANT_SQUARE.clone());
+        });
+        stroke(-3, 60, false, 1);
+        assertEquals(65.5f, dimension.getHeightAt(0, 60));
+    }
+
+    @Test
+    void flattenUpDownMovesOneWayPerButton() throws Exception {
+        dimension.setHeightAt(60, 60, 80);
+        dimension.setHeightAt(61, 60, 60);
+        mode(HeightBrush.Mode.FLATTEN_UP_DOWN);
+        SwingUtilities.invokeAndWait(() -> brush.pick(70, "terrain"));
+        stroke(60, 60, false, 1);
+        assertEquals(80f, dimension.getHeightAt(60, 60));
+        assertTrue(dimension.getHeightAt(61, 60) > 60);
+        float raised = dimension.getHeightAt(61, 60);
+        stroke(60, 60, true, 1);
+        assertTrue(dimension.getHeightAt(60, 60) < 80);
+        assertEquals(raised, dimension.getHeightAt(61, 60));
+    }
+
+    // ---- Smooth ----
+
+    @Test
+    void smoothPullsASpikeTowardTheAverageAroundIt() throws Exception {
+        dimension.setHeightAt(60, 60, TERRAIN + 121); // adds one block to the average of 11 x 11
+        mode(HeightBrush.Mode.SMOOTH);
+        SwingUtilities.invokeAndWait(() -> brush.setLevel(1f));
+        stroke(60, 60, true, 3);
+        assertEquals(TERRAIN + 121f, dimension.getHeightAt(60, 60), "right click does nothing");
+        stroke(60, 60, false, 1);
+        assertEquals(TERRAIN + 1f, dimension.getHeightAt(60, 60), 1 / 256f);
+    }
+
+    @Test
+    void smoothLeavesFlatTerrainAtTheMapsEdge() throws Exception {
+        mode(HeightBrush.Mode.SMOOTH);
+        int[] heights = heights();
+        stroke(-2, 1, false, 10);
+        assertArrayEquals(heights, heights(), "what is off the map does not count");
+    }
+
+    // ---- Mountain ----
+
+    @Test
+    void mountainGrowsAPeakAndSparesWhatTheFilterExcludes() throws Exception {
+        mode(HeightBrush.Mode.MOUNTAIN);
+        for (int x = 61; x < SIZE; x++)
+            dimension.setHeightAt(x, 60, 60);
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setRadius(30);
+            brush.setFilter(heightFilter(65, Integer.MIN_VALUE));
+        });
+        stroke(60, 60, false, 10);
+        assertEquals(80f, dimension.getHeightAt(60, 60));
+        assertTrue(dimension.getHeightAt(58, 60) > TERRAIN);
+        assertEquals(60f, dimension.getHeightAt(61, 60), "filtered out");
+    }
+
+    @Test
+    void mountainOffTheMapOnlyDigs() throws Exception {
+        mode(HeightBrush.Mode.MOUNTAIN);
+        int[] heights = heights();
+        stroke(-1, 60, false, 5);
+        assertArrayEquals(heights, heights(), "raising needs terrain under the peak");
+        stroke(-1, 60, true, 1);
+        assertTrue(dimension.getHeightAt(0, 60) < 0, "as WorldPainter's Raise Mountain");
+    }
+
+    // ---- HUD ----
+
+    @Test
+    void tabCyclesTheFiveModes() throws Exception {
+        for (var mode : new HeightBrush.Mode[]{HeightBrush.Mode.FLATTEN, HeightBrush.Mode.FLATTEN_UP_DOWN,
+                HeightBrush.Mode.SMOOTH, HeightBrush.Mode.MOUNTAIN, HeightBrush.Mode.RAISE_LOWER}) {
+            type('\t');
+            assertEquals(mode, brush.mode());
+        }
+    }
+
+    @Test
+    void theReadoutShowsTheChangeOnlyDuringTheStroke() throws Exception {
+        dimension.setHeightAt(60, 60, 72.3f);
+        dimension.setWaterLevelAt(60, 60, 80);
+        SwingUtilities.invokeAndWait(() -> {
+            for (int tick = 0; tick < 3; tick++)
+                brush.tick(60, 60, true, tick == 0, 1f);
+        });
+        String during = brush.readout(dimension, 60, 60);
+        assertTrue(during.startsWith("Terrain 69.3   -3.0   Slope "), during);
+        assertTrue(during.endsWith("Depth 11"), during);
+        SwingUtilities.invokeAndWait(brush::finished);
+        assertFalse(brush.readout(dimension, 60, 60).contains("-3.0"));
+        assertEquals("Terrain 70.0", brush.readout(dimension, 0, 0), "no slope at the map's edge, no depth on land");
+    }
+
+    @Test
+    void applyThemePaintsTheNewHeight() throws Exception {
+        dimension.setTerrainAt(60, 60, Terrain.OBSIDIAN);
+        stroke(60, 60, false, 1);
+        assertEquals(Terrain.OBSIDIAN, dimension.getTerrainAt(60, 60), "off at first");
+        SwingUtilities.invokeAndWait(() -> brush.setApplyTheme(true));
+        stroke(60, 60, false, 1);
+        assertNotEquals(Terrain.OBSIDIAN, dimension.getTerrainAt(60, 60));
+    }
+
+    private void type(char... keys) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (char key : keys) {
+                int code = key == '.' ? KeyEvent.VK_PERIOD : key;
+                brush.dispatchKeyEvent(new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, 0, code, key));
+                brush.dispatchKeyEvent(new KeyEvent(view, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, key));
+            }
+        });
+    }
+}
