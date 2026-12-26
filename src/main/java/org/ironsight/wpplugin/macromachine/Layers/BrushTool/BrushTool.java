@@ -11,8 +11,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import javax.swing.*;
+import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.NumericInput;
@@ -26,8 +26,9 @@ import org.pepsoft.worldpainter.operations.AbstractBrushOperation;
  * A map tool that paints with WorldPainter's brush, radius, intensity and
  * filter, in one of several modes. This class is everything around the
  * painting: the HUD on the map (Tool Settings and Mode menus, the flatten
- * target with Auto, the brush info, the explanation and the readout at the
- * cursor), typing numbers over the map, the keys and the operation panel.
+ * target with Auto, the brush card, the explanation and the readout at the
+ * cursor), the brush picker, typing numbers over the map, the keys and the
+ * operation panel.
  *
  * @param <M>
  *            the tool's modes; their order is Tab's cycle
@@ -82,6 +83,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      */
     private final JButton valueButton = new JButton();
     private final JToggleButton autoButton = new JToggleButton("Auto");
+    private BrushLibrary library = new WorldPainterBrushes();
+    private final BrushPicker picker;
+    private final BrushCard card;
     private final HudOverlay overlay;
 
     private final MouseAdapter mapMouse = new MouseAdapter() {
@@ -133,6 +137,13 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 height -> setTarget((float) height));
         modeButton = new PathTool.DropdownButton(modeText());
         overlay = new HudOverlay(overlayIcon);
+        picker = new BrushPicker(componentName("BrushPicker"), this::getBrush, this::closePicker);
+        picker.setVisible(false);
+        picker.brightToggle().getModel().addItemListener(event -> overlay.repaint()); // the card follows it
+        card = new BrushCard(this, picker, this::openPicker);
+        card.setName(componentName("BrushCard"));
+        overlay.add(card);
+        overlay.add(picker);
 
         settingsButton.setName(componentName("ToolSettings"));
         settingsButton.setToolTipText("The tool's settings, help");
@@ -336,7 +347,43 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         return dimension == null ? DEFAULT_MAX_TARGET : dimension.getMaxHeight() - 1;
     }
 
-    /** The brush info below the toolbar follows WorldPainter's intensity... */
+    // ---- the brush ----
+
+    /** The picker over the whole viewport, with WorldPainter's brushes. */
+    public final void openPicker() {
+        closeOperation();
+        keepTypedValue();
+        if (!picker.open(library)) {
+            showMessage("WorldPainter's brushes are not available");
+            return;
+        }
+        picker.setBounds(0, 0, overlay.getWidth(), overlay.getHeight());
+        overlay.setComponentZOrder(picker, 0);
+        picker.setVisible(true);
+        overlay.repaint();
+    }
+
+    public final void closePicker() {
+        if (!picker.isVisible())
+            return;
+        picker.setVisible(false);
+        // the search field had the focus: back to the map, so its shortcuts work again
+        if (overlayView != null)
+            overlayView.requestFocusInWindow();
+        overlay.repaint();
+    }
+
+    /** The open picker, or null (test and screenshot hook). */
+    public final GridPicker picker() {
+        return picker.isVisible() ? picker : null;
+    }
+
+    /** Test and screenshot hook: other brushes than WorldPainter's palettes. */
+    public final void setBrushLibrary(BrushLibrary library) {
+        this.library = library;
+    }
+
+    /** The brush card follows WorldPainter's intensity... */
     @Override
     public void setLevel(float level) {
         super.setLevel(level);
@@ -347,7 +394,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     @Override
     protected void brushChanged(Brush brush) {
         super.brushChanged(brush);
-        repaintHud();
+        overlay.refresh(); // the card's height follows the brush's name
     }
 
     protected final void repaintHud() {
@@ -446,6 +493,16 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         }
         if (focus != null && focus.isShowing() && !PathTool.allowsMapShortcut(overlayView, focus))
             return false;
+        if (picker.isVisible()) {
+            boolean pressed = event.getID() == KeyEvent.KEY_PRESSED;
+            if (pressed && code == KeyEvent.VK_ESCAPE)
+                closePicker();
+            else if (pressed && code == KeyEvent.VK_ENTER)
+                picker.chooseSelected();
+            else
+                return false;
+            return true;
+        }
         if (typing != null) {
             if (event.getID() == KeyEvent.KEY_TYPED)
                 return true; // typed characters belong to the number
@@ -587,10 +644,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         return lines;
     }
 
-    private String brushInfo() {
-        return String.format(Locale.ROOT, "Radius %d · Intensity %d%%", getRadius(), Math.round(getLevel() * 100));
-    }
-
     // ---- overlay lifecycle ----
 
     @Override
@@ -604,6 +657,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (typing != null)
             cancelTyping(); // an unfinished number does not survive switching tools
         closeOperation();
+        closePicker();
         detachOverlay();
         super.deactivate();
     }
@@ -676,11 +730,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         /** Between buttons that belong together (the target and Auto). */
         private static final int PAIR_GAP = 4;
 
-        /** Left edge of the toolbar and of the brush info below it. */
-        private int toolbarLeft;
-        /** Right edge of the brush info (painted, measured when painted). */
-        private int brushInfoRight;
-
         HudOverlay(String icon) {
             super(MapToolOverlay.overlayIcon(icon));
         }
@@ -699,7 +748,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             int height = settingsButton.getPreferredSize().height;
             // two characters in from the left: WorldPainter draws an icon in the view's
             // top left corner
-            toolbarLeft = GAP + 2 * settingsButton.getFontMetrics(settingsButton.getFont()).charWidth('M');
+            int toolbarLeft = GAP + 2 * settingsButton.getFontMetrics(settingsButton.getFont()).charWidth('M');
             int x = place(settingsButton, toolbarLeft, height) + GAP;
             x = place(modeButton, x, height) + GAP;
             for (PathTool.DropdownButton dropdown : dropdowns)
@@ -711,7 +760,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             settingsButton.validate();
             modeButton.validate();
             dropdowns.forEach(Component::validate);
+            card.setVisible(getBrush() != null);
+            card.setBounds(new Rectangle(new Point(GAP, toolbarBottom() + GAP), card.getPreferredSize()));
             layoutOperationPanel();
+            if (picker.isVisible())
+                picker.setBounds(0, 0, getWidth(), getHeight());
             repaint();
         }
 
@@ -724,10 +777,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             return settingsButton.getY() + settingsButton.getHeight();
         }
 
-        /** Operation panels go below the brush info. */
+        /** Operation panels go below the brush card. */
         @Override
         protected int operationPanelTop() {
-            return toolbarBottom() + GAP + settingsButton.getHeight() + GAP;
+            return card.isVisible() ? card.getY() + card.getHeight() + GAP : toolbarBottom() + GAP;
         }
 
         @Override
@@ -739,10 +792,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         /** Mouse-transparent like the base overlay, except over the HUD controls. */
         @Override
         public boolean contains(int x, int y) {
-            if (operationPanelContains(x, y))
+            if (picker.isVisible() || operationPanelContains(x, y))
                 return true;
             for (Component control : getComponents())
-                if (control instanceof AbstractButton && control.isVisible() && control.getBounds().contains(x, y))
+                if ((control instanceof AbstractButton || control == card) && control.isVisible()
+                        && control.getBounds().contains(x, y))
                     return true;
             return false;
         }
@@ -756,7 +810,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                paintBrushInfo(g);
                 String header = header();
                 if (header != null)
                     paintHeader(g, header);
@@ -786,29 +839,14 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             }
         }
 
-        /**
-         * Radius and intensity of WorldPainter's brush, below the toolbar (display
-         * only).
-         */
-        private void paintBrushInfo(Graphics2D g) {
-            g.setFont(OverlayStyle.font(Font.PLAIN, 14f));
-            FontMetrics metrics = g.getFontMetrics();
-            String text = brushInfo();
-            int padding = 10, height = settingsButton.getHeight(), y = toolbarBottom() + GAP;
-            int width = metrics.stringWidth(text) + 2 * padding;
-            OverlayStyle.paintSurface(g, toolbarLeft, y, width, height, OverlayStyle.SURFACE);
-            g.setColor(OverlayStyle.TEXT_MUTED);
-            g.drawString(text, toolbarLeft + padding, y + (height - metrics.getHeight()) / 2 + metrics.getAscent());
-            brushInfoRight = toolbarLeft + width;
-        }
-
         /** Blender-like header box at the top centre, below the toolbar. */
         private void paintHeader(Graphics2D g, String text) {
             g.setFont(OverlayStyle.font(Font.BOLD, 16.5f));
             FontMetrics metrics = g.getFontMetrics();
             int padding = 8;
             int width = metrics.stringWidth(text) + 2 * padding, height = metrics.getHeight() + padding;
-            int x = Math.max((getWidth() - width) / 2, Math.max(brushInfoRight, operationPanelRight()) + GAP);
+            int x = Math.max((getWidth() - width) / 2,
+                    Math.max(card.getX() + card.getWidth(), operationPanelRight()) + GAP);
             int y = toolbarBottom() + GAP;
             OverlayStyle.paintSurface(g, x, y, width, height, OverlayStyle.SURFACE);
             g.setColor(OverlayStyle.TEXT);

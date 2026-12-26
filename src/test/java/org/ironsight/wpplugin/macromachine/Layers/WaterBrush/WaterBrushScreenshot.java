@@ -29,7 +29,7 @@ public final class WaterBrushScreenshot
             map.show(brush);
             // a stream of raised water left of the site, a flattened lake right of it
             for (int step = 0; step < 6; step++)
-                stroke(brush, site.x - 120 + step * 8, site.y - 30 + step * 6, 6);
+                stroke(brush, site.x - 85 + step * 8, site.y - 30 + step * 6, 6);
             brush.setMode(WaterBrush.Mode.FLATTEN);
             brush.setAutoTarget(false); // flatten to the set target, not the surface each stroke starts on
             brush.setTarget(WaterStroke.surfaceOrTerrain(world, site.x + 60, site.y) + 3);
@@ -37,7 +37,7 @@ public final class WaterBrushScreenshot
                 stroke(brush, site.x + 40 + step * 14, site.y + step * 4, 12);
             brush.setMode(WaterBrush.Mode.RAISE_LOWER);
             brush.clearMessage();
-            brush.hover(new Point(site.x - 100, site.y - 15));
+            brush.hover(new Point(site.x - 65, site.y - 15));
         });
         save(view, new File(out, "water-brush-raise-lower.png"));
         SwingUtilities.invokeAndWait(() -> {

@@ -1,0 +1,219 @@
+package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
+
+import java.awt.*;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
+import java.util.List;
+import java.util.function.Supplier;
+import javax.swing.ButtonGroup;
+import javax.swing.JPopupMenu;
+import javax.swing.JRadioButtonMenuItem;
+import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
+import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
+import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
+import org.pepsoft.worldpainter.brushes.Brush;
+
+/**
+ * The brush picker: a tile shows the brush from above, its strength from left
+ * to right through the centre, its name and folder. With custom brushes in
+ * several folders it can show one folder only.
+ */
+final class BrushPicker extends GridPicker
+{
+    private static final String ALL_FOLDERS = "All folders";
+    private static final Font FOLDER_FONT = OverlayStyle.font(Font.PLAIN, 12f);
+
+    private final Supplier<Brush> current;
+    private final Runnable close;
+    private final PathTool.DropdownButton folderButton = new PathTool.DropdownButton(ALL_FOLDERS);
+    private BrushLibrary library;
+    private List<BrushLibrary.Entry> entries = List.of();
+    /** Only brushes of this folder; null for all. */
+    private String folder;
+
+    BrushPicker(String name, Supplier<Brush> current, Runnable close) {
+        super(name, "Search brushes");
+        this.current = current;
+        this.close = close;
+        folderButton.setName(name + ".Folder");
+        folderButton.setToolTipText("Show the brushes of one folder");
+        OverlayStyle.button(folderButton);
+        folderButton.addActionListener(
+                event -> OverlayStyle.popup(folderMenu()).show(folderButton, 0, folderButton.getHeight()));
+        searchRow.add(folderButton);
+    }
+
+    /** False if the library has no brushes to show. */
+    boolean open(BrushLibrary library) {
+        this.library = library;
+        entries = library.brushes();
+        if (entries.isEmpty())
+            return false;
+        folderButton.setVisible(folders().size() > 1);
+        open(entries.stream().map(entry -> BrushPicture.name(entry.brush())).toList());
+        return true;
+    }
+
+    private List<String> folders() {
+        return entries.stream().map(BrushLibrary.Entry::folder).distinct().toList();
+    }
+
+    JPopupMenu folderMenu() {
+        var menu = new JPopupMenu();
+        var group = new ButtonGroup();
+        addFolder(menu, group, ALL_FOLDERS, null);
+        for (String choice : folders())
+            addFolder(menu, group, choice, choice);
+        return menu;
+    }
+
+    private void addFolder(JPopupMenu menu, ButtonGroup group, String text, String choice) {
+        var item = new JRadioButtonMenuItem(text, choice == null ? folder == null : choice.equals(folder));
+        item.addActionListener(event -> {
+            show(choice);
+            refilter();
+        });
+        group.add(item);
+        menu.add(item);
+    }
+
+    private void show(String folder) {
+        this.folder = folder;
+        folderButton.setContent(folder == null ? ALL_FOLDERS : folder, null);
+        setBounds(getBounds()); // the button's width changed
+    }
+
+    @Override
+    protected void resetFilters() {
+        show(null);
+    }
+
+    @Override
+    protected boolean matches(int index) {
+        return folder == null || folder.equals(entries.get(index).folder());
+    }
+
+    @Override
+    protected String searchText(int index) {
+        return super.searchText(index) + " " + entries.get(index).folder();
+    }
+
+    @Override
+    protected String title() {
+        return "Choose a brush";
+    }
+
+    @Override
+    protected String hint() {
+        return "For this and WorldPainter's other brush tools · click to select, double-click or Choose to use · Esc closes";
+    }
+
+    @Override
+    protected String nothingFound() {
+        return "No brush matches the search and folder";
+    }
+
+    @Override
+    protected int currentItem() {
+        Brush brush = BrushPicture.unrotated(current.get());
+        for (int i = 0; i < entries.size(); i++)
+            if (entries.get(i).brush() == brush)
+                return i;
+        return -1;
+    }
+
+    @Override
+    protected void choose(int index) {
+        library.select(entries.get(index).brush());
+        close();
+    }
+
+    @Override
+    protected void close() {
+        close.run();
+    }
+
+    // ---- tiles, shared with the brush card on the map ----
+
+    private static int profileHeight(int width) {
+        return width / 4;
+    }
+
+    /** The brush from above. */
+    static Rectangle pictureRect(Rectangle tile) {
+        return new Rectangle(tile.x + 8, tile.y + 8, tile.width - 16, tile.width - 16);
+    }
+
+    static int nameTop(Rectangle tile) {
+        return tile.y + 8 + tile.width - 16 + 6 + profileHeight(tile.width) + 6;
+    }
+
+    @Override
+    protected int tileHeight(int width, int nameLines) {
+        return nameTop(new Rectangle(width, 0)) + nameLines * getFontMetrics(nameFont()).getHeight()
+                + getFontMetrics(FOLDER_FONT).getHeight() + 8;
+    }
+
+    @Override
+    protected void paintTile(Graphics2D g, Rectangle tile, int index, List<String> nameLines, boolean selected,
+            boolean hovered) {
+        paintSurface(g, tile, selected, hovered);
+        BrushLibrary.Entry entry = entries.get(index);
+        paintBrush(g, tile, entry.brush(), this);
+        int y = paintName(g, tile, nameTop(tile), nameLines);
+        g.setFont(FOLDER_FONT);
+        g.setColor(muted());
+        var metrics = g.getFontMetrics();
+        g.drawString(clip(entry.folder(), metrics, tile.width - 16), tile.x + 8, y + metrics.getAscent());
+    }
+
+    /** The brush from above and its profile, turned as the brush is. */
+    void paintBrush(Graphics2D g, Rectangle tile, Brush brush, Component on) {
+        var area = pictureRect(tile);
+        var strip = new Rectangle(area.x, area.y + area.height + 6, area.width, profileHeight(tile.width));
+        g.setColor(bright() ? new Color(0, 0, 0, 14) : new Color(255, 255, 255, 10));
+        g.fill(OverlayStyle.rounded(area.x, area.y, area.width, area.height));
+        g.fill(OverlayStyle.rounded(strip.x, strip.y, strip.width, strip.height));
+        BrushPicture picture = BrushPicture.of(brush, on);
+        if (picture == null) {
+            g.setFont(FOLDER_FONT);
+            g.setColor(muted());
+            String text = "loading";
+            g.drawString(text, area.x + (area.width - g.getFontMetrics().stringWidth(text)) / 2,
+                    area.y + area.height / 2);
+            return;
+        }
+        int degrees = BrushPicture.degrees(brush);
+        Image image = picture.image(bright());
+        double scale = (double) area.width / image.getWidth(null);
+        var placed = AffineTransform.getTranslateInstance(area.x, area.y);
+        placed.rotate(Math.toRadians(degrees), area.width / 2.0, area.height / 2.0);
+        placed.scale(scale, scale);
+        var clipped = (Graphics2D) g.create();
+        try {
+            clipped.clip(area);
+            clipped.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            clipped.drawImage(image, placed, null);
+        } finally {
+            clipped.dispose();
+        }
+        double bottom = strip.y + strip.height - 3, height = strip.height - 6;
+        var line = new Path2D.Double();
+        for (int x = 0; x <= strip.width; x++) {
+            double y = bottom - height * picture.profile(2.0 * x / strip.width - 1, degrees);
+            if (x == 0)
+                line.moveTo(strip.x, y);
+            else
+                line.lineTo(strip.x + x, y);
+        }
+        var filled = new Path2D.Double(line);
+        filled.lineTo(strip.x + strip.width, bottom);
+        filled.lineTo(strip.x, bottom);
+        filled.closePath();
+        g.setColor(bright() ? new Color(94, 55, 175, 60) : OverlayStyle.ACCENT_SOFT);
+        g.fill(filled);
+        g.setColor(bright() ? OverlayStyle.INDIGO : OverlayStyle.ACCENT);
+        g.setStroke(new BasicStroke(1.5f));
+        g.draw(line);
+    }
+}

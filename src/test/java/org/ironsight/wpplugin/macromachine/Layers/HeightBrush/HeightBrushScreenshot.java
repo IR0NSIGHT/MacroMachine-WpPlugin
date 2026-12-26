@@ -12,7 +12,7 @@ import org.ironsight.wpplugin.macromachine.Layers.BrushTool.BrushScreenshotWorld
  * Development harness: the Height Brush's HUD on WorldPainter's own map view of
  * a default (Perlin noise) world, with a raised ridge, a flattened plateau and
  * a mountain. Writes PNGs of the HUD while raising and flattening, and of the
- * Mode and Tool Settings menus. Usage:
+ * Mode and Tool Settings menus, and of the brush picker. Usage:
  * {@code HeightBrushScreenshot <output dir>}.
  */
 public final class HeightBrushScreenshot
@@ -42,12 +42,12 @@ public final class HeightBrushScreenshot
             brush.setRadius(18);
             brush.setMode(HeightBrush.Mode.RAISE_LOWER);
             for (int step = 0; step < 6; step++) {
-                hold(brush, site.x - 120 + step * 8, site.y - 30 + step * 6, 9);
+                hold(brush, site.x - 85 + step * 8, site.y - 30 + step * 6, 9);
                 brush.finished();
             }
-            hold(brush, site.x - 72, site.y + 6, 6); // the running stroke shows its change
+            hold(brush, site.x - 37, site.y + 6, 6); // the running stroke shows its change
             brush.clearMessage();
-            brush.hover(new Point(site.x - 72, site.y + 6));
+            brush.hover(new Point(site.x - 37, site.y + 6));
         });
         SettledCapture.save(view, new File(out, "height-brush-raise-lower.png"));
         SwingUtilities.invokeAndWait(() -> {
@@ -63,6 +63,10 @@ public final class HeightBrushScreenshot
         });
         saveMenu(map, brush.modeMenu(), new File(out, "height-brush-mode-menu.png"));
         saveMenu(map, brush.settingsMenu(), new File(out, "height-brush-tool-settings.png"));
+        SwingUtilities.invokeAndWait(brush::openPicker);
+        SettledCapture.save(view, new File(out, "height-brush-picker.png"));
+        SwingUtilities.invokeAndWait(() -> brush.picker().brightToggle().doClick());
+        SettledCapture.save(view, new File(out, "height-brush-picker-bright.png"));
         System.exit(0);
     }
 

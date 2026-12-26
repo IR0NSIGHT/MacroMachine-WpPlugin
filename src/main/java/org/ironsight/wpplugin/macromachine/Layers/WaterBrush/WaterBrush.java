@@ -50,6 +50,8 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
                     "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Set to water / Set to lava: every position the brush leaves wet becomes that fluid"),
             new HelpItem("Tool Settings > Set default water level...",
                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
+            new HelpItem("Brush card (top left)",
+                    "The brush in use, from above and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
             new HelpItem("Settings",
                     "Mode, fluid type, target, depth and Auto stay when you switch tools, until WorldPainter closes"),

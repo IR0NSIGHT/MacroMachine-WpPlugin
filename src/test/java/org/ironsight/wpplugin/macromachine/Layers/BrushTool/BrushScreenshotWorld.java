@@ -1,10 +1,15 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
 import java.awt.Point;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.JFrame;
 import org.pepsoft.worldpainter.*;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.biomeschemes.CustomBiomeManager;
+import org.pepsoft.worldpainter.brushes.BitmapBrush;
+import org.pepsoft.worldpainter.brushes.Brush;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
 
 /**
@@ -53,8 +58,9 @@ public final class BrushScreenshotWorld
         frame.setVisible(true);
         view.setZoom(ZOOM);
         view.moveTo(site);
+        tool.setBrushLibrary(new PaletteBrushes(tool));
         tool.setView(view);
-        tool.setBrush(SymmetricBrush.COSINE_CIRCLE.clone());
+        tool.setBrush(SymmetricBrush.COSINE_CIRCLE);
         tool.setRadius(RADIUS); // as WorldPainter's radius control does
         tool.setLevel(0.5f);
         try {
@@ -67,6 +73,36 @@ public final class BrushScreenshotWorld
             view.removeMouseMotionListener(listener);
         for (var listener : view.getMouseListeners())
             view.removeMouseListener(listener);
+    }
+
+    /**
+     * WorldPainter's built-in brushes, in the order of its palette, and those in
+     * the sub folders of the directory in the system property {@code brushes}.
+     */
+    private record PaletteBrushes(BrushTool<?> tool, List<Entry> brushes) implements BrushLibrary {
+        PaletteBrushes(BrushTool<?> tool) {
+            this(tool, new ArrayList<>());
+            for (Brush brush : List.of(SymmetricBrush.SPIKE_CIRCLE, SymmetricBrush.SPIKE_SQUARE,
+                    bitmap("noise", "Noise"), SymmetricBrush.LINEAR_CIRCLE, SymmetricBrush.LINEAR_SQUARE,
+                    bitmap("cracked_earth", "Cracks"), SymmetricBrush.COSINE_CIRCLE, SymmetricBrush.COSINE_SQUARE,
+                    SymmetricBrush.CONSTANT_CIRCLE, SymmetricBrush.PLATEAU_CIRCLE, SymmetricBrush.PLATEAU_SQUARE,
+                    SymmetricBrush.CONSTANT_SQUARE, SymmetricBrush.DOME_CIRCLE, SymmetricBrush.DOME_SQUARE))
+                brushes.add(new Entry(brush, "WorldPainter"));
+            String custom = System.getProperty("brushes");
+            if (custom != null)
+                for (File folder : new File(custom).listFiles(File::isDirectory))
+                    for (File file : folder.listFiles((directory, name) -> name.endsWith(".png")))
+                        brushes.add(new Entry(new BitmapBrush(file), folder.getName()));
+        }
+
+        private static Brush bitmap(String file, String name) {
+            return new BitmapBrush(WorldPainter.class.getResourceAsStream("resources/brush_" + file + ".png"), name);
+        }
+
+        @Override
+        public void select(Brush brush) {
+            tool.setBrush(brush);
+        }
     }
 
     /**

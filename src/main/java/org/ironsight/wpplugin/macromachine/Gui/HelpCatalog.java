@@ -117,6 +117,8 @@ public enum HelpCatalog {
                                                                     "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Set to water / Set to lava: every position the brush leaves wet becomes that fluid"),
                                                             new HelpItem("Tool Settings > Set default water level...",
                                                                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
+                                                            new HelpItem("Brush card (top left)",
+                                                                    "The brush in use, from above and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
                                                             new HelpItem("Ctrl + Z",
                                                                     "Takes back a whole stroke: each stroke is one undo step"),
                                                             new HelpItem("Settings",
@@ -157,6 +159,9 @@ public enum HelpCatalog {
                                                                                             "The terrain height, how far the running stroke has moved it, the slope, and the water depth where there is water"),
                                                                                     new HelpItem("Edge of the map",
                                                                                             "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
+                                                                                    new HelpItem(
+                                                                                            "Brush card (top left)",
+                                                                                            "The brush in use, from above and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
                                                                                     new HelpItem("Ctrl + Z",
                                                                                             "Takes back a whole stroke: each stroke is one undo step"),
                                                                                     new HelpItem("Settings",

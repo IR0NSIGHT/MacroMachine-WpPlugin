@@ -49,6 +49,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                     "The terrain height, how far the running stroke has moved it, the slope, and the water depth where there is water"),
             new HelpItem("Edge of the map",
                     "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
+            new HelpItem("Brush card (top left)",
+                    "The brush in use, from above and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
             new HelpItem("Settings",
                     "Mode, target, Auto and the tool settings stay when you switch tools, until WorldPainter closes"));
