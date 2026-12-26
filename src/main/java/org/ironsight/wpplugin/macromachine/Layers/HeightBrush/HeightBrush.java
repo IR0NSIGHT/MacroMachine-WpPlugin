@@ -46,7 +46,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Tool Settings > Transform water",
                     "Raise/Lower only, off at first: water and lava move along with the terrain, so their depth stays the same and dry land stays dry. Off: the water surface stays where it is"),
             new HelpItem("Next to the mouse",
-                    "The terrain height, how far the running stroke has moved it, the slope, and the water depth where there is water"),
+                    "The terrain height, the most the running stroke has raised or lowered the terrain anywhere (Max), the slope, and the water depth where there is water"),
             new HelpItem("Edge of the map",
                     "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
             new HelpItem("Brush card (top left)",
@@ -381,15 +381,16 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     // ---- HUD texts ----
 
     /**
-     * What the mouse is over, as "Terrain 74.3 +5.0 Slope 12° Depth 3": the change
-     * only while a stroke runs, the depth only where there is water.
+     * What the mouse is over, as "Terrain 74.3 Max +5.0 Slope 12° Depth 3": the
+     * depth only where there is water. While a stroke runs, also its largest change
+     * anywhere, not only under the mouse.
      */
     @Override
     protected String readout(Dimension dimension, int x, int y) {
         var text = new StringBuilder("Terrain ").append(oneDecimal(dimension.getHeightAt(x, y)));
         if (stroke != null) {
-            float change = Math.round(stroke.changeAt(x, y) * 10) / 10f;
-            text.append("   ").append(change < 0 ? "-" : "+").append(oneDecimal(Math.abs(change)));
+            String up = "+" + oneDecimal(stroke.highest()), down = "-" + oneDecimal(Math.abs(stroke.lowest()));
+            text.append("   Max ").append(down.equals("-0.0") ? up : up.equals("+0.0") ? down : up + " / " + down);
         }
         // WorldPainter's slope compares with the neighbours, which the map's edge lacks
         if (Positions.onMap(dimension, x - 1, y - 1) && Positions.onMap(dimension, x + 1, y + 1)

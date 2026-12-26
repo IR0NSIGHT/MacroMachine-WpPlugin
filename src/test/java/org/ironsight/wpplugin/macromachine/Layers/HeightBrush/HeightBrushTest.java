@@ -399,11 +399,45 @@ class HeightBrushTest
                 brush.tick(60, 60, true, tick == 0, 1f);
         });
         String during = brush.readout(dimension, 60, 60);
-        assertTrue(during.startsWith("Terrain 69.3   -3.0   Slope "), during);
+        assertTrue(during.startsWith("Terrain 69.3   Max -3.0   Slope "), during);
         assertTrue(during.endsWith("Depth 11"), during);
         SwingUtilities.invokeAndWait(brush::finished);
-        assertFalse(brush.readout(dimension, 60, 60).contains("-3.0"));
+        assertFalse(brush.readout(dimension, 60, 60).contains("Max"));
         assertEquals("Terrain 70.0", brush.readout(dimension, 0, 0), "no slope at the map's edge, no depth on land");
+    }
+
+    @Test
+    void theReadoutShowsTheStrokesLargestChangeAnywhere() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (int tick = 0; tick < 5; tick++)
+                brush.tick(60, 60, false, tick == 0, 1f);
+            brush.tick(90, 60, false, false, 1f); // the drag goes on
+        });
+        assertEquals("Terrain 71.0   Max +5.0", brush.readout(dimension, 90, 60).split("   Slope")[0]);
+        assertEquals("Terrain 70.0   Max +5.0", brush.readout(dimension, 0, 0), "also where the stroke never was");
+        SwingUtilities.invokeAndWait(brush::finished);
+        stroke(30, 30, true, 1);
+        SwingUtilities.invokeAndWait(() -> brush.tick(30, 30, true, true, 1f));
+        assertTrue(brush.readout(dimension, 0, 0).endsWith("Max -1.0"), "the next stroke starts at 0");
+        SwingUtilities.invokeAndWait(brush::finished);
+    }
+
+    @Test
+    void aStrokeThatRaisesAndLowersShowsBoth() throws Exception {
+        for (int y = 0; y < SIZE; y++)
+            for (int x = 0; x < SIZE; x++)
+                dimension.setHeightAt(x, y, x < 60 ? 67f : 72f);
+        mode(HeightBrush.Mode.FLATTEN);
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setBrush(SymmetricBrush.CONSTANT_SQUARE.clone());
+            brush.setRadius(6);
+            brush.setLevel(1f);
+            brush.setAutoTarget(false);
+            brush.setTarget(70);
+            brush.tick(60, 60, false, true, 1f);
+        });
+        assertTrue(brush.readout(dimension, 0, 0).endsWith("Max +3.0 / -2.0"), brush.readout(dimension, 0, 0));
+        SwingUtilities.invokeAndWait(brush::finished);
     }
 
     @Test

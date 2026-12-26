@@ -55,6 +55,8 @@ final class TerrainStroke
     private TileState lastTile;
     private long lastKey;
     private boolean anyLookup;
+    /** The largest changes so far, up and down, in height steps. */
+    private int highest, lowest;
     /** Smooth's sums of heights and counts of positions, reused between ticks. */
     private double[] sums = {};
     private int[] counts = {};
@@ -102,10 +104,14 @@ final class TerrainStroke
         return tile == null ? Float.NaN : height(tile, x, y);
     }
 
-    /** How many blocks the stroke moved the terrain so far, as it is stored. */
-    float changeAt(int x, int y) {
-        TileState tile = tile(x, y);
-        return tile == null ? 0 : rounded(tile.change[index(x, y)]) / STEPS;
+    /** How far the stroke raised the terrain at most, in blocks; 0 if nowhere. */
+    float highest() {
+        return highest / STEPS;
+    }
+
+    /** How far the stroke lowered the terrain at most, in blocks: 0 or negative. */
+    float lowest() {
+        return lowest / STEPS;
     }
 
     /**
@@ -159,6 +165,8 @@ final class TerrainStroke
         int steps = rounded(tile.change[at]);
         if (steps != before) {
             dimension.setRawHeightAt(x, y, tile.startHeight[at] + steps);
+            highest = Math.max(highest, steps);
+            lowest = Math.min(lowest, steps);
             if (transformWater)
                 moveWater(tile, x, y, steps);
         }
