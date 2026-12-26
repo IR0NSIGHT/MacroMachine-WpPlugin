@@ -50,11 +50,11 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Edge of the map",
                     "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
             new HelpItem("Brush card (top left)",
-                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks, below 0 a hole); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("C / Contour (toolbar)",
                     "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows. Orange lines and a warning at the mouse: the radius is larger than the brush's image, so painted detail gets blurry"),
             new HelpItem("Tool > Trim brushes...",
-                    "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. It asks first, says how many files change, and keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
+                    "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. A panel says what it does; Run starts it. It keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
             new HelpItem("Settings",
                     "Mode, target, Auto and the tool settings stay when you switch tools, until WorldPainter closes"));
@@ -125,7 +125,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             Mountain takes the mountain back or digs a hole; Flatten and Smooth do nothing
             <li>Ctrl + left click picks the target (Flatten modes)
             <li>Tab cycles the modes
-            <li>Mode, target and Tool are on the map; the box at its bottom right lists the keys</ul>""");
+            <li>Mode, target and Tool are on the map; the box below the brush card lists the keys</ul>""");
 
     public HeightBrush() {
         super(NAME, "Raise, lower, flatten or smooth the terrain, or raise a mountain, with the brush",
@@ -209,9 +209,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         repaintHud(); // the readout drops the stroke's change
     }
 
-    /** As the Height tool: (2 x intensity)^2 blocks per tick. */
     private void raiseLower(Dimension dimension, int centreX, int centreY, boolean inverse, float dynamicLevel) {
-        float blocks = (float) Math.pow(dynamicLevel * getLevel() * 2, 2.0);
+        float blocks = raisedPerTick(dynamicLevel);
         float limit = inverse ? dimension.getMinHeight() : dimension.getMaxHeight() - 1;
         // the filter's heights are limits too, as for the Height tool
         if (getFilter() instanceof DefaultFilter filter) {

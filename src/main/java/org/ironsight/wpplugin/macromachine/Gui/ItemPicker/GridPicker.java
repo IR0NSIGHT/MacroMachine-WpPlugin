@@ -287,7 +287,7 @@ public abstract class GridPicker extends JComponent
      * For a text field on the picker: Esc closes the picker, typing stays in the
      * field.
      */
-    protected final void keepKeys(JTextField field) {
+    private void keepKeys(JTextField field) {
         field.addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent event) {

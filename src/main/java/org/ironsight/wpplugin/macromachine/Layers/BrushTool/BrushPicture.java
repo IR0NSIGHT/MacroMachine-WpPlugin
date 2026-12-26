@@ -150,6 +150,10 @@ final class BrushPicture
             return drawn;
         if (drawing.add(view))
             MAKER.execute(() -> {
+                if (peak != BrushPicker.peak()) { // the slider has moved on
+                    SwingUtilities.invokeLater(() -> drawing.remove(view));
+                    return;
+                }
                 Image made = draw(view);
                 SwingUtilities.invokeLater(() -> {
                     drawing.remove(view);
@@ -166,12 +170,14 @@ final class BrushPicture
 
     /**
      * The brush's contour lines for the map: every 10 blocks for a mountain
-     * {@code peak} blocks high, or further apart where they would run together.
+     * {@code signedPeak} blocks high, or further apart where they would run
+     * together.
      *
      * @param pixels
      *            how wide the brush is on the screen
      */
-    synchronized BrushContours.Lines contours(int peak, double pixels) {
+    synchronized BrushContours.Lines contours(int signedPeak, double pixels) {
+        int peak = Math.abs(signedPeak); // a hole has the lines of its mountain
         int interval = BrushMountain.CONTOUR;
         while (interval < peak && pixels / 2 * interval / peak < 4)
             interval *= 2;

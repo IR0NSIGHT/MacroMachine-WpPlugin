@@ -29,7 +29,7 @@ public final class WaterBrushScreenshot
             map.show(brush);
             // a stream of raised water left of the site, a flattened lake right of it
             for (int step = 0; step < 6; step++)
-                stroke(brush, site.x - 85 + step * 8, site.y - 30 + step * 6, 6);
+                stroke(brush, site.x - 85 + step * 8, site.y - 30 + step * 6, 3);
             brush.setMode(WaterBrush.Mode.FLATTEN);
             brush.setAutoTarget(false); // flatten to the set target, not the surface each stroke starts on
             brush.setTarget(WaterStroke.surfaceOrTerrain(world, site.x + 60, site.y) + 3);

@@ -51,11 +51,11 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
             new HelpItem("Tool > Set default water level...",
                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
             new HelpItem("Brush card (top left)",
-                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks, below 0 a hole); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("C / Contour (toolbar)",
                     "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows. Orange lines and a warning at the mouse: the radius is larger than the brush's image, so painted detail gets blurry"),
             new HelpItem("Tool > Trim brushes...",
-                    "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. It asks first, says how many files change, and keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
+                    "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. A panel says what it does; Run starts it. It keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
             new HelpItem("Settings",
                     "Mode, fluid type, target, depth and Auto stay when you switch tools, until WorldPainter closes"),
@@ -123,7 +123,7 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
             Flatten up/down lowers it to the target; Set depth removes the water
             <li>Ctrl + left click picks the target (Flatten modes) or the depth (Set depth)
             <li>Tab cycles Raise/Lower, Flatten, Flatten up/down and Set depth
-            <li>Mode, fluid, target and depth are on the map; the box at its bottom right lists the keys</ul>""");
+            <li>Mode, fluid, target and depth are on the map; the box below the brush card lists the keys</ul>""");
 
     public WaterBrush() {
         super(NAME, "Raise, lower, flatten or set the depth of water with the brush", "macromachine-water-brush",
@@ -190,9 +190,8 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
         try {
             int radius = getEffectiveRadius();
             if (mode() == Mode.RAISE_LOWER) {
-                // the Height tool's rate: (2 x intensity)^2 blocks per tick, from the surface
-                // under the cursor (like Raise Pyramid)
-                float blocks = (float) Math.pow(dynamicLevel * getLevel() * 2, 2.0);
+                // from the surface under the cursor, like Raise Pyramid
+                float blocks = raisedPerTick(dynamicLevel);
                 float level = stroke.raiseLowerLevel(centreX, centreY, blocks, inverse);
                 var direction = inverse ? Direction.DOWN : Direction.UP;
                 for (int x = centreX - radius; x <= centreX + radius; x++)

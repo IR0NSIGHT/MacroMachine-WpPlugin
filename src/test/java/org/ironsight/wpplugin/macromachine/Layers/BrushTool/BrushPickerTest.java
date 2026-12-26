@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import javax.swing.AbstractButton;
-import javax.swing.JSpinner;
+import javax.swing.JSlider;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
@@ -191,7 +191,7 @@ class BrushPickerTest
 
     @Test
     void theHeightOfThePicturesIsTheSameForBothBrushTools() throws Exception {
-        var height = (JSpinner) OperationPanel.find(tool.picker(), "HeightBrush.BrushPicker.Height");
+        var height = (JSlider) OperationPanel.find(tool.picker(), "HeightBrush.BrushPicker.Height");
         assertEquals(50, height.getValue());
         var other = new BrushPicker("Other", () -> ROUND, () -> {
         });
@@ -213,7 +213,7 @@ class BrushPickerTest
                     }
                 });
             });
-            assertEquals(120, ((JSpinner) OperationPanel.find(other, "Other.Height")).getValue());
+            assertEquals(120, ((JSlider) OperationPanel.find(other, "Other.Height")).getValue());
         } finally {
             SwingUtilities.invokeAndWait(() -> height.setValue(50));
         }
@@ -224,7 +224,7 @@ class BrushPickerTest
      */
     private int crossSectionHeight(int percent) throws Exception {
         var picker = (BrushPicker) tool.picker();
-        var height = (JSpinner) OperationPanel.find(picker, "HeightBrush.BrushPicker.Height");
+        var height = (JSlider) OperationPanel.find(picker, "HeightBrush.BrushPicker.Height");
         var tile = new Rectangle(0, 0, 300, 600);
         var image = new BufferedImage(300, 600, BufferedImage.TYPE_INT_ARGB);
         for (int i = 0; i < 100 && image.getRGB(150, 150) >>> 24 != 255; i++) { // made in the background
@@ -249,27 +249,10 @@ class BrushPickerTest
             assertEquals(50.0 * 284 / 255, at50, 2, "to scale: the brush is 255 blocks and 284 pixels wide");
             assertEquals(at50 * 0.4, crossSectionHeight(20), 2);
             assertTrue(crossSectionHeight(200) > at50, "narrower instead of out of the strip");
+            assertEquals(114 - at50, crossSectionHeight(-50), 3, "a hole goes down from the top of the strip");
         } finally {
             crossSectionHeight(50);
         }
-    }
-
-    @Test
-    void typingAHeightIsNoShortcutAndEscCloses() throws Exception {
-        var height = (JSpinner) OperationPanel.find(tool.picker(), "HeightBrush.BrushPicker.Height");
-        var field = ((JSpinner.DefaultEditor) height.getEditor()).getTextField();
-        var digit = new KeyEvent(field, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_8, '8');
-        SwingUtilities.invokeAndWait(() -> {
-            for (var listener : field.getKeyListeners())
-                listener.keyPressed(digit);
-        });
-        assertTrue(digit.isConsumed(), "8 would set WorldPainter's intensity");
-        SwingUtilities.invokeAndWait(() -> {
-            for (var listener : field.getKeyListeners())
-                listener.keyPressed(
-                        new KeyEvent(field, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED));
-        });
-        assertNull(tool.picker());
     }
 
     @Test

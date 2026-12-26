@@ -39,6 +39,15 @@ public final class OperationPanel
      */
     public static JPanel create(String namePrefix, String title, String description, JComponent controls,
             JComponent note, Runnable cancel, Runnable apply) {
+        return create(namePrefix, title, description, controls, note, cancel, "Apply", apply);
+    }
+
+    /**
+     * @param applyText
+     *            on the button that does it, instead of "Apply"
+     */
+    public static JPanel create(String namePrefix, String title, String description, JComponent controls,
+            JComponent note, Runnable cancel, String applyText, Runnable apply) {
         JPanel panel = new OverlayStyle.SurfacePanel(new BorderLayout(8, 8));
         panel.setName(namePrefix + ".OperationPanel");
         var heading = new JLabel(title);
@@ -61,7 +70,7 @@ public final class OperationPanel
         var cancelButton = OverlayStyle.button(new JButton("Cancel"));
         cancelButton.setName(namePrefix + ".OperationCancel");
         cancelButton.addActionListener(event -> cancel.run());
-        var applyButton = OverlayStyle.primaryButton(new JButton("Apply"));
+        var applyButton = OverlayStyle.primaryButton(new JButton(applyText));
         applyButton.setName(namePrefix + ".OperationApply");
         applyButton.addActionListener(event -> apply.run());
         buttons.add(cancelButton);

@@ -41,12 +41,12 @@ public class WaterBrushAnnouncement
                 t[x] += 6; // an island the mound covers
             before[x] = t[x] < 70 ? 70 : DRY;
         }
-        int cursor = 15, radius = 13, ticks = 8;
+        int cursor = 15, radius = 13, ticks = 4;
         double[] surface = new double[N];
         for (int x = 0; x < N; x++)
             surface[x] = before[x] != DRY ? before[x] : t[x];
         for (int tick = 0; tick < ticks; tick++) {
-            double level = surface[cursor] + 1;
+            double level = surface[cursor] + 2;
             for (int x = cursor - radius; x <= cursor + radius; x++) {
                 double strength = (Math.cos(Math.PI * Math.abs(x - cursor) / radius) + 1) / 2;
                 if (level > surface[x])
@@ -62,7 +62,7 @@ public class WaterBrushAnnouncement
                         + "positions toward that level, weighted by the brush, so holding the button piles the "
                         + "water up under the brush centre.",
                 t, t, before, after, cursor, cursor - radius, cursor + radius, null,
-                List.of(new Note(cursor, "+1 per tick", true)), new int[0]);
+                List.of(new Note(cursor, "+2 per tick", true)), new int[0]);
     }
 
     static int[] twoPonds() {

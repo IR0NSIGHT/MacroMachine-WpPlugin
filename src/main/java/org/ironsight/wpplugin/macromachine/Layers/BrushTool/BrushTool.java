@@ -16,8 +16,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
+import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.LucideIcons;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.NumericInput;
@@ -169,6 +171,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         contourButton.addActionListener(event -> setContour(contourButton.isSelected()));
         for (AbstractButton button : List.of(settingsButton, modeButton, contourButton, valueButton, autoButton))
             addToHud(button);
+        enlarge(modeButton);
         contourButton.setSelectedIcon(LucideIcons.icon("eye", 16, OverlayStyle.ON_ACCENT));
         showValue();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this);
@@ -224,6 +227,15 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         overlay.add(button);
     }
 
+    /** Half as large again as the others: the mode is what the brush does. */
+    private static void enlarge(AbstractButton button) {
+        Font font = button.getFont().deriveFont(button.getFont().getSize2D() * 1.5f);
+        button.setFont(font);
+        for (Component label : button.getComponents())
+            label.setFont(font);
+        button.setBorder(new EmptyBorder(8, 18, 8, 18));
+    }
+
     private static void opens(PathTool.DropdownButton button, java.util.function.Supplier<JPopupMenu> menu) {
         button.addActionListener(event -> {
             if (button.isShowing())
@@ -244,6 +256,15 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     public final boolean contour() {
         return contourButton.isSelected();
+    }
+
+    /**
+     * How many blocks Raise/Lower moves per tick at the brush's centre: 8 at full
+     * intensity, twice as fast as WorldPainter's Height tool.
+     */
+    protected final float raisedPerTick(float dynamicLevel) {
+        float intensity = dynamicLevel * getLevel();
+        return 8 * intensity * intensity;
     }
 
     // ---- the flatten target ----
@@ -404,10 +425,26 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         return picker.isVisible() ? picker : null;
     }
 
-    private void trimBrushes() {
-        Set<Path> trimmed = TrimBrushes.run(window());
-        if (!trimmed.isEmpty())
-            brushImagesChanged(trimmed);
+    /** Says what trimming does; only Run changes files. */
+    final void openTrimBrushes() {
+        Runnable run = () -> {
+            closeOperation();
+            Set<Path> trimmed = TrimBrushes.run(window());
+            if (!trimmed.isEmpty())
+                brushImagesChanged(trimmed);
+        };
+        var effect = OverlayStyle.label(
+                new JLabel("<html><div style='width:240px'>A trimmed brush paints larger at the "
+                        + "same radius. Its shape stays: a brush longer than wide keeps some empty edge.</div></html>"),
+                true);
+        effect.setFont(OverlayStyle.font(Font.PLAIN, 13f));
+        var warning = new JLabel("<html><div style='width:240px'>This changes the image files in WorldPainter's folder "
+                + "\"brushes\". The originals are copied to \"brush backups\" beside it first.</div></html>");
+        warning.setForeground(OverlayStyle.WARNING);
+        warning.setFont(OverlayStyle.font(Font.PLAIN, 13f));
+        openOperation(OperationPanel.create(componentName("TrimBrushes"), "Trim brushes",
+                "Cuts the empty edges off all your custom brushes (PNG), so that a brush fills its radius.", effect,
+                warning, this::closeOperation, "Run", run), null, run);
     }
 
     /** Paints and shows the brushes as their image files are now. */
@@ -454,7 +491,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         var menu = new JPopupMenu();
         addSettings(menu);
         menu.addSeparator();
-        JMenuItem trim = item("Trim brushes...", componentName("TrimBrushes"), true, null, this::trimBrushes);
+        JMenuItem trim = item("Trim brushes...", componentName("TrimBrushes"), true, null, this::openTrimBrushes);
         trim.setToolTipText("Cuts the empty edges off your custom brushes' image files, so a brush fills its radius");
         menu.add(trim);
         menu.addSeparator();
@@ -490,7 +527,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      * Shows an operation panel below the toolbar.
      *
      * @param number
-     *            what typing a number over the map sets while the panel is open
+     *            what typing a number over the map sets while the panel is open, or
+     *            null
      */
     protected final void openOperation(JPanel panel, TypedNumber number, Runnable apply) {
         closeOperation();
@@ -673,8 +711,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     }
 
     /**
-     * How to use the tool right now, one line per action: the explanation at the
-     * bottom right.
+     * How to use the tool right now, one line per action: the explanation below the
+     * brush card.
      */
     public final List<String> explanation() {
         if (typing != null) {
@@ -686,7 +724,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     "Esc: restore " + (typedNumber.unit().isEmpty() ? typedNumber.noun() + " " : "") + before);
         }
         if (operationPanel != null)
-            return List.of("Type a number: " + panelNumber.noun(), "Enter: apply · Esc: cancel");
+            return panelNumber == null
+                    ? List.of("Enter: run · Esc: cancel")
+                    : List.of("Type a number: " + panelNumber.noun(), "Enter: apply · Esc: cancel");
         var lines = new ArrayList<>(modeExplanation());
         if (modeNumber() != null)
             lines.add("Type a number: " + modeNumber().noun() + " · Ctrl + left click: pick it");
@@ -831,19 +871,18 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         }
 
         private void layoutToolbar() {
-            int height = settingsButton.getPreferredSize().height;
             // two characters in from the left: WorldPainter draws an icon in the view's
             // top left corner
-            int toolbarLeft = GAP + 2 * settingsButton.getFontMetrics(settingsButton.getFont()).charWidth('M');
-            int x = place(settingsButton, toolbarLeft, height) + GAP;
-            x = place(modeButton, x, height) + GAP;
+            int x = GAP + 2 * settingsButton.getFontMetrics(settingsButton.getFont()).charWidth('M');
+            x = place(modeButton, x) + GAP;
+            x = place(settingsButton, x) + GAP;
             for (PathTool.DropdownButton dropdown : dropdowns)
-                x = place(dropdown, x, height) + GAP;
-            x = place(contourButton, x, height) + GAP;
+                x = place(dropdown, x) + GAP;
+            x = place(contourButton, x) + GAP;
             if (valueButton.isVisible())
-                x = place(valueButton, x, height) + PAIR_GAP;
+                x = place(valueButton, x) + PAIR_GAP;
             if (autoButton.isVisible())
-                place(autoButton, x, height);
+                place(autoButton, x);
             settingsButton.validate();
             modeButton.validate();
             dropdowns.forEach(Component::validate);
@@ -855,13 +894,16 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             repaint();
         }
 
-        private int place(JComponent control, int x, int height) {
-            control.setBounds(x, GAP, control.getPreferredSize().width, height);
+        /** In the middle of the toolbar, which is as high as the mode button. */
+        private int place(JComponent control, int x) {
+            var size = control.getPreferredSize();
+            int height = control == modeButton ? size.height : settingsButton.getPreferredSize().height;
+            control.setBounds(x, GAP + (modeButton.getPreferredSize().height - height) / 2, size.width, height);
             return x + control.getWidth();
         }
 
         int toolbarBottom() {
-            return settingsButton.getY() + settingsButton.getHeight();
+            return modeButton.getY() + modeButton.getHeight();
         }
 
         /** Operation panels go below the brush card. */
@@ -1013,23 +1055,22 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             return image;
         }
 
-        /** One box at the bottom right, its lines right-aligned. */
+        /**
+         * How to use the tool, in a box below the brush card, or below the open
+         * operation panel.
+         */
         private void paintExplanation(Graphics2D g, List<String> lines) {
             g.setFont(OverlayStyle.font(Font.PLAIN, 14f));
             FontMetrics metrics = g.getFontMetrics();
             int padding = 8, lineHeight = metrics.getHeight();
             int width = lines.stream().mapToInt(metrics::stringWidth).max().orElse(0) + 2 * padding;
-            int height = lines.size() * lineHeight + padding;
-            int x = getWidth() - width - GAP, y = getHeight() - height - GAP;
-            // fading messages (mode switched, target picked) stay above the box
-            setBottomReserve(height + 2 * GAP);
-            OverlayStyle.paintSurface(g, x, y, width, height, OverlayStyle.SURFACE);
+            int y = operationPanel == null
+                    ? operationPanelTop()
+                    : operationPanel.getY() + operationPanel.getHeight() + GAP;
+            OverlayStyle.paintSurface(g, GAP, y, width, lines.size() * lineHeight + padding, OverlayStyle.SURFACE);
             g.setColor(OverlayStyle.TEXT);
-            for (int i = 0; i < lines.size(); i++) {
-                String line = lines.get(i);
-                g.drawString(line, x + width - padding - metrics.stringWidth(line),
-                        y + padding / 2 + i * lineHeight + metrics.getAscent());
-            }
+            for (int i = 0; i < lines.size(); i++)
+                g.drawString(lines.get(i), GAP + padding, y + padding / 2 + i * lineHeight + metrics.getAscent());
         }
 
         /** Blender-like header box at the top centre, below the toolbar. */

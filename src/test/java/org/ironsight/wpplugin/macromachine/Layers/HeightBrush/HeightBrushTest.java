@@ -22,10 +22,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.pepsoft.worldpainter.DefaultPlugin;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.Terrain;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
+import org.pepsoft.worldpainter.operations.MouseOrTabletOperation;
 import org.pepsoft.worldpainter.layers.FloodWithLava;
 import org.pepsoft.worldpainter.panels.DefaultFilter;
 
@@ -51,7 +53,7 @@ class HeightBrushTest
             brush.setView(view);
             brush.setBrush(SymmetricBrush.COSINE_CIRCLE.clone());
             brush.setRadius(6);
-            brush.setLevel(0.5f); // one block per tick at the brush's centre
+            brush.setLevel(0.5f); // at the brush's centre 2 blocks per tick, 1 in Mountain
             setActive(true);
             brush.hover(new Point(60, 60));
         });
@@ -111,7 +113,7 @@ class HeightBrushTest
     /** Weak and strong brushes, in the middle, on the edge and off the map. */
     @ParameterizedTest
     @CsvSource({"0.01,60,60,false", "0.03,60,60,true", "0.1,60,60,false", "0.37,60,60,true", "0.5,1,60,true",
-            "0.37,-4,60,true", "0.7,60,60,false"})
+            "0.37,-4,60,true", "0.5,60,60,false"})
     void raisingAndThenLoweringForFiveSecondsRestoresTheTerrain(float intensity, int x, int y, boolean transformWater)
             throws Exception {
         hills();
@@ -138,8 +140,8 @@ class HeightBrushTest
         dimension.setHeightAt(61, 60, 73.5f);
         SwingUtilities.invokeAndWait(() -> brush.setBrush(SymmetricBrush.CONSTANT_SQUARE.clone()));
         stroke(60, 60, false, 5);
-        assertEquals(75f, dimension.getHeightAt(60, 60));
-        assertEquals(78.5f, dimension.getHeightAt(61, 60), "raised from its own height");
+        assertEquals(80f, dimension.getHeightAt(60, 60), "2 blocks per tick, twice WorldPainter's Height tool");
+        assertEquals(83.5f, dimension.getHeightAt(61, 60), "raised from its own height");
     }
 
     @Test
@@ -165,9 +167,9 @@ class HeightBrushTest
     @Test
     void theWaterSurfaceStaysUnlessWaterIsTransformed() throws Exception {
         dimension.setWaterLevelAt(60, 60, 75);
-        stroke(60, 60, false, 2);
+        stroke(60, 60, false, 1);
         assertEquals(75, dimension.getWaterLevelAt(60, 60), "three deep now");
-        stroke(60, 60, true, 12); // to 60, below the stored level of 62 around the lake
+        stroke(60, 60, true, 6); // to 60, below the stored level of 62 around the lake
         assertTrue(Positions.isWet(dimension, 61, 60), "land lowered below its water level floods");
     }
 
@@ -176,7 +178,7 @@ class HeightBrushTest
         dimension.setWaterLevelAt(60, 60, 75);
         dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, 60, 60, true);
         SwingUtilities.invokeAndWait(() -> brush.setTransformWater(true));
-        stroke(60, 60, true, 12);
+        stroke(60, 60, true, 6);
         assertEquals(58f, dimension.getHeightAt(60, 60));
         assertEquals(63, dimension.getWaterLevelAt(60, 60), "still five deep");
         assertTrue(dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, 60, 60), "lava moves along as lava");
@@ -228,6 +230,27 @@ class HeightBrushTest
         assertEquals(TERRAIN, dimension.getHeightAt(4, 60), "beyond the brush");
         SwingUtilities.invokeAndWait(() -> brush.tick(20, 60, false, false, 1f));
         assertEquals(42f, dimension.getHeightAt(20, 60), "dragged onto the map the stroke keeps its target");
+    }
+
+    /**
+     * As WorldPainter's timer runs a press with Ctrl held, in both Flatten modes.
+     */
+    @ParameterizedTest
+    @EnumSource(value = HeightBrush.Mode.class, names = {"FLATTEN", "FLATTEN_UP_DOWN"})
+    void ctrlClickPicksTheTargetForTheNextStrokes(HeightBrush.Mode mode) throws Exception {
+        dimension.setHeightAt(20, 20, 84.25f);
+        mode(mode);
+        var ctrlDown = MouseOrTabletOperation.class.getDeclaredField("ctrlDown");
+        ctrlDown.setAccessible(true);
+        ctrlDown.set(brush, true);
+        stroke(20, 20, false, 5);
+        ctrlDown.set(brush, false);
+        assertEquals(84.25f, brush.target());
+        assertFalse(brush.autoTarget(), "the next stroke keeps it");
+        assertEquals(TERRAIN, dimension.getHeightAt(21, 20), "picking paints nothing");
+        SwingUtilities.invokeAndWait(() -> brush.setLevel(1f));
+        stroke(60, 60, false, 5);
+        assertEquals(84.25f, dimension.getHeightAt(60, 60), 0.01f);
     }
 
     @Test
@@ -399,8 +422,8 @@ class HeightBrushTest
                 brush.tick(60, 60, true, tick == 0, 1f);
         });
         String during = brush.readout(dimension, 60, 60);
-        assertTrue(during.startsWith("Terrain 69.3   Max -3.0   Slope "), during);
-        assertTrue(during.endsWith("Depth 11"), during);
+        assertTrue(during.startsWith("Terrain 66.3   Max -6.0   Slope "), during);
+        assertTrue(during.endsWith("Depth 14"), during);
         SwingUtilities.invokeAndWait(brush::finished);
         assertFalse(brush.readout(dimension, 60, 60).contains("Max"));
         assertEquals("Terrain 70.0", brush.readout(dimension, 0, 0), "no slope at the map's edge, no depth on land");
@@ -413,12 +436,12 @@ class HeightBrushTest
                 brush.tick(60, 60, false, tick == 0, 1f);
             brush.tick(90, 60, false, false, 1f); // the drag goes on
         });
-        assertEquals("Terrain 71.0   Max +5.0", brush.readout(dimension, 90, 60).split("   Slope")[0]);
-        assertEquals("Terrain 70.0   Max +5.0", brush.readout(dimension, 0, 0), "also where the stroke never was");
+        assertEquals("Terrain 72.0   Max +10.0", brush.readout(dimension, 90, 60).split("   Slope")[0]);
+        assertEquals("Terrain 70.0   Max +10.0", brush.readout(dimension, 0, 0), "also where the stroke never was");
         SwingUtilities.invokeAndWait(brush::finished);
         stroke(30, 30, true, 1);
         SwingUtilities.invokeAndWait(() -> brush.tick(30, 30, true, true, 1f));
-        assertTrue(brush.readout(dimension, 0, 0).endsWith("Max -1.0"), "the next stroke starts at 0");
+        assertTrue(brush.readout(dimension, 0, 0).endsWith("Max -2.0"), "the next stroke starts at 0");
         SwingUtilities.invokeAndWait(brush::finished);
     }
 

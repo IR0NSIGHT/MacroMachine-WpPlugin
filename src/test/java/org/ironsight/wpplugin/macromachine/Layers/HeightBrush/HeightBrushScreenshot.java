@@ -42,10 +42,10 @@ public final class HeightBrushScreenshot
             brush.setRadius(18);
             brush.setMode(HeightBrush.Mode.RAISE_LOWER);
             for (int step = 0; step < 6; step++) {
-                hold(brush, site.x - 85 + step * 8, site.y - 30 + step * 6, 9);
+                hold(brush, site.x - 85 + step * 8, site.y - 30 + step * 6, 5);
                 brush.finished();
             }
-            hold(brush, site.x - 37, site.y + 6, 6); // the running stroke shows its change
+            hold(brush, site.x - 37, site.y + 6, 3); // the running stroke shows its change
             brush.clearMessage();
             brush.hover(new Point(site.x - 37, site.y + 6));
         });

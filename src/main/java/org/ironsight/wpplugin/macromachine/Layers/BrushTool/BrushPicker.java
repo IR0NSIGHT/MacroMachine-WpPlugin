@@ -5,11 +5,11 @@ import java.awt.geom.Path2D;
 import java.util.List;
 import java.util.function.Supplier;
 import javax.swing.ButtonGroup;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
-import javax.swing.JSpinner;
-import javax.swing.SpinnerNumberModel;
+import javax.swing.JSlider;
 import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
@@ -28,10 +28,10 @@ final class BrushPicker extends GridPicker
     private static final Font FOLDER_FONT = OverlayStyle.font(Font.PLAIN, 12f);
 
     /**
-     * How high the brushes are drawn, in blocks (100% is 100 blocks); for both
-     * brush tools.
+     * How high the brushes are drawn, in blocks (100% is 100 blocks), negative as
+     * holes; for both brush tools.
      */
-    private static int peak = 50;
+    private static volatile int peak = 50;
 
     /**
      * How the picker looked when it was closed, until WorldPainter closes; for both
@@ -42,8 +42,8 @@ final class BrushPicker extends GridPicker
 
     private static State state = new State(null, "", 0, false);
 
-    private final JSpinner heightField = new JSpinner(new SpinnerNumberModel(peak, 10, 200, 10));
-    private final JLabel heightLabel = new JLabel("Height"), percentLabel = new JLabel("%");
+    private final JSlider heightSlider = new JSlider(-200, 200, peak);
+    private final JLabel heightLabel = new JLabel("Height"), heightValue = new JLabel();
     private final Supplier<Brush> current;
     private final Runnable close;
     private final PathTool.DropdownButton folderButton = new PathTool.DropdownButton(ALL_FOLDERS);
@@ -62,26 +62,36 @@ final class BrushPicker extends GridPicker
         folderButton.addActionListener(
                 event -> OverlayStyle.popup(folderMenu()).show(folderButton, 0, folderButton.getHeight()));
         searchRow.add(folderButton);
-        heightField.setName(name + ".Height");
-        heightField.setToolTipText(
-                "How high the brushes are drawn: 100% is 100 blocks, with a line every 10. Does not change how they paint");
-        OverlayStyle.spinner(heightField);
-        var text = ((JSpinner.DefaultEditor) heightField.getEditor()).getTextField();
-        text.setColumns(3);
-        keepKeys(text);
-        heightField.addChangeListener(event -> {
-            peak = (int) heightField.getValue();
+        heightSlider.setName(name + ".Height");
+        OverlayStyle.slider(heightSlider);
+        heightSlider.setPreferredSize(new Dimension(180, 24));
+        for (JComponent part : List.of(heightLabel, heightSlider, heightValue))
+            part.setToolTipText("<html>Only changes how the brushes look here, not how they paint.<br>"
+                    + "100% draws them 100 blocks high, with a line every 10 blocks; below 0 as a hole.</html>");
+        OverlayStyle.label(heightLabel, false);
+        OverlayStyle.label(heightValue, false);
+        heightValue.setText("-200%"); // room for the widest text
+        var widest = heightValue.getPreferredSize();
+        heightValue.setPreferredSize(new Dimension(widest.width + 8, widest.height));
+        heightValue.setText(peak + "%");
+        heightSlider.addChangeListener(event -> {
+            int height = Math.round(heightSlider.getValue() / 10f) * 10;
+            heightValue.setText(height + "%");
+            if (height == peak)
+                return;
+            peak = height;
             repaint();
         });
-        headerRow.add(OverlayStyle.label(heightLabel, false));
-        headerRow.add(heightField);
-        headerRow.add(OverlayStyle.label(percentLabel, false));
+        headerRow.add(heightLabel);
+        headerRow.add(heightSlider);
+        headerRow.add(heightValue);
     }
 
     @Override
     protected void brightChanged() {
         heightLabel.setForeground(text());
-        percentLabel.setForeground(text());
+        heightValue.setForeground(text());
+        heightSlider.setForeground(bright() ? OverlayStyle.INDIGO : OverlayStyle.ACCENT);
         super.brightChanged();
     }
 
@@ -96,7 +106,7 @@ final class BrushPicker extends GridPicker
         entries = library.brushes();
         if (entries.isEmpty())
             return false;
-        heightField.setValue(peak); // the other brush tool may have changed it
+        heightSlider.setValue(peak); // the other brush tool may have changed it
         folderButton.setVisible(folders().size() > 1);
         brightToggle().setSelected(state.bright);
         open(entries.stream().map(entry -> BrushPicture.name(entry.brush())).toList(), state.searched, state.scrolled);
@@ -248,21 +258,22 @@ final class BrushPicker extends GridPicker
      * says.
      */
     private void paintCrossSection(Graphics2D g, Rectangle strip, BrushPicture picture, int degrees) {
-        double bottom = strip.y + strip.height - 3;
+        double ground = peak < 0 ? strip.y + 3 : strip.y + strip.height - 3;
         // pixels per block: the brush over the whole width, or smaller for a high peak
-        double scale = Math.min((double) strip.width / BrushPicture.SIZE, (strip.height - 6.0) / peak);
+        double scale = Math.min((double) strip.width / BrushPicture.SIZE,
+                (strip.height - 6.0) / Math.max(Math.abs(peak), 1));
         double reach = strip.width / (scale * BrushPicture.SIZE); // of the strip, in brush radiuses
         var line = new Path2D.Double();
         for (int x = 0; x <= strip.width; x++) {
-            double y = bottom - scale * peak * picture.profile((2.0 * x / strip.width - 1) * reach, degrees);
+            double y = ground - scale * peak * picture.profile((2.0 * x / strip.width - 1) * reach, degrees);
             if (x == 0)
                 line.moveTo(strip.x, y);
             else
                 line.lineTo(strip.x + x, y);
         }
         var filled = new Path2D.Double(line);
-        filled.lineTo(strip.x + strip.width, bottom);
-        filled.lineTo(strip.x, bottom);
+        filled.lineTo(strip.x + strip.width, ground);
+        filled.lineTo(strip.x, ground);
         filled.closePath();
         g.setColor(bright() ? new Color(94, 55, 175, 60) : OverlayStyle.ACCENT_SOFT);
         g.fill(filled);
