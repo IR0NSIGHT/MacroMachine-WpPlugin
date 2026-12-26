@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Component;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.event.InputEvent;
+import java.awt.image.BufferedImage;
 import java.awt.event.KeyEvent;
 import java.util.Arrays;
 import javax.swing.SwingUtilities;
@@ -422,5 +424,58 @@ class HeightBrushTest
                 brush.dispatchKeyEvent(new KeyEvent(view, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, key));
             }
         });
+    }
+
+    // ---- the brush's lines at the mouse ----
+
+    /** How much the lines change a black map at most, 0 to 255. */
+    private int lineBrightness() throws Exception {
+        var brightness = new int[1];
+        for (int tries = 0; tries < 3; tries++) { // the brush is read in the background
+            SwingUtilities.invokeAndWait(() -> {
+                var image = new BufferedImage(900, 700, BufferedImage.TYPE_INT_RGB);
+                view.getComponent(0).paint(image.createGraphics());
+                Point at = view.worldToView(60, 60);
+                brightness[0] = 0;
+                for (int y = at.y - 45; y <= at.y; y++)
+                    for (int x = at.x - 45; x <= at.x + 45; x++)
+                        brightness[0] = Math.max(brightness[0], image.getRGB(x, y) >> 8 & 0xFF);
+            });
+            Thread.sleep(150);
+        }
+        return brightness[0];
+    }
+
+    @Test
+    void theContourIsOnDimsWhilePaintingAndCHidesIt() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            view.setSize(900, 700);
+            view.moveTo(new Point(60, 60));
+            brush.setRadius(40);
+            brush.clearMessage();
+        });
+        int full = lineBrightness();
+        assertTrue(full > 150, "on at first: " + full);
+        SwingUtilities.invokeAndWait(() -> brush.tick(60, 60, false, true, 1f));
+        assertEquals(full * 0.25, lineBrightness(), 4, "a quarter while painting");
+        SwingUtilities.invokeAndWait(brush::finished);
+        assertEquals(full, lineBrightness(), "and back");
+        pressC();
+        assertEquals(0, lineBrightness(), "C hides it");
+        assertTrue(brush.explanation().getLast().endsWith("C: show contour"));
+        pressC();
+        assertEquals(full, lineBrightness(), "and shows it again");
+    }
+
+    private void pressC() throws Exception {
+        SwingUtilities.invokeAndWait(() -> assertTrue(
+                brush.dispatchKeyEvent(new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_C, 'c'))));
+    }
+
+    @Test
+    void ctrlCStaysWithWorldPainter() throws Exception {
+        SwingUtilities.invokeAndWait(() -> assertFalse(brush.dispatchKeyEvent(
+                new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_C, 'c'))));
+        assertTrue(brush.contour());
     }
 }

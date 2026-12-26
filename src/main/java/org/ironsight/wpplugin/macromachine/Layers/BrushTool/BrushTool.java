@@ -17,6 +17,7 @@ import javax.swing.*;
 import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
+import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.LucideIcons;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.NumericInput;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
 import org.pepsoft.worldpainter.Dimension;
@@ -85,6 +86,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      */
     private final JButton valueButton = new JButton();
     private final JToggleButton autoButton = new JToggleButton("Auto");
+    /** Shows the brush's lines at the mouse. */
+    private final JToggleButton contourButton = new JToggleButton("Contour",
+            LucideIcons.icon("eye", 16, OverlayStyle.TEXT), true);
     private BrushLibrary library = new WorldPainterBrushes();
     private final BrushPicker picker;
     private final BrushCard card;
@@ -158,8 +162,12 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         autoButton.addActionListener(event -> overlay.repaint());
         valueButton.setName(componentName("Target"));
         valueButton.addActionListener(event -> typeValue());
-        for (AbstractButton button : List.of(settingsButton, modeButton, valueButton, autoButton))
+        contourButton.setName(componentName("Contour"));
+        contourButton.setToolTipText("The brush's contour lines at the mouse, where it will paint (C)");
+        contourButton.addActionListener(event -> setContour(contourButton.isSelected()));
+        for (AbstractButton button : List.of(settingsButton, modeButton, contourButton, valueButton, autoButton))
             addToHud(button);
+        contourButton.setSelectedIcon(LucideIcons.icon("eye", 16, OverlayStyle.ON_ACCENT));
         showValue();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this);
     }
@@ -179,6 +187,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     /** The flatten target when the tool first meets a dimension. */
     protected abstract float initialTarget(Dimension dimension);
+
+    /** A stroke is running: the brush's lines dim, so the terrain shows. */
+    protected abstract boolean painting();
 
     /** The number the current mode works with, or null if it has none. */
     protected TypedNumber modeNumber() {
@@ -221,6 +232,16 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** Names of Swing components start with the tool: "WaterBrush.ModeMenu". */
     protected final String componentName(String part) {
         return getName().replace(" ", "") + "." + part;
+    }
+
+    /** Whether the brush's contour lines follow the mouse. */
+    public final void setContour(boolean shown) {
+        contourButton.setSelected(shown);
+        overlay.repaint();
+    }
+
+    public final boolean contour() {
+        return contourButton.isSelected();
     }
 
     // ---- the flatten target ----
@@ -528,6 +549,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             setMode(nextMode());
             return true;
         }
+        // WorldPainter has no shortcut on C alone
+        if (code == KeyEvent.VK_C && !event.isShiftDown()) {
+            setContour(!contour());
+            return true;
+        }
         return false;
     }
 
@@ -642,7 +668,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         var lines = new ArrayList<>(modeExplanation());
         if (modeNumber() != null)
             lines.add("Type a number: " + modeNumber().noun() + " · Ctrl + left click: pick it");
-        lines.add("Tab: " + nextMode().title());
+        lines.add("Tab: " + nextMode().title() + " · C: " + (contour() ? "hide" : "show") + " contour");
         return lines;
     }
 
@@ -732,6 +758,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         /** Between buttons that belong together (the target and Auto). */
         private static final int PAIR_GAP = 4;
 
+        /** Of the brush's lines during a stroke. */
+        private static final float PAINTING_OPACITY = 0.25f;
         /** Wider brushes are drawn anew on every mouse move, not kept as an image. */
         private static final int MAX_STAMP = 2000;
 
@@ -771,6 +799,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             x = place(modeButton, x, height) + GAP;
             for (PathTool.DropdownButton dropdown : dropdowns)
                 x = place(dropdown, x, height) + GAP;
+            x = place(contourButton, x, height) + GAP;
             if (valueButton.isVisible())
                 x = place(valueButton, x, height) + PAIR_GAP;
             if (autoButton.isVisible())
@@ -823,8 +852,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             try {
-                if (overlayView != null)
-                    paintBrush(g);
+                if (overlayView != null) {
+                    var lineGraphics = (Graphics2D) g.create();
+                    paintBrush(lineGraphics);
+                    lineGraphics.dispose();
+                }
                 super.paintComponent(graphics);
                 if (overlayView == null)
                     return;
@@ -847,7 +879,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         private void paintBrush(Graphics2D g) {
             Point world = cursorWorld;
             Brush brush = getBrush();
-            if (world == null || brush == null || picker.isVisible())
+            if (world == null || brush == null || picker.isVisible() || !contour())
                 return;
             BrushPicture picture = BrushPicture.of(brush, BrushPicker.peak(), this);
             if (picture == null)
@@ -855,6 +887,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             Point at = overlayView.worldToView(world.x, world.y);
             double block = overlayView.worldToView(0, 0, 1024, 1024).width / 1024.0; // pixels
             double reach = (getRadius() + 0.5) * block; // the block in the middle has no half
+            if (painting())
+                g.setComposite(AlphaComposite.SrcOver.derive(PAINTING_OPACITY));
             BrushContours.Lines lines = picture.contours(BrushPicker.peak(), 2 * reach);
             var stamp = new Stamp(lines, reach, BrushPicture.degrees(brush), g.getTransform().getScaleX());
             double x = at.x + block / 2, y = at.y + block / 2;

@@ -119,6 +119,8 @@ public enum HelpCatalog {
                                                                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
                                                             new HelpItem("Brush card (top left)",
                                                                     "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                                                            new HelpItem("C / Contour (toolbar)",
+                                                                    "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to a quarter, so the terrain shows."),
                                                             new HelpItem("Ctrl + Z",
                                                                     "Takes back a whole stroke: each stroke is one undo step"),
                                                             new HelpItem("Settings",
@@ -162,6 +164,9 @@ public enum HelpCatalog {
                                                                                     new HelpItem(
                                                                                             "Brush card (top left)",
                                                                                             "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                                                                                    new HelpItem(
+                                                                                            "C / Contour (toolbar)",
+                                                                                            "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to a quarter, so the terrain shows."),
                                                                                     new HelpItem("Ctrl + Z",
                                                                                             "Takes back a whole stroke: each stroke is one undo step"),
                                                                                     new HelpItem("Settings",
