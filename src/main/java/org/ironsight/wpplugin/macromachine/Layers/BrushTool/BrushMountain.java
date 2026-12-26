@@ -10,7 +10,7 @@ import java.util.Arrays;
  */
 final class BrushMountain
 {
-    private static final int CONTOUR = 10;
+    static final int CONTOUR = 10;
 
     /** Pixels are drawn this much finer in both directions, for smooth edges. */
     private static final int FINER = 2;

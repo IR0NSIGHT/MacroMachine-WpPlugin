@@ -1,6 +1,8 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
 import java.awt.*;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
@@ -730,6 +732,22 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         /** Between buttons that belong together (the target and Auto). */
         private static final int PAIR_GAP = 4;
 
+        /** Wider brushes are drawn anew on every mouse move, not kept as an image. */
+        private static final int MAX_STAMP = 2000;
+
+        /**
+         * The brush's lines as they were drawn last; moving the mouse only moves them.
+         */
+        private Stamp stamped;
+        private BufferedImage stampImage;
+
+        /**
+         * @param reach
+         *            pixels from the middle to the side of the brush
+         */
+        private record Stamp(BrushContours.Lines lines, double reach, int degrees, double scale) {
+        }
+
         HudOverlay(String icon) {
             super(MapToolOverlay.overlayIcon(icon));
         }
@@ -803,11 +821,13 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
         @Override
         protected void paintComponent(Graphics graphics) {
-            super.paintComponent(graphics);
-            if (overlayView == null)
-                return;
             Graphics2D g = (Graphics2D) graphics.create();
             try {
+                if (overlayView != null)
+                    paintBrush(g);
+                super.paintComponent(graphics);
+                if (overlayView == null)
+                    return;
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 String header = header();
@@ -818,6 +838,66 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             } finally {
                 g.dispose();
             }
+        }
+
+        /**
+         * The brush's contour lines where it paints; WorldPainter's own outline only
+         * shows the square around it.
+         */
+        private void paintBrush(Graphics2D g) {
+            Point world = cursorWorld;
+            Brush brush = getBrush();
+            if (world == null || brush == null || picker.isVisible())
+                return;
+            BrushPicture picture = BrushPicture.of(brush, BrushPicker.peak(), this);
+            if (picture == null)
+                return; // painted once it is read
+            Point at = overlayView.worldToView(world.x, world.y);
+            double block = overlayView.worldToView(0, 0, 1024, 1024).width / 1024.0; // pixels
+            double reach = (getRadius() + 0.5) * block; // the block in the middle has no half
+            BrushContours.Lines lines = picture.contours(BrushPicker.peak(), 2 * reach);
+            var stamp = new Stamp(lines, reach, BrushPicture.degrees(brush), g.getTransform().getScaleX());
+            double x = at.x + block / 2, y = at.y + block / 2;
+            int half = (int) Math.ceil(reach * Math.sqrt(2)) + 3, pixels = (int) Math.ceil(2 * half * stamp.scale);
+            if (pixels > MAX_STAMP) { // zoomed in far: most of it is outside the view
+                var lineGraphics = (Graphics2D) g.create();
+                lineGraphics.translate(x, y);
+                paintLines(lineGraphics, stamp);
+                lineGraphics.dispose();
+                return;
+            }
+            if (!stamp.equals(stamped)) {
+                stampImage = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_ARGB_PRE);
+                var lineGraphics = stampImage.createGraphics();
+                lineGraphics.scale(stamp.scale, stamp.scale);
+                lineGraphics.translate(half, half);
+                paintLines(lineGraphics, stamp);
+                lineGraphics.dispose();
+                stamped = stamp;
+            }
+            var place = AffineTransform.getTranslateInstance(Math.round(x) - half, Math.round(y) - half);
+            place.scale(1 / stamp.scale, 1 / stamp.scale);
+            g.drawImage(stampImage, place, null);
+        }
+
+        /** The lines around (0, 0). */
+        private static void paintLines(Graphics2D g, Stamp stamp) {
+            var place = AffineTransform.getRotateInstance(Math.toRadians(stamp.degrees));
+            place.scale(stamp.reach, stamp.reach);
+            Shape foot = place.createTransformedShape(stamp.lines.foot());
+            Shape heights = place.createTransformedShape(stamp.lines.heights());
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            // a dark edge keeps the light lines visible on snow and sand
+            g.setColor(OverlayStyle.OUTLINE);
+            g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(foot);
+            g.draw(heights);
+            g.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setColor(OverlayStyle.MAP_INACTIVE_ON_DARK);
+            g.draw(foot);
+            g.setColor(OverlayStyle.ACCENT_HOVER);
+            g.draw(heights);
         }
 
         /** One box at the bottom right, its lines right-aligned. */

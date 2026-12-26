@@ -76,6 +76,11 @@ final class BrushPicker extends GridPicker
         super.brightChanged();
     }
 
+    /** How high the brushes are drawn, in blocks. */
+    static int peak() {
+        return peak;
+    }
+
     /** False if the library has no brushes to show. */
     boolean open(BrushLibrary library) {
         this.library = library;

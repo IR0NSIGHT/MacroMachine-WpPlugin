@@ -3,6 +3,7 @@ package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 import java.awt.Component;
 import java.awt.Image;
 import java.awt.Rectangle;
+import java.awt.geom.Path2D;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -51,6 +52,14 @@ final class BrushPicture
         }
     };
     private final Set<View> drawing = new HashSet<>();
+
+    /** How detailed the lines on the map are. */
+    private record Detail(int peak, int interval, int step) {
+    }
+
+    /** The lines last used on the map. */
+    private Detail detail;
+    private BrushContours.Lines contours;
 
     private BrushPicture(char[] strengths, int peak) {
         this.strengths = strengths;
@@ -136,6 +145,31 @@ final class BrushPicture
             if (closest == null || other.getKey().width == width)
                 closest = other.getValue();
         return closest;
+    }
+
+    /**
+     * The brush's contour lines for the map: every 10 blocks for a mountain
+     * {@code peak} blocks high, or further apart where they would run together.
+     *
+     * @param pixels
+     *            how wide the brush is on the screen
+     */
+    BrushContours.Lines contours(int peak, double pixels) {
+        int interval = BrushMountain.CONTOUR;
+        while (interval < peak && pixels / 2 * interval / peak < 4)
+            interval *= 2;
+        int step = 1;
+        while (step < 16 && step * pixels / SIZE < 2)
+            step *= 2;
+        var wanted = new Detail(peak, interval, step);
+        if (!wanted.equals(detail)) {
+            var heights = new Path2D.Double();
+            for (int height = interval; height < peak; height += interval)
+                heights.append(BrushContours.trace(strengths, SIZE, (double) height / peak, step), false);
+            contours = new BrushContours.Lines(BrushContours.trace(strengths, SIZE, 0.02, step), heights);
+            detail = wanted;
+        }
+        return contours;
     }
 
     private Image draw(View view) {
