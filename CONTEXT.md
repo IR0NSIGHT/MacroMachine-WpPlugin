@@ -54,7 +54,7 @@ The absolute height Flatten pulls toward.
 The Height Brush mode that pulls the terrain at each brushed position toward the average height around it.
 
 **Mountain**:
-The Height Brush mode that raises a mountain in the shape of the brush, based at the bottom of the world, or digs its mirror image from the top.
+The Height Brush mode that raises a mountain in the shape of the brush, based at the bottom of the world, or digs its mirror image from the top. The opposite button first takes a mountain or hole back to the ground that was there before.
 
 **Transform water**:
 The Height Brush setting that moves the water along with the terrain in Raise/Lower, so the water depth stays the same.

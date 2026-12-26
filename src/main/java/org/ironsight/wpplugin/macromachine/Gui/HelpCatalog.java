@@ -127,12 +127,15 @@ public enum HelpCatalog {
                                                                     "A stroke that starts off the map beeps and paints nothing"))), HEIGHT(
                                                                             "height-brush", "Height Brush",
                                                                             """
-                                                                                    Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises a mountain, or digs a hole, in the shape of the brush.
+                                                                                    Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises a mountain, or digs a hole, in the shape of the brush; the other button takes it back.
                                                                                     """,
                                                                             List.of(new HelpItem("Left click / drag",
                                                                                     "Raise/Lower: raise the terrain. Flatten: pull it to the target. Flatten up/down: raise it to the target. Smooth: even it out. Mountain: raise a mountain"),
                                                                                     new HelpItem("Right click / drag",
-                                                                                            "Raise/Lower: lower the terrain. Flatten up/down: lower it to the target. Mountain: dig a hole. Flatten and Smooth: nothing"),
+                                                                                            "Raise/Lower: lower the terrain. Flatten up/down: lower it to the target. Mountain: take the mountain under the cursor back, or dig a hole. Flatten and Smooth: nothing"),
+                                                                                    new HelpItem(
+                                                                                            "Taking a mountain back",
+                                                                                            "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until WorldPainter closes, but not where undo or another tool changed the terrain since"),
                                                                                     new HelpItem("Ctrl + left click",
                                                                                             "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
                                                                                     new HelpItem(

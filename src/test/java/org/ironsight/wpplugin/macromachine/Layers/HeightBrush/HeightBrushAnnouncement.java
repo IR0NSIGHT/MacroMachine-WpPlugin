@@ -122,8 +122,8 @@ public class HeightBrushAnnouncement
             after[x] = Math.max(before[x], bottom + (int) Math.round((peak - bottom) * strength(x, cursor, 40)));
         }
         return new Scene("Mountain",
-                "Left raises a mountain in the shape of the brush, right digs a hole. It is based at the bottom "
-                        + "of the world: a wide brush gives gentle slopes.",
+                "Left raises a mountain in the shape of the brush, right takes it back to the old ground or digs a hole. "
+                        + "Its base is the bottom of the world: a wide brush gives gentle slopes.",
                 before, after, NO_WATER, NO_WATER, cursor, 0, N - 1, null,
                 List.of(new Note(cursor, "+1 per tick", true)), new int[0]);
     }

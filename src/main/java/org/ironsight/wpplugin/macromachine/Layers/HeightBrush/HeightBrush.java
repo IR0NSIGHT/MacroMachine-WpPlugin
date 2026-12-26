@@ -24,12 +24,14 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
 {
     public static final String HELP_TITLE = "Height Brush";
     public static final String HELP_EXPLANATION = """
-            Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises a mountain, or digs a hole, in the shape of the brush.
+            Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises a mountain, or digs a hole, in the shape of the brush; the other button takes it back.
             """;
     public static final List<HelpItem> HELP_ITEMS = List.of(new HelpItem("Left click / drag",
             "Raise/Lower: raise the terrain. Flatten: pull it to the target. Flatten up/down: raise it to the target. Smooth: even it out. Mountain: raise a mountain"),
             new HelpItem("Right click / drag",
-                    "Raise/Lower: lower the terrain. Flatten up/down: lower it to the target. Mountain: dig a hole. Flatten and Smooth: nothing"),
+                    "Raise/Lower: lower the terrain. Flatten up/down: lower it to the target. Mountain: take the mountain under the cursor back, or dig a hole. Flatten and Smooth: nothing"),
+            new HelpItem("Taking a mountain back",
+                    "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until WorldPainter closes, but not where undo or another tool changed the terrain since"),
             new HelpItem("Ctrl + left click",
                     "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
             new HelpItem("Tab / Mode menu (top left)",
@@ -60,7 +62,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                         "Left click only raises the terrain to the target, right click only lowers it"), SMOOTH(
                                 "Smooth",
                                 "Left click evens the terrain out; right click does nothing"), MOUNTAIN("Mountain",
-                                        "Left click raises a mountain in the shape of the brush, right click digs a hole");
+                                        "Left click raises a mountain in the shape of the brush; right click takes it back, or digs a hole");
 
         private final String title, tooltip;
 
@@ -101,12 +103,16 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     private TerrainStroke stroke;
     /** Made for the current brush by the first Mountain tick; null before. */
     private MountainShape mountain;
+    /** What Mountain made in the dimension it last painted; null before. */
+    private MountainMemory mountains;
+    /** The running Mountain stroke takes a mountain or hole back. */
+    private boolean takingBack;
 
     private final JPanel optionsPanel = new StandardOptionsPanel(NAME, """
             <ul><li>Left-click: Raise/Lower raises the terrain; Flatten pulls it to the target; \
             Flatten up/down raises it to the target; Smooth evens it out; Mountain raises a mountain
             <li>Right-click: Raise/Lower lowers the terrain; Flatten up/down lowers it to the target; \
-            Mountain digs a hole; Flatten and Smooth do nothing
+            Mountain takes the mountain back or digs a hole; Flatten and Smooth do nothing
             <li>Ctrl + left click picks the target (Flatten modes)
             <li>Tab cycles the modes
             <li>Mode, target and Tool Settings are on the map; the box at its bottom right lists the keys</ul>""");
@@ -152,7 +158,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                 case FLATTEN_UP_DOWN ->
                     flatten(centreX, centreY, dynamicLevel, inverse ? Direction.DOWN : Direction.UP);
                 case SMOOTH -> smooth(centreX, centreY, dynamicLevel);
-                case MOUNTAIN -> mountain(dimension, centreX, centreY, inverse, dynamicLevel);
+                case MOUNTAIN -> mountain(dimension, centreX, centreY, inverse, first, dynamicLevel);
             }
         } finally {
             dimension.setEventsInhibited(false);
@@ -233,31 +239,69 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     }
 
     /**
-     * As Raise Mountain, but with WorldPainter's brush filter. Off the map the peak
-     * counts as the bottom of the world: raising does nothing there, digging goes
-     * all the way down.
+     * As Raise Mountain, but with WorldPainter's brush filter, and the opposite
+     * button first takes a mountain or hole back ({@link #takeBack}). Off the map
+     * the peak counts as the bottom of the world: raising does nothing there,
+     * digging goes all the way down.
      */
-    private void mountain(Dimension dimension, int centreX, int centreY, boolean inverse, float dynamicLevel) {
+    private void mountain(Dimension dimension, int centreX, int centreY, boolean inverse, boolean first,
+            float dynamicLevel) {
         if (mountain == null)
             mountain = new MountainShape(getBrush());
-        float blocks = (float) Math.pow(dynamicLevel * getLevel() * 2, 2.0);
+        if (mountains == null || !mountains.isFor(dimension))
+            mountains = new MountainMemory(dimension);
+        int peakX = centreX + mountain.peakX, peakY = centreY + mountain.peakY;
+        if (first)
+            takingBack = Positions.onMap(dimension, peakX, peakY) && mountains.side(peakX, peakY) == (inverse ? 1 : -1);
+        double blocks = Math.pow(dynamicLevel * getLevel() * 2, 2.0);
         int bottom = dimension.getMinHeight(), range = dimension.getMaxHeight() - 1 - bottom;
-        float ground = stroke.height(centreX + mountain.peakX, centreY + mountain.peakY);
-        float peak = Float.isNaN(ground) ? 0f : Math.clamp(ground - bottom + (inverse ? -blocks : blocks), 0f, range);
+        double top = mountains.height(peakX, peakY);
+        double peak = Double.isNaN(top) ? 0 : Math.clamp(top - bottom + (inverse ? -blocks : blocks), 0.0, range);
         var filter = getFilter();
         int radius = getEffectiveRadius();
         for (int x = centreX - radius; x <= centreX + radius; x++)
             for (int y = centreY - radius; y <= centreY + radius; y++) {
-                float share = mountain.share(centreX, centreY, x, y);
-                if (share <= 0f)
+                if (!Positions.onMap(dimension, x, y))
                     continue;
-                float strength = filter == null ? 1f : filter.modifyStrength(x, y, 1f);
+                float share = mountain.share(centreX, centreY, x, y);
+                float strength = share <= 0f ? 0f : filter == null ? 1f : filter.modifyStrength(x, y, 1f);
                 if (strength <= 0f)
                     continue;
-                float height = bottom
-                        + (inverse ? Math.max(range - (range - peak) * share, 0f) : Math.min(peak * share, range));
-                stroke.pull(x, y, strength, height, inverse ? Direction.DOWN : Direction.UP);
+                if (takingBack) {
+                    takeBack(x, y, blocks * share * strength, inverse);
+                    continue;
+                }
+                double height = mountains.height(x, y);
+                double goal = bottom
+                        + (inverse ? Math.max(range - (range - peak) * share, 0) : Math.min(peak * share, range));
+                if (inverse ? goal < height : goal > height)
+                    build(x, y, height + strength * (goal - height));
             }
+    }
+
+    /**
+     * One tick of the stroke that made the mountain (or hole), backwards: a tick
+     * moves a mountain by {@code blocks} at every position it covers. Before the
+     * tick that first covered it the position was ground, so it is ground again
+     * below that; the stroke stops there, however long the button is held.
+     */
+    private void takeBack(int x, int y, double blocks, boolean mountainAbove) {
+        if (mountains.side(x, y) != (mountainAbove ? 1 : -1))
+            return;
+        double height = mountains.height(x, y) + (mountainAbove ? -blocks : blocks);
+        double before = mountains.entry(x, y) - height;
+        double tolerance = Math.min(0.001, blocks / 2); // for the sums of fractions
+        if (mountainAbove ? before > tolerance : before < -tolerance) {
+            stroke.pull(x, y, 1f, (float) mountains.ground(x, y), Direction.BOTH);
+            mountains.forget(x, y);
+        } else
+            build(x, y, height);
+    }
+
+    private void build(int x, int y, double height) {
+        mountains.build(x, y, height);
+        stroke.pull(x, y, 1f, (float) height, Direction.BOTH);
+        mountains.written(x, y);
     }
 
     @Override
@@ -350,7 +394,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             case FLATTEN -> List.of("Left drag: flatten terrain to " + to);
             case FLATTEN_UP_DOWN -> List.of("Left drag: raise terrain to " + to, "Right drag: lower terrain to " + to);
             case SMOOTH -> List.of("Left drag: smooth terrain");
-            case MOUNTAIN -> List.of("Left drag: raise a mountain", "Right drag: dig a hole");
+            case MOUNTAIN -> List.of("Left drag: raise a mountain", "Right drag: take it back, or dig a hole");
         };
     }
 }

@@ -295,6 +295,51 @@ class HeightBrushTest
         assertEquals(60f, dimension.getHeightAt(61, 60), "filtered out");
     }
 
+    /** On hills, weak and strong, holding the second button longer too. */
+    @ParameterizedTest
+    @CsvSource({"0.1,40,0", "0.3,40,0", "0.5,40,0", "0.5,15,0", "0.5,40,7", "0.8,60,0", "0.3,60,20"})
+    void theOtherButtonTakesAMountainOrHoleBackToTheGround(float intensity, int radius, int longer) throws Exception {
+        hills();
+        int[] heights = heights();
+        mode(HeightBrush.Mode.MOUNTAIN);
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setRadius(radius);
+            brush.setLevel(intensity);
+        });
+        for (boolean rightClickFirst : new boolean[]{false, true}) {
+            stroke(60, 60, rightClickFirst, FIVE_SECONDS);
+            assertFalse(Arrays.equals(heights, heights()));
+            stroke(60, 60, !rightClickFirst, FIVE_SECONDS + longer);
+            assertArrayEquals(heights, heights(), rightClickFirst ? "dug, then raised" : "raised, then dug");
+        }
+    }
+
+    @Test
+    void aMountainRaisedInSeveralStrokesGoesBackInOne() throws Exception {
+        hills();
+        int[] heights = heights();
+        mode(HeightBrush.Mode.MOUNTAIN);
+        SwingUtilities.invokeAndWait(() -> brush.setRadius(40));
+        stroke(60, 60, false, 20);
+        stroke(60, 60, true, 5);
+        stroke(60, 60, false, 15);
+        stroke(60, 60, true, 30);
+        assertArrayEquals(heights, heights());
+        stroke(60, 60, true, 5);
+        assertTrue(dimension.getRawHeightAt(60, 60) < heights[60 * SIZE + 60], "the next right click digs a hole");
+    }
+
+    @Test
+    void terrainChangedSinceTheMountainStaysAsItIs() throws Exception {
+        mode(HeightBrush.Mode.MOUNTAIN);
+        SwingUtilities.invokeAndWait(() -> brush.setRadius(40));
+        stroke(60, 60, false, 20);
+        dimension.setHeightAt(61, 60, 200); // another tool
+        stroke(60, 60, true, 30);
+        assertEquals(TERRAIN, dimension.getHeightAt(60, 60));
+        assertEquals(200f, dimension.getHeightAt(61, 60));
+    }
+
     @Test
     void mountainOffTheMapOnlyDigs() throws Exception {
         mode(HeightBrush.Mode.MOUNTAIN);
