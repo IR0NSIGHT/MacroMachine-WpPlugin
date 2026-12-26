@@ -57,7 +57,20 @@ public final class HeightBrushScreenshot
             brush.hover(new Point(site.x + 75, site.y + 10));
         });
         SettledCapture.save(view, new File(out, "height-brush-flatten.png"));
+        Point at = view.worldToView(map.site.x + 25, map.site.y + 5);
+        double block = view.worldToView(0, 0, 1024, 1024).width / 1024.0, reach = 30.5 * block;
         SwingUtilities.invokeAndWait(() -> {
+            brush.setMode(HeightBrush.Mode.PLACE_MOUNTAIN);
+            brush.setRadius(30);
+            map.drag(at.x + block / 2, at.y + block / 2, at.x + block / 2, at.y + block / 2);
+            map.drag(at.x + reach, at.y, at.x + reach * 1.7, at.y); // wider
+            map.drag(at.x + block / 2, at.y - reach - 28, at.x + 60, at.y - reach - 10); // and turned
+            brush.clearMessage();
+        });
+        SettledCapture.save(view, new File(out, "height-brush-place-mountain.png"));
+        SwingUtilities.invokeAndWait(() -> {
+            brush.placed().remove();
+            brush.setRadius(18);
             brush.setMode(HeightBrush.Mode.RAISE_LOWER);
             brush.setTransformWater(true);
         });

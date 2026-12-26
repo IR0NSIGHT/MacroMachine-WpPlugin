@@ -34,7 +34,7 @@ public class HeightBrushAnnouncement
         mountain.lineTo(1, 64);
         mountain.closePath();
         new CrossSectionDiagram("Height Brush", List.of(mountain),
-                "WorldPainter's Height, Flatten, Smooth and Raise Mountain in one tool. Five modes; Tab cycles them.",
+                "WorldPainter's Height, Flatten, Smooth and Raise Mountain in one tool. Tab cycles the modes.",
                 List.of(raiseLower(), flatten(), flattenUpDown(), smooth(), mountain(), transformWater()))
                 .write(new File(args.length > 0 ? args[0] : "imgs/heightbrush/announcement.png"));
     }

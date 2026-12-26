@@ -372,7 +372,8 @@ public final class TransformBoxEditor
      * The handle at {@code point} (view): the nearest within
      * {@code bestDistanceSq}; a handle exactly over a selected item wins the tie. A
      * {@code single} item only gets the move handle below it unless
-     * {@code singleRotates} (a house turns, a path node does not).
+     * {@code singleRotates} (a house turns, a path node does not). Without a
+     * {@code pivotView} there is no pivot to drag.
      */
     public Hit hitTest(Point2D point, ShownBox shown, boolean single, boolean singleRotates, Point2D pivotView,
             double bestDistanceSq) {
@@ -400,7 +401,7 @@ public final class TransformBoxEditor
         points.add(at.apply(PathTransformBox.rotateHandle(box)));
         candidates.add(new Hit(Handle.MOVE, 0));
         points.add(at.apply(PathTransformBox.moveHandle(box)));
-        if (!single) {
+        if (!single && pivotView != null) {
             candidates.add(new Hit(Handle.PIVOT, 0));
             points.add(pivotView);
         }
@@ -457,7 +458,8 @@ public final class TransformBoxEditor
         PathTool.paintIconHandle(g, "move-vertical",
                 at.apply(PathTransformBox.scaleHandle(box, PathTransformBox.SCALE_Y)), turned,
                 is(hovered, Handle.SCALE, PathTransformBox.SCALE_Y));
-        PathTool.paintIconHandle(g, "crosshair", pivotView, 0, is(hovered, Handle.PIVOT, 0));
+        if (pivotView != null)
+            PathTool.paintIconHandle(g, "crosshair", pivotView, 0, is(hovered, Handle.PIVOT, 0));
     }
 
     private static boolean is(Hit hovered, Handle handle, int axis) {

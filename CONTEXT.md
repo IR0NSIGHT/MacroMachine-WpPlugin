@@ -35,7 +35,7 @@ The map tool that paints water with the brush, in one of four modes: Raise/Lower
 _Avoid_: water level tool, flood brush
 
 **Height Brush**:
-The map tool that shapes the terrain with the brush, in one of five modes: Raise/Lower, Flatten, Flatten up/down, Smooth or Mountain.
+The map tool that shapes the terrain with the brush, in one of six modes: Raise/Lower, Flatten, Flatten up/down, Smooth, Mountain or Place mountain.
 _Avoid_: terrain brush, Height (WorldPainter's own tool)
 
 **Brush picker**:
@@ -58,6 +58,10 @@ The Height Brush mode that pulls the terrain at each brushed position toward the
 
 **Mountain**:
 The Height Brush mode that raises the whole shape of the brush out of the ground, its foot where the stroke starts, or digs it in as a hole. The opposite button first takes a mountain or hole back to the ground that was there before.
+
+**Place mountain**:
+The Height Brush mode that places the brush on the map as a node, to move, turn, scale and mirror it, and raises it as a mountain of a set height (or digs a hole) only when applied.
+_Avoid_: stamp
 
 **Transform water**:
 The Height Brush setting that moves the water along with the terrain in Raise/Lower, so the water depth stays the same.

@@ -2,6 +2,10 @@ package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
 import java.awt.*;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -24,6 +28,8 @@ import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.LucideIcons;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.NumericInput;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
+import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.TransformBoxEditor;
+import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTransformBox;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.WorldPainterView;
 import org.pepsoft.worldpainter.brushes.Brush;
@@ -47,6 +53,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** The flatten target before the tool has met a dimension. */
     private static final float FALLBACK_TARGET = 62;
     private static final int INFO_MS = 2400;
+    /**
+     * Pixels around a handle that grab it, and the smallest half of a placed
+     * brush's box.
+     */
+    private static final int HANDLE_REACH = 12, SMALLEST_BOX = 24;
     /**
      * Target bounds while no dimension is in the view (a 1.18+ Java world's
      * heights).
@@ -93,6 +104,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** Shows the brush's lines at the mouse. */
     private final JToggleButton contourButton = new JToggleButton("Contour",
             LucideIcons.icon("eye", 16, OverlayStyle.TEXT), true);
+    /** For a placed brush ({@link #placed}): shown while there is one. */
+    private final JButton mirrorButton = new JButton("Mirror"), removeButton = new JButton("Cancel"),
+            applyButton = new JButton("Apply");
+    /** The handle of the placed brush under the mouse, or null. */
+    private TransformBoxEditor.Hit hoveredHandle;
     private BrushLibrary library = new WorldPainterBrushes();
     private final BrushPicker picker;
     private final BrushCard card;
@@ -118,10 +134,32 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             }
         }
 
+        @Override
+        public void mousePressed(MouseEvent event) {
+            if (overlayView != null && placed() != null && SwingUtilities.isLeftMouseButton(event) && !event.isAltDown()
+                    && !event.isMetaDown())
+                pressPlaced(event.getPoint());
+        }
+
+        @Override
+        public void mouseReleased(MouseEvent event) {
+            PlacedBrush placed = placed();
+            if (overlayView == null || placed == null || !placed.dragging() || !SwingUtilities.isLeftMouseButton(event))
+                return;
+            track(event);
+            placed.finishDrag(ownDegrees());
+            overlay.refresh();
+        }
+
         private void track(MouseEvent event) {
             if (overlayView == null)
                 return;
             cursorWorld = overlayView.viewToWorld(event.getPoint());
+            PlacedBrush placed = placed();
+            if (placed != null && placed.dragging())
+                placed.drag(toWorld(placed.cursor(event.getPoint(), event.isShiftDown())), ownDegrees());
+            else
+                hoveredHandle = placed == null || !placed.isPlaced() ? null : handleAt(event.getPoint());
             overlay.repaint();
         }
     };
@@ -172,6 +210,19 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         for (AbstractButton button : List.of(settingsButton, modeButton, contourButton, valueButton, autoButton))
             addToHud(button);
         enlarge(modeButton);
+        mirrorButton.setName(componentName("MirrorPlaced"));
+        mirrorButton.setIcon(LucideIcons.icon("flip-horizontal-2", 16, OverlayStyle.TEXT));
+        mirrorButton.setToolTipText("Mirror it, left to right along its box (X)");
+        mirrorButton.addActionListener(event -> mirrorPlaced());
+        removeButton.setName(componentName("RemovePlaced"));
+        removeButton.setToolTipText("Remove it without changing the terrain (Esc)");
+        removeButton.addActionListener(event -> removePlaced());
+        applyButton.setName(componentName("ApplyPlaced"));
+        applyButton.setToolTipText("Change the terrain as shown (Enter)");
+        applyButton.addActionListener(event -> applyPlacedNow());
+        for (JButton button : List.of(mirrorButton, removeButton, applyButton))
+            addToHud(button);
+        OverlayStyle.primaryButton(applyButton);
         contourButton.setSelectedIcon(LucideIcons.icon("eye", 16, OverlayStyle.ON_ACCENT));
         showValue();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this);
@@ -195,6 +246,29 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     /** A stroke is running: the brush's lines dim, so the terrain shows. */
     protected abstract boolean painting();
+
+    /**
+     * The node of a mode that places the brush instead of painting with it, or
+     * null.
+     */
+    protected PlacedBrush placed() {
+        return null;
+    }
+
+    /** Changes the map as the placed brush shows; false if it cannot. */
+    protected boolean applyPlaced() {
+        return false;
+    }
+
+    /** How high the brush's contour lines are, in blocks: one every 10. */
+    protected int contourHeight() {
+        return BrushPicker.peak();
+    }
+
+    /** Ctrl + left click picks the current mode's number from the map. */
+    protected boolean picksNumber() {
+        return true;
+    }
 
     /** The number the current mode works with, or null if it has none. */
     protected TypedNumber modeNumber() {
@@ -265,6 +339,110 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     protected final float raisedPerTick(float dynamicLevel) {
         float intensity = dynamicLevel * getLevel();
         return 8 * intensity * intensity;
+    }
+
+    // ---- a placed brush ----
+
+    /** The brush's own rotation, counter-clockwise. */
+    protected final double ownDegrees() {
+        return getBrush() == null ? 0 : -BrushPicture.degrees(getBrush());
+    }
+
+    private boolean hasPlaced() {
+        PlacedBrush placed = placed();
+        return placed != null && placed.isPlaced() && getBrush() != null;
+    }
+
+    /** Left button: places the brush, or grabs the placed one or a handle of it. */
+    private void pressPlaced(Point view) {
+        if (getBrush() == null || viewDimension() == null)
+            return;
+        keepTypedValue();
+        PlacedBrush placed = placed();
+        var world = toWorld(new Point2D.Double(view.x, view.y));
+        var move = new TransformBoxEditor.Hit(TransformBoxEditor.Handle.MOVE, 0);
+        if (!placed.isPlaced()) {
+            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y));
+            placed.startDrag(move, view, world);
+            overlay.refresh();
+            return;
+        }
+        TransformBoxEditor.Hit handle = handleAt(view);
+        if (handle == null && isInside(placed, world))
+            handle = move;
+        if (handle == null)
+            showMessage("Apply or cancel it before placing another");
+        else
+            placed.startDrag(handle, view, world);
+        hoveredHandle = handle;
+        overlay.repaint();
+    }
+
+    private boolean isInside(PlacedBrush placed, Point2D world) {
+        try {
+            Point2D at = placed.toWorld(getRadius(), ownDegrees()).inverseTransform(world, null);
+            return Math.abs(at.getX()) <= 1 && Math.abs(at.getY()) <= 1;
+        } catch (NoninvertibleTransformException exception) {
+            return false; // scaled to nothing
+        }
+    }
+
+    private TransformBoxEditor.Hit handleAt(Point view) {
+        return placed().handleAt(view, placedBox(), HANDLE_REACH);
+    }
+
+    /** The placed brush's square, at least large enough for its handles. */
+    private TransformBoxEditor.ShownBox placedBox() {
+        PlacedBrush.Node node = placed().shown(ownDegrees());
+        AffineTransform frame = PathTransformBox.frame(ownDegrees() + node.degrees());
+        Point2D centre = PathTransformBox.frame(-ownDegrees() - node.degrees()).transform(toView(node.centre()), null);
+        double reach = (getRadius() + 0.5) * pixelsPerBlock();
+        double halfX = Math.max(Math.abs(node.scaleX()) * reach, SMALLEST_BOX);
+        double halfY = Math.max(Math.abs(node.scaleY()) * reach, SMALLEST_BOX);
+        return new TransformBoxEditor.ShownBox(frame,
+                new Rectangle2D.Double(centre.getX() - halfX, centre.getY() - halfY, 2 * halfX, 2 * halfY));
+    }
+
+    private double pixelsPerBlock() {
+        return overlayView.worldToView(0, 0, 1024, 1024).width / 1024.0;
+    }
+
+    private Point2D.Double toView(Point2D world) {
+        Point origin = overlayView.worldToView(0, 0);
+        double block = pixelsPerBlock();
+        return new Point2D.Double(origin.x + world.getX() * block, origin.y + world.getY() * block);
+    }
+
+    private Point2D.Double toWorld(Point2D view) {
+        Point origin = overlayView.worldToView(0, 0);
+        double block = pixelsPerBlock();
+        return new Point2D.Double((view.getX() - origin.x) / block, (view.getY() - origin.y) / block);
+    }
+
+    private void mirrorPlaced() {
+        placed().mirror();
+        overlay.repaint();
+    }
+
+    private void removePlaced() {
+        placed().remove();
+        hoveredHandle = null;
+        overlay.refresh();
+    }
+
+    private void applyPlacedNow() {
+        keepTypedValue();
+        placed().cancelDrag();
+        if (applyPlaced())
+            removePlaced();
+    }
+
+    /** Radius of the brush as it is shown, placed or at the mouse. */
+    private double shownRadius() {
+        if (!hasPlaced())
+            return getRadius();
+        PlacedBrush.Node node = placed().shown(ownDegrees());
+        return (getRadius() + 0.5) * Math.max(Math.abs(node.scaleX()), Math.abs(node.scaleY())) - 0.5;
     }
 
     // ---- the flatten target ----
@@ -610,6 +788,27 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             setMode(nextMode());
             return true;
         }
+        if (hasPlaced() && !event.isShiftDown())
+            switch (code) {
+                case KeyEvent.VK_ENTER -> {
+                    applyPlacedNow();
+                    return true;
+                }
+                case KeyEvent.VK_ESCAPE, KeyEvent.VK_DELETE -> {
+                    if (placed().dragging())
+                        placed().cancelDrag();
+                    else
+                        removePlaced();
+                    overlay.repaint();
+                    return true;
+                }
+                case KeyEvent.VK_X -> { // as the City Tool
+                    mirrorPlaced();
+                    return true;
+                }
+                default -> {
+                }
+            }
         // WorldPainter has no shortcut on C alone
         if (code == KeyEvent.VK_C && !event.isShiftDown()) {
             setContour(!contour());
@@ -704,7 +903,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      */
     public final String header() {
         if (typing == null)
-            return null;
+            return hasPlaced() ? placed().header() : null;
         String text = typedNumber.label() + ": " + typedNumber.unit()
                 + typing.display(typedNumber.digits(typingRevert));
         String result = typedNumber.text(typedNumber.value());
@@ -730,7 +929,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     : List.of("Type a number: " + panelNumber.noun(), "Enter: apply · Esc: cancel");
         var lines = new ArrayList<>(modeExplanation());
         if (modeNumber() != null)
-            lines.add("Type a number: " + modeNumber().noun() + " · Ctrl + left click: pick it");
+            lines.add("Type a number: " + modeNumber().noun() + (picksNumber() ? " · Ctrl + left click: pick it" : ""));
         lines.add("Tab: " + nextMode().title() + " · C: " + (contour() ? "hide" : "show") + " contour");
         return lines;
     }
@@ -749,6 +948,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             cancelTyping(); // an unfinished number does not survive switching tools
         closeOperation();
         closePicker();
+        if (placed() != null)
+            placed().cancelDrag();
         detachOverlay();
         super.deactivate();
     }
@@ -837,10 +1038,19 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         private boolean drawing;
 
         /**
-         * @param reach
-         *            pixels from the middle to the side of the brush
+         * @param reachX
+         *            pixels from the middle to the side of the brush; negative if
+         *            mirrored
          */
-        private record Stamp(BrushPicture picture, int peak, double reach, int degrees, double scale, boolean blurry) {
+        private record Stamp(BrushPicture picture, int peak, double reachX, double reachY, double degrees, double scale,
+                boolean blurry) {
+            /**
+             * From the middle to the side of an image that fits it however it is turned.
+             */
+            int half() {
+                return (int) Math.ceil(Math.hypot(reachX, reachY)) + 3;
+            }
+
             Color footColour() {
                 return blurry ? OverlayStyle.WARNING.darker() : OverlayStyle.MAP_INACTIVE_ON_DARK;
             }
@@ -852,7 +1062,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             /** The lines turned and at their size, around (0, 0). */
             Shape place(Shape lines) {
                 var place = AffineTransform.getRotateInstance(Math.toRadians(degrees));
-                place.scale(reach, reach);
+                place.scale(reachX, reachY);
                 return place.createTransformedShape(lines);
             }
         }
@@ -868,6 +1078,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         void refresh() {
             valueButton.setVisible(modeNumber() != null);
             autoButton.setVisible(mode.flattens());
+            for (JButton button : List.of(mirrorButton, removeButton, applyButton))
+                button.setVisible(hasPlaced());
             layoutToolbar();
         }
 
@@ -884,6 +1096,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 x = place(valueButton, x) + PAIR_GAP;
             if (autoButton.isVisible())
                 place(autoButton, x);
+            if (applyButton.isVisible()) {
+                x = place(mirrorButton, x - PAIR_GAP + GAP) + GAP;
+                x = place(removeButton, x) + PAIR_GAP;
+                place(applyButton, x);
+            }
             settingsButton.validate();
             modeButton.validate();
             dropdowns.forEach(Component::validate);
@@ -945,6 +1162,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     return;
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                if (hasPlaced() && !picker.isVisible())
+                    paintPlaced(g);
                 int right = paintExplanation(g, explanation());
                 String header = header();
                 if (header != null)
@@ -960,27 +1179,29 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
          * shows the square around it.
          */
         private void paintBrush(Graphics2D g) {
-            Point world = cursorWorld;
             Brush brush = getBrush();
-            if (world == null || brush == null || picker.isVisible() || !contour())
+            boolean isPlaced = hasPlaced();
+            if (!isPlaced && cursorWorld == null || brush == null || picker.isVisible() || !contour())
                 return;
             BrushPicture picture = BrushPicture.of(brush, BrushPicker.peak(), this);
             if (picture == null)
                 return; // painted once it is read
-            Point at = overlayView.worldToView(world.x, world.y);
-            double block = overlayView.worldToView(0, 0, 1024, 1024).width / 1024.0; // pixels
-            double reach = (getRadius() + 0.5) * block; // the block in the middle has no half
+            PlacedBrush.Node node = isPlaced ? placed().shown(ownDegrees()) : null;
+            double reach = (getRadius() + 0.5) * pixelsPerBlock(); // the block in the middle has no half
+            var centre = toView(
+                    isPlaced ? node.centre() : new Point2D.Double(cursorWorld.x + 0.5, cursorWorld.y + 0.5));
             if (painting())
                 g.setComposite(AlphaComposite.SrcOver.derive(PAINTING_OPACITY));
-            int x = (int) Math.round(at.x + block / 2), y = (int) Math.round(at.y + block / 2);
-            var wanted = new Stamp(picture, BrushPicker.peak(), reach, BrushPicture.degrees(brush),
-                    g.getTransform().getScaleX(), getRadius() > picture.sharpRadius);
+            int x = (int) Math.round(centre.x), y = (int) Math.round(centre.y);
+            var wanted = new Stamp(picture, contourHeight(), isPlaced ? reach * node.scaleX() : reach,
+                    isPlaced ? reach * node.scaleY() : reach, isPlaced ? -ownDegrees() - node.degrees() : -ownDegrees(),
+                    g.getTransform().getScaleX(), shownRadius() > picture.sharpRadius);
             if (!wanted.equals(stamped))
                 draw(wanted);
             if (stamped == null || stamped.picture != picture)
                 return; // painted once they are drawn
             if (wanted.equals(stamped) && stampImage != null) {
-                int half = half(reach);
+                int half = wanted.half();
                 var place = AffineTransform.getTranslateInstance(x - half, y - half);
                 place.scale(1 / stamped.scale, 1 / stamped.scale);
                 g.drawImage(stampImage, place, null);
@@ -1002,14 +1223,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         }
 
         /**
-         * From the middle to the side of the lines' image, which also fits a turned
-         * brush.
-         */
-        private static int half(double reach) {
-            return (int) Math.ceil(reach * Math.sqrt(2)) + 3;
-        }
-
-        /**
          * In the background, one at a time: the repaint afterwards asks for the size
          * wanted by then, so turning the mouse wheel skips the sizes in between.
          */
@@ -1018,7 +1231,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 return;
             drawing = true;
             BrushPicture.inBackground(() -> {
-                BrushContours.Lines lines = wanted.picture.contours(wanted.peak, 2 * wanted.reach);
+                BrushContours.Lines lines = wanted.picture.contours(wanted.peak,
+                        2 * Math.max(Math.abs(wanted.reachX), Math.abs(wanted.reachY)));
                 BufferedImage image = image(wanted, lines);
                 SwingUtilities.invokeLater(() -> {
                     stampedLines = lines;
@@ -1032,7 +1246,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
         /** The smooth lines, or null if they are too large to keep. */
         private static BufferedImage image(Stamp stamp, BrushContours.Lines lines) {
-            int half = half(stamp.reach), pixels = (int) Math.ceil(2 * half * stamp.scale);
+            int half = stamp.half(), pixels = (int) Math.ceil(2 * half * stamp.scale);
             if (pixels > MAX_STAMP)
                 return null;
             var image = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_ARGB_PRE);
@@ -1054,6 +1268,20 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             g.draw(heights);
             g.dispose();
             return image;
+        }
+
+        /** The placed brush's square with its handles, and the node in its middle. */
+        private void paintPlaced(Graphics2D g) {
+            var handle = placed().dragging()
+                    ? new TransformBoxEditor.Hit(placed().draggedHandle(),
+                            hoveredHandle == null ? 0 : hoveredHandle.axis())
+                    : hoveredHandle;
+            TransformBoxEditor.paint(g, placedBox(), false, true, null, handle);
+            Point2D centre = toView(placed().shown(ownDegrees()).centre());
+            g.setColor(OverlayStyle.OUTLINE);
+            g.fill(new Ellipse2D.Double(centre.getX() - 6, centre.getY() - 6, 12, 12));
+            g.setColor(OverlayStyle.ACCENT);
+            g.fill(new Ellipse2D.Double(centre.getX() - 4, centre.getY() - 4, 8, 8));
         }
 
         /**
@@ -1120,7 +1348,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (getBrush() == null)
             return null;
         BrushPicture picture = BrushPicture.of(getBrush(), BrushPicker.peak(), overlay);
-        return picture == null || getRadius() <= picture.sharpRadius
+        return picture == null || shownRadius() <= picture.sharpRadius
                 ? null
                 : "Brush image too small: painted detail gets blurry above radius " + picture.sharpRadius;
     }

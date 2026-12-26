@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Color;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.image.BufferedImage;
@@ -15,6 +18,7 @@ import java.io.File;
 import java.nio.file.Path;
 import javax.imageio.ImageIO;
 import java.util.Arrays;
+import javax.swing.AbstractButton;
 import javax.swing.SwingUtilities;
 import org.ironsight.wpplugin.macromachine.Layers.HeightBrush.HeightBrush;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.TestDimension;
@@ -163,6 +167,107 @@ class BrushContoursTest
     }
 
     /**
+     * A lopsided brush, mirrored, turned and stretched: Apply raises what the lines
+     * show.
+     */
+    @ParameterizedTest
+    @CsvSource({"false, 0, 0", "true, 0, 0", "true, 40, 0", "false, -65, 0", "true, 40, 25", "false, 110, -30"})
+    void applyRaisesWhatTheLinesOfAPlacedMountainShow(boolean mirrored, int turned, int brushRotation,
+            @TempDir Path folder) throws Exception {
+        var pixels = new BufferedImage(201, 201, BufferedImage.TYPE_USHORT_GRAY);
+        var g = pixels.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillPolygon(new int[]{20, 190, 60}, new int[]{15, 60, 170}, 3); // no symmetry at all
+        g.dispose();
+        File file = folder.resolve("lopsided.png").toFile();
+        ImageIO.write(pixels, "png", file);
+        var dimension = TestDimension.createDimension(new TestDimension.DimensionParams(new Rectangle(0, 0, 256, 256),
+                -64, 320, 70, 1, 62, DefaultPlugin.JAVA_ANVIL_1_19, Terrain.GRASS));
+        var view = new TestMapView(dimension);
+        view.setSize(900, 900);
+        var tool = new HeightBrush();
+        SwingUtilities.invokeAndWait(() -> {
+            tool.setView(view);
+            tool.setBrush(RotatedBrush.rotate(new BitmapBrush(file), brushRotation));
+            tool.setRadius(40);
+            view.moveTo(new Point(128, 128));
+            setActive(tool, true);
+            chooseMode(tool, "Place mountain");
+        });
+        SwingUtilities.invokeAndWait(() -> {
+        }); // the view settles on its new size
+        Point at = view.worldToView(128, 128);
+        drag(view, at.x, at.y, at.x, at.y);
+        // the box starts turned as the brush: its rotate handle above, its right handle
+        // beside it
+        double own = Math.toRadians(brushRotation), handle = 40.5 + 28;
+        double by = Math.toRadians(turned); // counter-clockwise
+        drag(view, at.x + handle * Math.sin(own), at.y - handle * Math.cos(own), at.x + handle * Math.sin(own - by),
+                at.y - handle * Math.cos(own - by));
+        double angle = own - by;
+        drag(view, at.x + 40.5 * Math.cos(angle), at.y + 40.5 * Math.sin(angle), at.x + 81 * Math.cos(angle),
+                at.y + 81 * Math.sin(angle));
+        SwingUtilities.invokeAndWait(() -> {
+            if (mirrored)
+                key(tool, view, KeyEvent.VK_X);
+        });
+        Rectangle lines = linesOf(tool, view);
+        SwingUtilities.invokeAndWait(() -> key(tool, view, KeyEvent.VK_ENTER));
+        var raised = new Rectangle(-1, -1);
+        for (int y = 0; y < 256; y++)
+            for (int x = 0; x < 256; x++)
+                if (dimension.getHeightAt(x, y) > 72)
+                    raised.add(view.worldToView(x, y));
+        SwingUtilities.invokeAndWait(() -> setActive(tool, false));
+        assertTrue(raised.width > 60, "raised: " + raised);
+        assertEquals(raised.getMinX(), lines.getMinX(), 4, "left");
+        assertEquals(raised.getMaxX(), lines.getMaxX(), 4, "right");
+        assertEquals(raised.getMinY(), lines.getMinY(), 4, "top");
+        assertEquals(raised.getMaxY(), lines.getMaxY(), 4, "bottom");
+    }
+
+    /** What C hides. */
+    private static Rectangle linesOf(HeightBrush tool, TestMapView view) throws Exception {
+        var with = new BufferedImage(900, 900, BufferedImage.TYPE_INT_RGB);
+        var without = new BufferedImage(900, 900, BufferedImage.TYPE_INT_RGB);
+        for (int i = 0; i < 20; i++) { // the brush is read and drawn in the background
+            SwingUtilities.invokeAndWait(() -> paint(view, with));
+            Thread.sleep(25);
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            tool.setContour(false);
+            paint(view, without);
+        });
+        var lines = new Rectangle(-1, -1);
+        for (int y = 200; y < 900; y++) // below the toolbar and the help
+            for (int x = 200; x < 900; x++)
+                if (with.getRGB(x, y) != without.getRGB(x, y))
+                    lines.add(x, y);
+        return lines;
+    }
+
+    private static void chooseMode(HeightBrush tool, String title) {
+        for (var item : tool.modeMenu().getComponents())
+            if (item instanceof AbstractButton button && button.getText().equals(title))
+                button.doClick(0);
+        tool.clearMessage();
+    }
+
+    private static void key(HeightBrush tool, TestMapView view, int code) {
+        assertTrue(
+                tool.dispatchKeyEvent(new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, 0, code, KeyEvent.CHAR_UNDEFINED)));
+    }
+
+    private static void drag(TestMapView view, double fromX, double fromY, double toX, double toY) throws Exception {
+        for (double[] step : new double[][]{{MouseEvent.MOUSE_PRESSED, fromX, fromY},
+                {MouseEvent.MOUSE_DRAGGED, (fromX + toX) / 2, (fromY + toY) / 2}, {MouseEvent.MOUSE_DRAGGED, toX, toY},
+                {MouseEvent.MOUSE_RELEASED, toX, toY}})
+            SwingUtilities.invokeAndWait(() -> view.dispatchEvent(new MouseEvent(view, (int) step[0], 0,
+                    step[0] == MouseEvent.MOUSE_RELEASED ? 0 : InputEvent.BUTTON1_DOWN_MASK, (int) Math.round(step[1]),
+                    (int) Math.round(step[2]), 1, false, MouseEvent.BUTTON1)));
+    }
+
+    /**
      * The mouse wheel: the lines have the new size at once, before they are drawn
      * anew.
      */
@@ -204,7 +309,7 @@ class BrushContoursTest
     private static void paint(TestMapView view, BufferedImage image) {
         var g = image.createGraphics();
         g.setColor(Color.GREEN);
-        g.fillRect(0, 0, 900, 700);
+        g.fillRect(0, 0, image.getWidth(), image.getHeight());
         view.getComponent(0).paint(g);
         g.dispose();
     }

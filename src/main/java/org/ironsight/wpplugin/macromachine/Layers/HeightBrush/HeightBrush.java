@@ -1,5 +1,13 @@
 package org.ironsight.wpplugin.macromachine.Layers.HeightBrush;
 
+import static org.pepsoft.worldpainter.Constants.TILE_SIZE;
+
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TypedNumber;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.PlacedBrush;
+import org.pepsoft.worldpainter.brushes.RotatedBrush;
+import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.AffineTransform;
+import java.awt.Rectangle;
 import java.awt.*;
 import java.util.List;
 import java.util.Locale;
@@ -32,12 +40,14 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                     "Raise/Lower: lower the terrain. Flatten up/down: lower it to the target. Mountain: take the mountain under the cursor back, or dig a hole. Flatten and Smooth: nothing"),
             new HelpItem("Taking a mountain back",
                     "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until WorldPainter closes, but not where undo or another tool changed the terrain since"),
+            new HelpItem("Place mountain",
+                    "Left click places a mountain in the shape of the brush; it stays there and nothing changes yet. Drag it, or its handles, to move, turn and scale it (Shift: precisely); X or Mirror flips it, the brush's radius, rotation and the brush picker work on it too. The lines show it with one line every 10 blocks. Height is how far it rises above the ground at its centre, negative for a hole. Apply or Enter changes the terrain in one undo step, Cancel or Esc removes it"),
             new HelpItem("Ctrl + left click",
                     "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
             new HelpItem("Tab / Mode menu (top left)",
-                    "Cycle the modes: Raise/Lower, Flatten, Flatten up/down, Smooth, Mountain"),
+                    "Cycle the modes: Raise/Lower, Flatten, Flatten up/down, Smooth, Mountain, Place mountain"),
             new HelpItem("Type a number",
-                    "Flatten modes: the target height, decimals allowed (digit keys then type instead of setting WorldPainter's intensity). Enter confirms, Esc restores, a stroke keeps the typed number"),
+                    "Flatten modes: the target height, decimals allowed (digit keys then type instead of setting WorldPainter's intensity). Enter confirms, Esc restores, a stroke keeps the typed number. Place mountain: the mountain's height in blocks, negative for a hole"),
             new HelpItem("Target button", "Click it to type the target"),
             new HelpItem("Auto",
                     "On at first: each Flatten stroke takes the terrain height where it starts as its target. A stroke that starts off the map flattens to Y 42, the floor of the endless ocean WorldPainter can put around a map"),
@@ -68,7 +78,9 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                         "Left click only raises the terrain to the target, right click only lowers it"), SMOOTH(
                                 "Smooth",
                                 "Left click evens the terrain out; right click does nothing"), MOUNTAIN("Mountain",
-                                        "Left click raises a mountain in the shape of the brush; right click takes it back, or digs a hole");
+                                        "Left click raises a mountain in the shape of the brush; right click takes it back, or digs a hole"), PLACE_MOUNTAIN(
+                                                "Place mountain",
+                                                "Left click places a mountain in the shape of the brush: move, turn, scale and mirror it, then apply it");
 
         private final String title, tooltip;
 
@@ -93,7 +105,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         }
 
         boolean usesRightClick() {
-            return this != FLATTEN && this != SMOOTH;
+            return this != FLATTEN && this != SMOOTH && this != PLACE_MOUNTAIN;
         }
     }
 
@@ -115,6 +127,14 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
      * Where the running Mountain stroke started; NaN while it was only off the map.
      */
     private double foot;
+    /**
+     * Place mountain: where and how it is placed, and its height in blocks,
+     * negative for a hole.
+     */
+    private final PlacedBrush placed = new PlacedBrush();
+    private int placedHeight = 50;
+    private final TypedNumber heightNumber = new TypedNumber("height", "Mountain height", "", true, () -> placedHeight,
+            height -> setPlacedHeight((int) Math.round(height)));
     /** The running Mountain stroke takes a mountain or hole back. */
     private boolean takingBack;
 
@@ -122,7 +142,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             <ul><li>Left-click: Raise/Lower raises the terrain; Flatten pulls it to the target; \
             Flatten up/down raises it to the target; Smooth evens it out; Mountain raises a mountain
             <li>Right-click: Raise/Lower lowers the terrain; Flatten up/down lowers it to the target; \
-            Mountain takes the mountain back or digs a hole; Flatten and Smooth do nothing
+            Mountain takes the mountain back or digs a hole; the other modes do nothing
+            <li>Place mountain: left-click places it; move, turn, scale and mirror it, then Apply
             <li>Ctrl + left click picks the target (Flatten modes)
             <li>Tab cycles the modes
             <li>Mode, target and Tool are on the map; the box beside the brush card lists the keys</ul>""");
@@ -154,6 +175,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     @Override
     protected void tick(int centreX, int centreY, boolean inverse, boolean first, float dynamicLevel) {
         Dimension dimension = getDimension();
+        if (mode() == Mode.PLACE_MOUNTAIN)
+            return; // the mouse places and drags; only Apply changes the terrain
         if (dimension == null || getBrush() == null)
             return; // probably some kind of race condition, as in WorldPainter's own brushes
         if (first)
@@ -169,6 +192,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                     flatten(centreX, centreY, dynamicLevel, inverse ? Direction.DOWN : Direction.UP);
                 case SMOOTH -> smooth(centreX, centreY, dynamicLevel);
                 case MOUNTAIN -> mountain(dimension, centreX, centreY, inverse, first, dynamicLevel);
+                case PLACE_MOUNTAIN -> {
+                }
             }
         } finally {
             dimension.setEventsInhibited(false);
@@ -294,10 +319,96 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                     continue;
                 }
                 double height = mountains.height(x, y), ground = mountains.ground(x, y);
-                double base = inverse ? Math.max(start, ground) : Math.min(start, ground);
-                double goal = base + (peak - base) * share;
+                double goal = goal(ground, start, peak, share, inverse);
                 if (inverse ? goal < height : goal > height)
                     build(x, y, height + strength * (goal - height));
+            }
+    }
+
+    /**
+     * The mountain's height at a position: its foot is {@code foot}, or the ground
+     * itself where that is lower, so no edge appears around it; a hole is the same
+     * downwards.
+     */
+    private static double goal(double ground, double foot, double peak, double share, boolean hole) {
+        double base = hole ? Math.max(foot, ground) : Math.min(foot, ground);
+        return base + (peak - base) * share;
+    }
+
+    // ---- Place mountain ----
+
+    @Override
+    protected PlacedBrush placed() {
+        return mode() == Mode.PLACE_MOUNTAIN ? placed : null;
+    }
+
+    /**
+     * Height of the mountain Apply raises, in blocks above the ground at its node;
+     * negative digs a hole.
+     */
+    void setPlacedHeight(int blocks) {
+        int highest = maxHeight() - minHeight();
+        placedHeight = Math.clamp(blocks, -highest, highest);
+        valueChanged();
+    }
+
+    @Override
+    protected int contourHeight() {
+        return mode() == Mode.PLACE_MOUNTAIN ? placedHeight : super.contourHeight();
+    }
+
+    @Override
+    protected boolean applyPlaced() {
+        Dimension dimension = getDimension();
+        if (dimension == null)
+            return false;
+        AffineTransform toWorld = placed.toWorld(getRadius(), ownDegrees());
+        int centreX = (int) Math.floor(toWorld.getTranslateX()), centreY = (int) Math.floor(toWorld.getTranslateY());
+        if (!Positions.onMap(dimension, centreX, centreY)) {
+            showMessage("Move its centre onto the map: the mountain rises from the ground there");
+            return false;
+        }
+        if (placedHeight == 0) {
+            showMessage("Its height is 0: type another");
+            return false;
+        }
+        PlacedMountain shape;
+        try {
+            Brush brush = getBrush();
+            shape = new PlacedMountain(brush instanceof RotatedBrush turned ? turned.getBrush() : brush, toWorld);
+        } catch (NoninvertibleTransformException exception) {
+            showMessage("It is scaled to nothing: make it larger");
+            return false;
+        }
+        var changes = new TerrainStroke(dimension, applyTheme, false);
+        dimension.setEventsInhibited(true);
+        try {
+            raise(dimension, shape, changes, changes.height(centreX, centreY));
+        } finally {
+            dimension.setEventsInhibited(false);
+        }
+        dimension.armSavePoint(); // one undo step
+        showMessage((placedHeight > 0 ? "Mountain raised" : "Hole dug") + "; Ctrl + Z takes it back");
+        return true;
+    }
+
+    private void raise(Dimension dimension, PlacedMountain shape, TerrainStroke changes, double foot) {
+        boolean hole = placedHeight < 0;
+        double peak = Math.clamp(foot + placedHeight, dimension.getMinHeight(), dimension.getMaxHeight() - 1);
+        var filter = getFilter();
+        Rectangle area = shape.bounds()
+                .intersection(new Rectangle(dimension.getLowestX() * TILE_SIZE, dimension.getLowestY() * TILE_SIZE,
+                        dimension.getWidth() * TILE_SIZE, dimension.getHeight() * TILE_SIZE));
+        for (int y = area.y; y < area.y + area.height; y++)
+            for (int x = area.x; x < area.x + area.width; x++) {
+                double share = shape.share(x, y);
+                float ground = share <= 0 ? Float.NaN : changes.height(x, y);
+                if (Float.isNaN(ground))
+                    continue; // beside the mountain or off the map
+                float strength = filter == null ? 1f : filter.modifyStrength(x, y, 1f);
+                if (strength > 0f)
+                    changes.pull(x, y, strength, (float) goal(ground, foot, peak, share, hole),
+                            hole ? Direction.DOWN : Direction.UP);
             }
     }
 
@@ -379,6 +490,28 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         menu.add(water);
     }
 
+    @Override
+    protected TypedNumber modeNumber() {
+        return mode() == Mode.PLACE_MOUNTAIN ? heightNumber : super.modeNumber();
+    }
+
+    @Override
+    protected boolean picksNumber() {
+        return mode() != Mode.PLACE_MOUNTAIN;
+    }
+
+    @Override
+    protected String valueText() {
+        return mode() == Mode.PLACE_MOUNTAIN ? "Height: " + placedHeight : super.valueText();
+    }
+
+    @Override
+    protected String valueTooltip() {
+        return mode() == Mode.PLACE_MOUNTAIN
+                ? "How many blocks the mountain rises above the ground at its centre, negative for a hole: click or type a number over the map"
+                : super.valueTooltip();
+    }
+
     // ---- HUD texts ----
 
     /**
@@ -418,6 +551,10 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             case FLATTEN_UP_DOWN -> List.of("Left drag: raise terrain to " + to, "Right drag: lower terrain to " + to);
             case SMOOTH -> List.of("Left drag: smooth terrain");
             case MOUNTAIN -> List.of("Left drag: raise a mountain", "Right drag: take it back, or dig a hole");
+            case PLACE_MOUNTAIN -> placed.isPlaced()
+                    ? List.of("Drag it or its handles: move, turn, scale · Shift: precisely",
+                            "X: mirror · Enter: apply · Esc: remove")
+                    : List.of("Left click: place a mountain");
         };
     }
 }

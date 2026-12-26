@@ -13,6 +13,7 @@ import java.awt.Rectangle;
 import java.awt.event.InputEvent;
 import java.awt.image.BufferedImage;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.util.Arrays;
 import java.util.List;
 import javax.swing.AbstractButton;
@@ -422,9 +423,10 @@ class HeightBrushTest
     // ---- HUD ----
 
     @Test
-    void tabCyclesTheFiveModes() throws Exception {
+    void tabCyclesTheModes() throws Exception {
         for (var mode : new HeightBrush.Mode[]{HeightBrush.Mode.FLATTEN, HeightBrush.Mode.FLATTEN_UP_DOWN,
-                HeightBrush.Mode.SMOOTH, HeightBrush.Mode.MOUNTAIN, HeightBrush.Mode.RAISE_LOWER}) {
+                HeightBrush.Mode.SMOOTH, HeightBrush.Mode.MOUNTAIN, HeightBrush.Mode.PLACE_MOUNTAIN,
+                HeightBrush.Mode.RAISE_LOWER}) {
             type('\t');
             assertEquals(mode, brush.mode());
         }
@@ -498,6 +500,103 @@ class HeightBrushTest
                 brush.dispatchKeyEvent(new KeyEvent(view, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, key));
             }
         });
+    }
+
+    // ---- Place mountain ----
+
+    private void mouse(int id, double viewX, double viewY) throws Exception {
+        SwingUtilities.invokeAndWait(() -> view.dispatchEvent(new MouseEvent(view, id, System.currentTimeMillis(),
+                id == MouseEvent.MOUSE_RELEASED ? 0 : InputEvent.BUTTON1_DOWN_MASK, (int) Math.round(viewX),
+                (int) Math.round(viewY), 1, false, MouseEvent.BUTTON1)));
+    }
+
+    private void drag(double fromX, double fromY, double toX, double toY) throws Exception {
+        mouse(MouseEvent.MOUSE_PRESSED, fromX, fromY);
+        mouse(MouseEvent.MOUSE_DRAGGED, (fromX + toX) / 2, (fromY + toY) / 2);
+        mouse(MouseEvent.MOUSE_DRAGGED, toX, toY);
+        mouse(MouseEvent.MOUSE_RELEASED, toX, toY);
+    }
+
+    private void click(double viewX, double viewY) throws Exception {
+        mouse(MouseEvent.MOUSE_PRESSED, viewX, viewY);
+        mouse(MouseEvent.MOUSE_RELEASED, viewX, viewY);
+    }
+
+    /**
+     * At 60, 60 with radius 20; one pixel per block. Returns that point in the
+     * view.
+     */
+    private Point placeMountain() throws Exception {
+        mode(HeightBrush.Mode.PLACE_MOUNTAIN);
+        SwingUtilities.invokeAndWait(() -> {
+            view.setSize(900, 700);
+            view.moveTo(new Point(60, 60));
+            brush.setRadius(20);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+        }); // the view settles on its new size
+        Point at = view.worldToView(60, 60);
+        click(at.x, at.y);
+        assertTrue(brush.placed().isPlaced());
+        return at;
+    }
+
+    private void press(int key) throws Exception {
+        SwingUtilities.invokeAndWait(() -> assertTrue(
+                brush.dispatchKeyEvent(new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, 0, key, KeyEvent.CHAR_UNDEFINED))));
+    }
+
+    @Test
+    void aPlacedMountainStaysUntilApplyRaisesIt() throws Exception {
+        int[] flat = heights();
+        Point at = placeMountain();
+        stroke(60, 60, false, 5);
+        click(at.x + 200, at.y + 150);
+        assertArrayEquals(flat, heights(), "placing and clicking beside it change nothing");
+        SwingUtilities.invokeAndWait(() -> brush.setPlacedHeight(80));
+        press(KeyEvent.VK_ENTER);
+        assertEquals(TERRAIN + 80f, dimension.getHeightAt(60, 60), 0.5f);
+        assertEquals(TERRAIN + 40f, dimension.getHeightAt(70, 60), 4f, "half way down");
+        assertEquals(TERRAIN, dimension.getHeightAt(82, 60), "beyond its radius");
+        assertFalse(brush.placed().isPlaced(), "ready for the next one");
+    }
+
+    @Test
+    void escRemovesAPlacedMountain() throws Exception {
+        int[] flat = heights();
+        placeMountain();
+        press(KeyEvent.VK_ESCAPE);
+        assertFalse(brush.placed().isPlaced());
+        assertArrayEquals(flat, heights());
+    }
+
+    @Test
+    void draggingMovesAndTheHandlesScaleAPlacedMountain() throws Exception {
+        Point at = placeMountain();
+        drag(at.x + 5, at.y + 5, at.x + 5, at.y + 15); // on the mountain itself: ten blocks down
+        drag(at.x + 24, at.y + 10, at.x + 48, at.y + 10); // the right handle: twice as wide
+        press(KeyEvent.VK_ENTER);
+        assertEquals(TERRAIN + 50f, dimension.getHeightAt(60, 70), 0.5f);
+        assertTrue(dimension.getHeightAt(90, 70) > TERRAIN + 5, "wider");
+        assertEquals(TERRAIN, dimension.getHeightAt(60, 92), "not higher on the map");
+        assertEquals(TERRAIN, dimension.getHeightAt(60, 48));
+    }
+
+    @Test
+    void aNegativeHeightDigsAHole() throws Exception {
+        placeMountain();
+        SwingUtilities.invokeAndWait(() -> brush.setPlacedHeight(-30));
+        press(KeyEvent.VK_ENTER);
+        assertEquals(TERRAIN - 30f, dimension.getHeightAt(60, 60), 0.5f);
+    }
+
+    @Test
+    void aMountainWhoseCentreIsOffTheMapStaysPlaced() throws Exception {
+        Point at = placeMountain();
+        drag(at.x, at.y, at.x - 70, at.y);
+        press(KeyEvent.VK_ENTER);
+        assertTrue(brush.placed().isPlaced());
+        assertEquals(TERRAIN, dimension.getHeightAt(2, 60));
     }
 
     // ---- the brush's lines at the mouse ----

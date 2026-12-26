@@ -1,6 +1,9 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
 import java.awt.Point;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.nio.file.Path;
@@ -27,6 +30,8 @@ public final class BrushScreenshotWorld
     public final Dimension dimension;
     public final Point site;
     public final WorldPainter view;
+    /** The tool's own mouse listener. */
+    private MouseAdapter toolMouse;
 
     public BrushScreenshotWorld() {
         // WorldPainter's map view and layer manager read these singletons
@@ -73,8 +78,23 @@ public final class BrushScreenshotWorld
         // the harness places the cursor; the real mouse over the window must not
         for (var listener : view.getMouseMotionListeners())
             view.removeMouseMotionListener(listener);
-        for (var listener : view.getMouseListeners())
+        for (var listener : view.getMouseListeners()) {
             view.removeMouseListener(listener);
+            if (listener instanceof MouseAdapter adapter && adapter.getClass().getName().startsWith("org.ironsight"))
+                toolMouse = adapter;
+        }
+    }
+
+    /** Drags with the left button, in view coordinates. */
+    public void drag(double fromX, double fromY, double toX, double toY) {
+        toolMouse.mousePressed(leftButton(MouseEvent.MOUSE_PRESSED, fromX, fromY));
+        toolMouse.mouseDragged(leftButton(MouseEvent.MOUSE_DRAGGED, toX, toY));
+        toolMouse.mouseReleased(leftButton(MouseEvent.MOUSE_RELEASED, toX, toY));
+    }
+
+    private MouseEvent leftButton(int id, double x, double y) {
+        return new MouseEvent(view, id, 0, id == MouseEvent.MOUSE_RELEASED ? 0 : InputEvent.BUTTON1_DOWN_MASK,
+                (int) Math.round(x), (int) Math.round(y), 1, false, MouseEvent.BUTTON1);
     }
 
     /**
