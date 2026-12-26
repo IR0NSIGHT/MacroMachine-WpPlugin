@@ -43,14 +43,14 @@ final class MountainShape
 
     /**
      * The share of the peak's height (0..1) a mountain centred at
-     * {@code (centreX, centreY)} has at a position.
+     * {@code (centreX, centreY)} has at a position; 1 at the peak.
      */
     float share(int centreX, int centreY, int x, int y) {
-        float strength = brush.getFullStrength(x - centreX, y - centreY);
+        float strength = Math.min(factor * brush.getFullStrength(x - centreX, y - centreY), 1f);
         if (strength <= 0f)
             return 0f;
         float noiseRange = (0.5f - Math.abs(strength - 0.5f)) / 5;
         float noise = NOISE.getPerlinNoise(x / MEDIUM_BLOBS, y / MEDIUM_BLOBS);
-        return factor * Math.clamp(strength + noise * noiseRange * strength, 0f, 1f);
+        return Math.clamp(strength + noise * noiseRange * strength, 0f, 1f);
     }
 }

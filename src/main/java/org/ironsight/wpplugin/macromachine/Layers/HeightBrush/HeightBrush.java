@@ -24,7 +24,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
 {
     public static final String HELP_TITLE = "Height Brush";
     public static final String HELP_EXPLANATION = """
-            Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises a mountain, or digs a hole, in the shape of the brush; the other button takes it back.
+            Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises the shape of the brush out of the ground, or digs it in as a hole; the other button takes it back.
             """;
     public static final List<HelpItem> HELP_ITEMS = List.of(new HelpItem("Left click / drag",
             "Raise/Lower: raise the terrain. Flatten: pull it to the target. Flatten up/down: raise it to the target. Smooth: even it out. Mountain: raise a mountain"),
@@ -50,7 +50,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Edge of the map",
                     "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
             new HelpItem("Brush card (top left)",
-                    "The brush in use, from above and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                    "The brush in use, as a mountain 100 blocks high with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
             new HelpItem("Settings",
                     "Mode, target, Auto and the tool settings stay when you switch tools, until WorldPainter closes"));
@@ -107,6 +107,10 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     private MountainShape mountain;
     /** What Mountain made in the dimension it last painted; null before. */
     private MountainMemory mountains;
+    /**
+     * Where the running Mountain stroke started; NaN while it was only off the map.
+     */
+    private double foot;
     /** The running Mountain stroke takes a mountain or hole back. */
     private boolean takingBack;
 
@@ -241,10 +245,11 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     }
 
     /**
-     * As Raise Mountain, but with WorldPainter's brush filter, and the opposite
-     * button first takes a mountain or hole back ({@link #takeBack}). Off the map
-     * the peak counts as the bottom of the world: raising does nothing there,
-     * digging goes all the way down.
+     * Raises the brush's shape out of the ground: its foot is where the stroke
+     * starts, or the ground itself where that is lower, so no edge appears around
+     * the brush. A hole is the same downwards. The opposite button first takes a
+     * mountain or hole back ({@link #takeBack}). Off the map, as WorldPainter's
+     * Raise Mountain: raising does nothing there, digging goes all the way down.
      */
     private void mountain(Dimension dimension, int centreX, int centreY, boolean inverse, boolean first,
             float dynamicLevel) {
@@ -253,12 +258,19 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         if (mountains == null || !mountains.isFor(dimension))
             mountains = new MountainMemory(dimension);
         int peakX = centreX + mountain.peakX, peakY = centreY + mountain.peakY;
-        if (first)
-            takingBack = Positions.onMap(dimension, peakX, peakY) && mountains.side(peakX, peakY) == (inverse ? 1 : -1);
+        boolean onMap = Positions.onMap(dimension, peakX, peakY);
+        if (first) {
+            takingBack = onMap && mountains.side(peakX, peakY) == (inverse ? 1 : -1);
+            foot = Double.NaN;
+        }
+        if (Double.isNaN(foot) && onMap)
+            foot = mountains.ground(peakX, peakY); // a mountain already there grows on, from its own foot
         double blocks = Math.pow(dynamicLevel * getLevel() * 2, 2.0);
-        int bottom = dimension.getMinHeight(), range = dimension.getMaxHeight() - 1 - bottom;
-        double top = mountains.height(peakX, peakY);
-        double peak = Double.isNaN(top) ? 0 : Math.clamp(top - bottom + (inverse ? -blocks : blocks), 0.0, range);
+        int bottom = dimension.getMinHeight(), top = dimension.getMaxHeight() - 1;
+        double peak = onMap
+                ? Math.clamp(mountains.height(peakX, peakY) + (inverse ? -blocks : blocks), bottom, top)
+                : bottom;
+        double start = !Double.isNaN(foot) ? foot : inverse ? top : bottom;
         var filter = getFilter();
         int radius = getEffectiveRadius();
         for (int x = centreX - radius; x <= centreX + radius; x++)
@@ -273,9 +285,9 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                     takeBack(x, y, blocks * share * strength, inverse);
                     continue;
                 }
-                double height = mountains.height(x, y);
-                double goal = bottom
-                        + (inverse ? Math.max(range - (range - peak) * share, 0) : Math.min(peak * share, range));
+                double height = mountains.height(x, y), ground = mountains.ground(x, y);
+                double base = inverse ? Math.max(start, ground) : Math.min(start, ground);
+                double goal = base + (peak - base) * share;
                 if (inverse ? goal < height : goal > height)
                     build(x, y, height + strength * (goal - height));
             }

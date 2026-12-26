@@ -1,7 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
 import java.awt.*;
-import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.util.List;
 import java.util.function.Supplier;
@@ -14,8 +13,8 @@ import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
 import org.pepsoft.worldpainter.brushes.Brush;
 
 /**
- * The brush picker: a tile shows the brush from above, its strength from left
- * to right through the centre, its name and folder. With custom brushes in
+ * The brush picker: a tile shows the brush as a mountain, its strength from
+ * left to right through the centre, its name and folder. With custom brushes in
  * several folders it can show one folder only.
  */
 final class BrushPicker extends GridPicker
@@ -139,7 +138,7 @@ final class BrushPicker extends GridPicker
         return width / 4;
     }
 
-    /** The brush from above. */
+    /** The brush as a mountain. */
     static Rectangle pictureRect(Rectangle tile) {
         return new Rectangle(tile.x + 8, tile.y + 8, tile.width - 16, tile.width - 16);
     }
@@ -167,7 +166,7 @@ final class BrushPicker extends GridPicker
         g.drawString(clip(entry.folder(), metrics, tile.width - 16), tile.x + 8, y + metrics.getAscent());
     }
 
-    /** The brush from above and its profile, turned as the brush is. */
+    /** The brush as a mountain and its profile, turned as the brush is. */
     void paintBrush(Graphics2D g, Rectangle tile, Brush brush, Component on) {
         var area = pictureRect(tile);
         var strip = new Rectangle(area.x, area.y + area.height + 6, area.width, profileHeight(tile.width));
@@ -184,19 +183,8 @@ final class BrushPicker extends GridPicker
             return;
         }
         int degrees = BrushPicture.degrees(brush);
-        Image image = picture.image(bright());
-        double scale = (double) area.width / image.getWidth(null);
-        var placed = AffineTransform.getTranslateInstance(area.x, area.y);
-        placed.rotate(Math.toRadians(degrees), area.width / 2.0, area.height / 2.0);
-        placed.scale(scale, scale);
-        var clipped = (Graphics2D) g.create();
-        try {
-            clipped.clip(area);
-            clipped.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            clipped.drawImage(image, placed, null);
-        } finally {
-            clipped.dispose();
-        }
+        int pixels = (int) Math.round(area.width * g.getTransform().getScaleX()); // of the screen
+        g.drawImage(picture.mountain(pixels, degrees), area.x, area.y, area.width, area.height, null);
         double bottom = strip.y + strip.height - 3, height = strip.height - 6;
         var line = new Path2D.Double();
         for (int x = 0; x <= strip.width; x++) {

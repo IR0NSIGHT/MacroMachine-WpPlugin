@@ -118,7 +118,7 @@ public enum HelpCatalog {
                                                             new HelpItem("Tool Settings > Set default water level...",
                                                                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
                                                             new HelpItem("Brush card (top left)",
-                                                                    "The brush in use, from above and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                                                                    "The brush in use, as a mountain 100 blocks high with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
                                                             new HelpItem("Ctrl + Z",
                                                                     "Takes back a whole stroke: each stroke is one undo step"),
                                                             new HelpItem("Settings",
@@ -129,7 +129,7 @@ public enum HelpCatalog {
                                                                     "A stroke that starts off the map beeps and paints nothing"))), HEIGHT(
                                                                             "height-brush", "Height Brush",
                                                                             """
-                                                                                    Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises a mountain, or digs a hole, in the shape of the brush; the other button takes it back.
+                                                                                    Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises the shape of the brush out of the ground, or digs it in as a hole; the other button takes it back.
                                                                                     """,
                                                                             List.of(new HelpItem("Left click / drag",
                                                                                     "Raise/Lower: raise the terrain. Flatten: pull it to the target. Flatten up/down: raise it to the target. Smooth: even it out. Mountain: raise a mountain"),
@@ -161,7 +161,7 @@ public enum HelpCatalog {
                                                                                             "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
                                                                                     new HelpItem(
                                                                                             "Brush card (top left)",
-                                                                                            "The brush in use, from above and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                                                                                            "The brush in use, as a mountain 100 blocks high with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
                                                                                     new HelpItem("Ctrl + Z",
                                                                                             "Takes back a whole stroke: each stroke is one undo step"),
                                                                                     new HelpItem("Settings",

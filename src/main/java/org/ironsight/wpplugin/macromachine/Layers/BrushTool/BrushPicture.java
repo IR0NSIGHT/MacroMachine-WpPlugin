@@ -2,24 +2,24 @@ package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
 import java.awt.Component;
 import java.awt.Image;
-import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferByte;
-import java.awt.image.IndexColorModel;
+import java.awt.Rectangle;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.swing.SwingUtilities;
+import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.pepsoft.worldpainter.brushes.Brush;
 import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import org.slf4j.LoggerFactory;
 
 /**
- * A brush's strengths from above, whatever its radius. Custom brushes are image
- * files, up to a quarter of a second each to read, so the pictures are made in
- * the background, several at a time and once each.
+ * How a brush looks as a mountain and from the side, whatever its radius.
+ * Custom brushes are image files, up to a quarter of a second each to read, so
+ * the pictures are made in the background, several at a time and once each.
  */
 final class BrushPicture
 {
@@ -35,14 +35,25 @@ final class BrushPicture
                 return thread;
             });
 
-    private final byte[] strengths;
-    /** The strengths as opacity of white, for dark tiles, and of black. */
-    private final Image white, black;
+    private record View(int width, int degrees) {
+    }
 
-    private BrushPicture(byte[] strengths) {
+    /** 0 to 65535 for full strength, row by row. */
+    private final char[] strengths;
+    /**
+     * The mountains drawn last: the tile, the preview and the turned brush on the
+     * map.
+     */
+    private final Map<View, Image> mountains = new LinkedHashMap<>(8, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<View, Image> eldest) {
+            return size() > 4;
+        }
+    };
+
+    private BrushPicture(char[] strengths) {
         this.strengths = strengths;
-        white = image(strengths, (byte) 255);
-        black = image(strengths, (byte) 0);
+        mountain(BrushPicker.pictureRect(new Rectangle(GridPicker.TILE, 0)).width, 0); // most are only seen as tiles
     }
 
     /**
@@ -84,35 +95,27 @@ final class BrushPicture
         return brush.getName().replaceFirst("(?i)\\.(png|jpe?g|bmp|gif|tiff?)$", "");
     }
 
-    private static byte[] sample(Brush brush) {
-        var strengths = new byte[SIZE * SIZE];
+    private static char[] sample(Brush brush) {
+        var strengths = new char[SIZE * SIZE];
         try {
             brush.setRadius(RADIUS);
             for (int y = 0; y < SIZE; y++)
                 for (int x = 0; x < SIZE; x++)
-                    strengths[y * SIZE + x] = (byte) Math.round(brush.getFullStrength(x - RADIUS, y - RADIUS) * 255);
+                    strengths[y * SIZE + x] = (char) Math
+                            .round(Math.clamp(brush.getFullStrength(x - RADIUS, y - RADIUS), 0f, 1f) * 65535);
         } catch (RuntimeException exception) { // WorldPainter's for an unreadable image file
             LoggerFactory.getLogger(BrushPicture.class).error("Cannot draw brush {}", brush.getName(), exception);
         }
         return strengths;
     }
 
-    private static Image image(byte[] strengths, byte grey) {
-        var colour = new byte[256];
-        var alpha = new byte[256];
-        for (int i = 0; i < 256; i++) {
-            colour[i] = grey;
-            alpha[i] = (byte) i;
-        }
-        var image = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_BYTE_INDEXED,
-                new IndexColorModel(8, 256, colour, colour, colour, alpha));
-        System.arraycopy(strengths, 0, ((DataBufferByte) image.getRaster().getDataBuffer()).getData(), 0,
-                strengths.length);
-        return image;
-    }
-
-    Image image(boolean onLight) {
-        return onLight ? black : white;
+    /**
+     * The brush turned by {@code degrees} as a mountain, {@code width} pixels wide
+     * and high.
+     */
+    Image mountain(int width, int degrees) {
+        return mountains.computeIfAbsent(new View(width, degrees),
+                view -> BrushMountain.render(strengths, SIZE, width, degrees));
     }
 
     /**
@@ -126,6 +129,6 @@ final class BrushPicture
         double angle = -Math.toRadians(degrees);
         int x = (int) Math.round(RADIUS + across * RADIUS * Math.cos(angle));
         int y = (int) Math.round(RADIUS + across * RADIUS * Math.sin(angle));
-        return (strengths[y * SIZE + x] & 0xFF) / 255.0;
+        return strengths[y * SIZE + x] / 65535.0;
     }
 }

@@ -35,7 +35,7 @@ public final class HeightBrushScreenshot
                 brush.finished();
             }
             brush.setMode(HeightBrush.Mode.MOUNTAIN);
-            brush.setRadius(60);
+            brush.setRadius(28);
             brush.setLevel(0.5f);
             hold(brush, site.x + 10, site.y - 45, 25);
             brush.finished();

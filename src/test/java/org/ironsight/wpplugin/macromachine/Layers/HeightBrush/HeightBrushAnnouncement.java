@@ -111,20 +111,18 @@ public class HeightBrushAnnouncement
                 new int[0]);
     }
 
-    /**
-     * The world's bottom at -64, so only the mountain's top reaches the surface.
-     */
     static Scene mountain() {
         int[] before = new int[N], after = new int[N];
-        int cursor = 17, bottom = -64, peak = 78;
+        int cursor = 17, radius = 15, foot = 65, peak = 78;
         for (int x = 0; x < N; x++) {
             before[x] = 65 + (int) Math.round(1.5 * Math.sin(x / 3.0));
-            after[x] = Math.max(before[x], bottom + (int) Math.round((peak - bottom) * strength(x, cursor, 40)));
+            int base = Math.min(foot, before[x]);
+            after[x] = Math.max(before[x], base + (int) Math.round((peak - base) * strength(x, cursor, radius)));
         }
         return new Scene("Mountain",
-                "Left raises a mountain in the shape of the brush, right takes it back to the old ground or digs a hole. "
-                        + "Its base is the bottom of the world: a wide brush gives gentle slopes.",
-                before, after, NO_WATER, NO_WATER, cursor, 0, N - 1, null,
+                "Left raises the shape of the brush out of the ground, its foot where you click; right takes it "
+                        + "back to the old ground or digs a hole.",
+                before, after, NO_WATER, NO_WATER, cursor, cursor - radius, cursor + radius, null,
                 List.of(new Note(cursor, "+1 per tick", true)), new int[0]);
     }
 

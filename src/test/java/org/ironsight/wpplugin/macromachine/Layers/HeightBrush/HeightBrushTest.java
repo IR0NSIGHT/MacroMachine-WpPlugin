@@ -341,6 +341,33 @@ class HeightBrushTest
     }
 
     @Test
+    void aMountainRisesAsAWholeFromWhereTheStrokeStarts() throws Exception {
+        mode(HeightBrush.Mode.MOUNTAIN);
+        SwingUtilities.invokeAndWait(() -> brush.setRadius(40));
+        stroke(60, 60, false, 10);
+        assertEquals(TERRAIN + 10, dimension.getHeightAt(60, 60));
+        // half way out the round brush has half its strength (give or take the noise)
+        assertEquals(TERRAIN + 5, dimension.getHeightAt(80, 60), 0.6f);
+        assertTrue(dimension.getHeightAt(90, 60) > TERRAIN + 1, "its foot too");
+        stroke(60, 60, false, 10);
+        assertEquals(TERRAIN + 20, dimension.getHeightAt(60, 60));
+        assertEquals(TERRAIN + 10, dimension.getHeightAt(80, 60), 1.2f, "a second stroke grows the same mountain");
+    }
+
+    @Test
+    void aMountainOnASlopeLeavesNoEdgeAroundTheBrush() throws Exception {
+        for (int x = 0; x < SIZE; x++)
+            for (int y = 0; y < SIZE; y++)
+                dimension.setHeightAt(x, y, x); // rises by one block per block
+        mode(HeightBrush.Mode.MOUNTAIN);
+        SwingUtilities.invokeAndWait(() -> brush.setRadius(30));
+        stroke(60, 60, false, 10);
+        assertEquals(70f, dimension.getHeightAt(60, 60));
+        assertEquals(31f, dimension.getHeightAt(31, 60), 0.3f, "the low rim is still the slope");
+        assertEquals(89f, dimension.getHeightAt(89, 60), "and so is the high one");
+    }
+
+    @Test
     void mountainOffTheMapOnlyDigs() throws Exception {
         mode(HeightBrush.Mode.MOUNTAIN);
         int[] heights = heights();
