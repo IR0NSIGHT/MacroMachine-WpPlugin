@@ -104,6 +104,45 @@ class BrushContoursTest
         assertEquals(centre.y + block / 2 - reach, drawn.y, 3, "upper end");
     }
 
+    /**
+     * The mouse wheel: the lines have the new size at once, before they are drawn
+     * anew.
+     */
+    @Test
+    void theLinesFollowANewRadiusAtOnce() throws Exception {
+        var view = new TestMapView(TestDimension.createDimension(new TestDimension.DimensionParams(
+                new Rectangle(0, 0, 128, 128), -64, 320, 70, 1, 62, DefaultPlugin.JAVA_ANVIL_1_19, Terrain.GRASS)));
+        view.setSize(900, 700);
+        var tool = new HeightBrush();
+        var image = new BufferedImage(900, 700, BufferedImage.TYPE_INT_RGB);
+        var without = new BufferedImage(900, 700, BufferedImage.TYPE_INT_RGB);
+        SwingUtilities.invokeAndWait(() -> {
+            tool.setView(view);
+            tool.setBrush(SymmetricBrush.LINEAR_SQUARE);
+            tool.setRadius(40);
+            view.moveTo(new Point(60, 60));
+            setActive(tool, true);
+            tool.clearMessage();
+            tool.hover(new Point(60, 60));
+        });
+        for (int i = 0; i < 20; i++) { // read and draw the brush
+            SwingUtilities.invokeAndWait(() -> paint(view, image));
+            Thread.sleep(20);
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            tool.setRadius(80);
+            tool.hover(null);
+            paint(view, without);
+            tool.hover(new Point(60, 60));
+            paint(view, image);
+            setActive(tool, false);
+        });
+        int middle = view.worldToView(60, 60).y - 20, left = 200;
+        while (image.getRGB(left, middle) == without.getRGB(left, middle))
+            left++;
+        assertEquals(view.worldToView(60, 60).x - 80, left, 4);
+    }
+
     private static void paint(TestMapView view, BufferedImage image) {
         var g = image.createGraphics();
         g.setColor(Color.GREEN);

@@ -457,7 +457,7 @@ class HeightBrushTest
         int full = lineBrightness();
         assertTrue(full > 150, "on at first: " + full);
         SwingUtilities.invokeAndWait(() -> brush.tick(60, 60, false, true, 1f));
-        assertEquals(full * 0.25, lineBrightness(), 4, "a quarter while painting");
+        assertEquals(full * 0.5, lineBrightness(), 4, "half while painting");
         SwingUtilities.invokeAndWait(brush::finished);
         assertEquals(full, lineBrightness(), "and back");
         pressC();

@@ -94,6 +94,10 @@ final class BrushPicture
         return null;
     }
 
+    static void inBackground(Runnable task) {
+        MAKER.execute(task);
+    }
+
     static Brush unrotated(Brush brush) {
         return brush instanceof RotatedBrush rotated ? rotated.getBrush() : brush;
     }
@@ -154,7 +158,7 @@ final class BrushPicture
      * @param pixels
      *            how wide the brush is on the screen
      */
-    BrushContours.Lines contours(int peak, double pixels) {
+    synchronized BrushContours.Lines contours(int peak, double pixels) {
         int interval = BrushMountain.CONTOUR;
         while (interval < peak && pixels / 2 * interval / peak < 4)
             interval *= 2;

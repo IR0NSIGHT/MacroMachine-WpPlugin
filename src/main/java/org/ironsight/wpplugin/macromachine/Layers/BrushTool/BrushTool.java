@@ -759,8 +759,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         private static final int PAIR_GAP = 4;
 
         /** Of the brush's lines during a stroke. */
-        private static final float PAINTING_OPACITY = 0.25f;
-        /** Wider brushes are drawn anew on every mouse move, not kept as an image. */
+        private static final float PAINTING_OPACITY = 0.5f;
+        /**
+         * Pixels of the lines' image; larger ones are only drawn thin and not smooth.
+         */
         private static final int MAX_STAMP = 2000;
 
         /**
@@ -768,12 +770,20 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
          */
         private Stamp stamped;
         private BufferedImage stampImage;
+        private BrushContours.Lines stampedLines;
+        private boolean drawing;
 
         /**
          * @param reach
          *            pixels from the middle to the side of the brush
          */
-        private record Stamp(BrushContours.Lines lines, double reach, int degrees, double scale) {
+        private record Stamp(BrushPicture picture, int peak, double reach, int degrees, double scale) {
+            /** The lines turned and at their size, around (0, 0). */
+            Shape place(Shape lines) {
+                var place = AffineTransform.getRotateInstance(Math.toRadians(degrees));
+                place.scale(reach, reach);
+                return place.createTransformedShape(lines);
+            }
         }
 
         HudOverlay(String icon) {
@@ -889,37 +899,74 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             double reach = (getRadius() + 0.5) * block; // the block in the middle has no half
             if (painting())
                 g.setComposite(AlphaComposite.SrcOver.derive(PAINTING_OPACITY));
-            BrushContours.Lines lines = picture.contours(BrushPicker.peak(), 2 * reach);
-            var stamp = new Stamp(lines, reach, BrushPicture.degrees(brush), g.getTransform().getScaleX());
-            double x = at.x + block / 2, y = at.y + block / 2;
-            int half = (int) Math.ceil(reach * Math.sqrt(2)) + 3, pixels = (int) Math.ceil(2 * half * stamp.scale);
-            if (pixels > MAX_STAMP) { // zoomed in far: most of it is outside the view
-                var lineGraphics = (Graphics2D) g.create();
-                lineGraphics.translate(x, y);
-                paintLines(lineGraphics, stamp);
-                lineGraphics.dispose();
+            int x = (int) Math.round(at.x + block / 2), y = (int) Math.round(at.y + block / 2);
+            var wanted = new Stamp(picture, BrushPicker.peak(), reach, BrushPicture.degrees(brush),
+                    g.getTransform().getScaleX());
+            if (!wanted.equals(stamped))
+                draw(wanted);
+            if (stamped == null || stamped.picture != picture)
+                return; // painted once they are drawn
+            if (wanted.equals(stamped) && stampImage != null) {
+                int half = half(reach);
+                var place = AffineTransform.getTranslateInstance(x - half, y - half);
+                place.scale(1 / stamped.scale, 1 / stamped.scale);
+                g.drawImage(stampImage, place, null);
                 return;
             }
-            if (!stamp.equals(stamped)) {
-                stampImage = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_ARGB_PRE);
-                var lineGraphics = stampImage.createGraphics();
-                lineGraphics.scale(stamp.scale, stamp.scale);
-                lineGraphics.translate(half, half);
-                paintLines(lineGraphics, stamp);
-                lineGraphics.dispose();
-                stamped = stamp;
-            }
-            var place = AffineTransform.getTranslateInstance(Math.round(x) - half, Math.round(y) - half);
-            place.scale(1 / stamp.scale, 1 / stamp.scale);
-            g.drawImage(stampImage, place, null);
+            // a new size, as from the mouse wheel: at once, so thin and not smooth
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+            g.setStroke(new BasicStroke(1));
+            Shape foot = wanted.place(stampedLines.foot()), heights = wanted.place(stampedLines.heights());
+            g.setColor(OverlayStyle.OUTLINE);
+            g.translate(x + 1, y + 1);
+            g.draw(foot);
+            g.draw(heights);
+            g.translate(-1, -1);
+            g.setColor(OverlayStyle.MAP_INACTIVE_ON_DARK);
+            g.draw(foot);
+            g.setColor(OverlayStyle.ACCENT_HOVER);
+            g.draw(heights);
         }
 
-        /** The lines around (0, 0). */
-        private static void paintLines(Graphics2D g, Stamp stamp) {
-            var place = AffineTransform.getRotateInstance(Math.toRadians(stamp.degrees));
-            place.scale(stamp.reach, stamp.reach);
-            Shape foot = place.createTransformedShape(stamp.lines.foot());
-            Shape heights = place.createTransformedShape(stamp.lines.heights());
+        /**
+         * From the middle to the side of the lines' image, which also fits a turned
+         * brush.
+         */
+        private static int half(double reach) {
+            return (int) Math.ceil(reach * Math.sqrt(2)) + 3;
+        }
+
+        /**
+         * In the background, one at a time: the repaint afterwards asks for the size
+         * wanted by then, so turning the mouse wheel skips the sizes in between.
+         */
+        private void draw(Stamp wanted) {
+            if (drawing)
+                return;
+            drawing = true;
+            BrushPicture.inBackground(() -> {
+                BrushContours.Lines lines = wanted.picture.contours(wanted.peak, 2 * wanted.reach);
+                BufferedImage image = image(wanted, lines);
+                SwingUtilities.invokeLater(() -> {
+                    stampedLines = lines;
+                    stampImage = image;
+                    stamped = wanted;
+                    drawing = false;
+                    repaint();
+                });
+            });
+        }
+
+        /** The smooth lines, or null if they are too large to keep. */
+        private static BufferedImage image(Stamp stamp, BrushContours.Lines lines) {
+            int half = half(stamp.reach), pixels = (int) Math.ceil(2 * half * stamp.scale);
+            if (pixels > MAX_STAMP)
+                return null;
+            var image = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_ARGB_PRE);
+            var g = image.createGraphics();
+            g.scale(stamp.scale, stamp.scale);
+            g.translate(half, half);
+            Shape foot = stamp.place(lines.foot()), heights = stamp.place(lines.heights());
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             // a dark edge keeps the light lines visible on snow and sand
@@ -932,6 +979,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             g.draw(foot);
             g.setColor(OverlayStyle.ACCENT_HOVER);
             g.draw(heights);
+            g.dispose();
+            return image;
         }
 
         /** One box at the bottom right, its lines right-aligned. */
