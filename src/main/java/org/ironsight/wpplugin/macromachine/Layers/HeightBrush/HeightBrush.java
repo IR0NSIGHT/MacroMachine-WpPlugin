@@ -42,7 +42,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Taking a mountain back",
                     "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until WorldPainter closes, but not where undo or another tool changed the terrain since"),
             new HelpItem("Place mountain",
-                    "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. X or Mirror flips it, the brush's radius, rotation and the brush picker work on it too. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its centre, up to 2000, negative for a hole; beyond the map's top or bottom it is cut off. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
+                    "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. X or Mirror flips it, the brush's rotation and the brush picker work on it too. It keeps the radius it was placed with; the brush's radius is for the next one. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its centre, up to 2000, negative for a hole; beyond the map's top or bottom it is cut off. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
             new HelpItem("Ctrl + left click",
                     "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
             new HelpItem("Tab / Mode menu (top left)",
@@ -381,7 +381,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
 
     /** Why the placed mountain cannot be raised, or null if it can. */
     private String placedProblem(Dimension dimension) {
-        AffineTransform toWorld = placed.toWorld(getRadius(), ownDegrees());
+        AffineTransform toWorld = placed.toWorld(ownDegrees());
         if (!placesRaise && !Positions.onMap(dimension, (int) Math.floor(toWorld.getTranslateX()),
                 (int) Math.floor(toWorld.getTranslateY())))
             return "Move its centre onto the map: the mountain rises from the ground there";
@@ -427,7 +427,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             preview.restore();
         else
             try {
-                AffineTransform toWorld = placed.toWorld(getRadius(), ownDegrees());
+                AffineTransform toWorld = placed.toWorld(ownDegrees());
                 samples = PlacedMountain.Samples.of(
                         getBrush() instanceof RotatedBrush turned ? turned.getBrush() : getBrush(), toWorld, samples);
                 double foot = placesRaise

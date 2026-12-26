@@ -9,6 +9,7 @@ import org.pepsoft.worldpainter.WorldPainterView;
 public final class TestMapView extends WorldPainterView
 {
     private Dimension dimension;
+    private boolean drawBrush;
     private boolean dragInhibited;
     private int radius = 10, rotation;
 
@@ -33,11 +34,12 @@ public final class TestMapView extends WorldPainterView
 
     @Override
     public boolean isDrawBrush() {
-        return false;
+        return drawBrush;
     }
 
     @Override
     public void setDrawBrush(boolean drawBrush) {
+        this.drawBrush = drawBrush;
     }
 
     @Override

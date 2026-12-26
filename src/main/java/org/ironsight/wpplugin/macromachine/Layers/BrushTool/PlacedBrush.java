@@ -18,12 +18,14 @@ public final class PlacedBrush
     /**
      * @param centre
      *            on the map, in blocks
+     * @param radius
+     *            the brush's when it was placed
      * @param scaleX
-     *            times the brush's radius; negative is mirrored
+     *            times {@code radius}; negative is mirrored
      * @param degrees
      *            added to the brush's own rotation
      */
-    record Node(Point2D.Double centre, double scaleX, double scaleY, double degrees) {
+    record Node(Point2D.Double centre, int radius, double scaleX, double scaleY, double degrees) {
     }
 
     /**
@@ -66,10 +68,13 @@ public final class PlacedBrush
         return node != null;
     }
 
-    /** In the middle of a block, as large and turned as the brush. */
-    public void place(int blockX, int blockY) {
+    /**
+     * In the middle of a block, turned as the brush. It keeps {@code radius} when
+     * the brush's radius changes.
+     */
+    public void place(int blockX, int blockY, int radius) {
         editor.cancel();
-        node = new Node(new Point2D.Double(blockX + 0.5, blockY + 0.5), 1, 1, 0);
+        node = new Node(new Point2D.Double(blockX + 0.5, blockY + 0.5), radius, 1, 1, 0);
     }
 
     public void remove() {
@@ -79,7 +84,7 @@ public final class PlacedBrush
 
     /** Left and right swap, along the box. */
     public void mirror() {
-        node = new Node(node.centre, -node.scaleX, node.scaleY, node.degrees);
+        node = new Node(node.centre, node.radius, -node.scaleX, node.scaleY, node.degrees);
     }
 
     /** The node as the running drag shows it. */
@@ -90,25 +95,24 @@ public final class PlacedBrush
         var centre = new Point2D.Double();
         drag.transform(node.centre, centre);
         return switch (editor.op()) {
-            case ROTATE -> new Node(centre, node.scaleX, node.scaleY, node.degrees + editor.degrees());
-            case SCALE -> new Node(centre, node.scaleX * editor.scaleX(), node.scaleY * editor.scaleY(), node.degrees);
-            default -> new Node(centre, node.scaleX, node.scaleY, node.degrees);
+            case ROTATE -> new Node(centre, node.radius, node.scaleX, node.scaleY, node.degrees + editor.degrees());
+            case SCALE -> new Node(centre, node.radius, node.scaleX * editor.scaleX(), node.scaleY * editor.scaleY(),
+                    node.degrees);
+            default -> new Node(centre, node.radius, node.scaleX, node.scaleY, node.degrees);
         };
     }
 
     /**
      * From the brush's square, -1 to 1 in both directions and upright, to the map.
      *
-     * @param radius
-     *            the brush's, in blocks
      * @param ownDegrees
      *            the brush's own rotation
      */
-    public AffineTransform toWorld(double radius, double ownDegrees) {
+    public AffineTransform toWorld(double ownDegrees) {
         Node shown = shown(ownDegrees);
         var transform = AffineTransform.getTranslateInstance(shown.centre.x, shown.centre.y);
         transform.rotate(-Math.toRadians(ownDegrees + shown.degrees));
-        transform.scale((radius + 0.5) * shown.scaleX, (radius + 0.5) * shown.scaleY);
+        transform.scale((shown.radius + 0.5) * shown.scaleX, (shown.radius + 0.5) * shown.scaleY);
         return transform;
     }
 

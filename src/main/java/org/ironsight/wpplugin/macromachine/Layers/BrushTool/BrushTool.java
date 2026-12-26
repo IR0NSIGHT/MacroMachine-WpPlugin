@@ -421,7 +421,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         var world = toWorld(new Point2D.Double(view.x, view.y));
         var move = new TransformBoxEditor.Hit(TransformBoxEditor.Handle.MOVE, 0);
         if (!placed.isPlaced()) {
-            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y));
+            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y), getRadius());
             placed.startDrag(move, view, world);
             placedChanged(true);
             overlay.refresh();
@@ -495,7 +495,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     private boolean isInside(PlacedBrush placed, Point2D world) {
         try {
-            Point2D at = placed.toWorld(getRadius(), ownDegrees()).inverseTransform(world, null);
+            Point2D at = placed.toWorld(ownDegrees()).inverseTransform(world, null);
             return Math.abs(at.getX()) <= 1 && Math.abs(at.getY()) <= 1;
         } catch (NoninvertibleTransformException exception) {
             return false; // scaled to nothing
@@ -507,7 +507,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         PlacedBrush.Node node = placed().shown(ownDegrees());
         AffineTransform frame = PathTransformBox.frame(ownDegrees() + node.degrees());
         Point2D centre = PathTransformBox.frame(-ownDegrees() - node.degrees()).transform(toView(node.centre()), null);
-        double reach = (getRadius() + 0.5) * pixelsPerBlock();
+        double reach = (node.radius() + 0.5) * pixelsPerBlock();
         double halfX = Math.max(Math.abs(node.scaleX()) * reach, SMALLEST_BOX);
         double halfY = Math.max(Math.abs(node.scaleY()) * reach, SMALLEST_BOX);
         return new TransformBoxEditor.ShownBox(frame,
@@ -555,7 +555,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (!hasPlaced())
             return getRadius();
         PlacedBrush.Node node = placed().shown(ownDegrees());
-        return (getRadius() + 0.5) * Math.max(Math.abs(node.scaleX()), Math.abs(node.scaleY())) - 0.5;
+        return (node.radius() + 0.5) * Math.max(Math.abs(node.scaleX()), Math.abs(node.scaleY())) - 0.5;
     }
 
     // ---- the flatten target ----
@@ -635,6 +635,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             endTyping(); // the typed number belongs to the mode it was typed in
         modeButton.setContent(modeText(), null);
         placedChanged(true);
+        showWorldPaintersOutline();
         valueChanged();
         showMessage(mode.title());
     }
@@ -1154,7 +1155,17 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         resizeOverlay();
         overlay.refresh();
         placedChanged(true);
+        showWorldPaintersOutline();
         overlay.showOverlayText(getName());
+    }
+
+    /**
+     * A brush that is placed does not paint at the mouse. WorldPainter hides the
+     * outline itself when the tool ends.
+     */
+    private void showWorldPaintersOutline() {
+        if (overlayView != null)
+            overlayView.setDrawBrush(placed() == null);
     }
 
     private void resizeOverlay() {
@@ -1376,7 +1387,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (picture == null)
                 return; // painted once it is read
             PlacedBrush.Node node = isPlaced ? placed().shown(ownDegrees()) : null;
-            double reach = (getRadius() + 0.5) * pixelsPerBlock(); // the block in the middle has no half
+            double reach = ((isPlaced ? node.radius() : getRadius()) + 0.5) * pixelsPerBlock(); // the block in the
+                                                                                                // middle has no half
             var centre = toView(
                     isPlaced ? node.centre() : new Point2D.Double(cursorWorld.x + 0.5, cursorWorld.y + 0.5));
             if (painting())

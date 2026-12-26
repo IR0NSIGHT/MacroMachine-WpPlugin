@@ -784,6 +784,39 @@ class HeightBrushTest
         assertEquals(dimension.getMinHeight(), dimension.getHeightAt(60, 60));
     }
 
+    @Test
+    void aPlacedMountainKeepsItsRadius() throws Exception {
+        placeMountain();
+        settle();
+        int[] placed = heights();
+        SwingUtilities.invokeAndWait(() -> brush.setRadius(45));
+        settle();
+        assertArrayEquals(placed, heights());
+        press(KeyEvent.VK_ENTER);
+        assertArrayEquals(placed, heights());
+        Point next = view.worldToView(60, 60);
+        SwingUtilities.invokeAndWait(() -> brush.setStrength(100));
+        click(next.x, next.y);
+        settle();
+        assertTrue(dimension.getHeightAt(90, 60) > TERRAIN + 5, "the next one has the new radius");
+    }
+
+    @Test
+    void worldPaintersBrushOutlineIsHiddenOnlyInPlaceMountain() throws Exception {
+        mode(HeightBrush.Mode.MOUNTAIN);
+        assertTrue(view.isDrawBrush());
+        mode(HeightBrush.Mode.PLACE_MOUNTAIN);
+        assertFalse(view.isDrawBrush());
+        SwingUtilities.invokeAndWait(() -> {
+            setActive(false);
+            view.setDrawBrush(true); // as WorldPainter before it activates a brush tool
+            setActive(true);
+        });
+        assertFalse(view.isDrawBrush());
+        mode(HeightBrush.Mode.RAISE_LOWER);
+        assertTrue(view.isDrawBrush());
+    }
+
     /** Raise keeps what is below the mountain on it; Mountain swallows it. */
     @Test
     void theToolSettingsPlaceItAsMountainOrRaise() throws Exception {
