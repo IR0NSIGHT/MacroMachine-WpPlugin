@@ -33,6 +33,7 @@ public abstract class GridPicker extends JComponent
 
     private final List<String> names = new ArrayList<>();
     /** Each name broken into lines that fit the tile, so it shows in full. */
+    private final int tileWidth;
     private final List<List<String>> nameLines = new ArrayList<>();
     /** The items the search and filters let through, in their order. */
     private final List<Integer> visible = new ArrayList<>();
@@ -61,8 +62,11 @@ public abstract class GridPicker extends JComponent
      * @param name
      *            component name; its parts are named "name.Search", "name.Choose"
      *            and "name.Bright"
+     * @param tileWidth
+     *            of the grid's tiles; {@link #TILE} unless its pictures need more
      */
-    protected GridPicker(String name, String searchHint) {
+    protected GridPicker(String name, String searchHint, int tileWidth) {
+        this.tileWidth = tileWidth;
         setName(name);
         setOpaque(false);
         setLayout(null);
@@ -164,8 +168,8 @@ public abstract class GridPicker extends JComponent
         names.addAll(itemNames);
         nameLines.clear();
         for (String name : names)
-            nameLines.add(wrap(name, getFontMetrics(nameFont()), TILE - 16));
-        tileHeight = tileHeight(TILE, nameLines.stream().mapToInt(List::size).max().orElse(1));
+            nameLines.add(wrap(name, getFontMetrics(nameFont()), tileWidth - 16));
+        tileHeight = tileHeight(tileWidth, nameLines.stream().mapToInt(List::size).max().orElse(1));
         selected = -1;
         hover = -1;
         scroll = 0;
@@ -442,16 +446,16 @@ public abstract class GridPicker extends JComponent
     }
 
     /**
-     * Width of the preview card on the right: three tiles, smaller where the
+     * Width of the preview card on the right: three normal tiles, smaller where the
      * viewport is too short for it and the Choose button below, 0 (no preview)
      * where it leaves no room for a row of tiles.
      */
     private int previewWidth() {
         int width = 3 * TILE + 2 * GAP;
         int room = getHeight() - header() - 8 - chooseButton.getPreferredSize().height - GAP;
-        while (width > TILE && previewHeight(width) > room)
+        while (width > tileWidth && previewHeight(width) > room)
             width -= 12;
-        return width < TILE || getWidth() < 2 * MARGIN + TILE + GAP + width ? 0 : width;
+        return width < tileWidth || getWidth() < 2 * MARGIN + tileWidth + GAP + width ? 0 : width;
     }
 
     private int previewHeight(int width) {
@@ -472,7 +476,7 @@ public abstract class GridPicker extends JComponent
     }
 
     private int perRow() {
-        return Math.max(1, (getWidth() - 2 * MARGIN - reserve() + GAP) / (TILE + GAP));
+        return Math.max(1, (getWidth() - 2 * MARGIN - reserve() + GAP) / (tileWidth + GAP));
     }
 
     /** Where item {@code index} is; far away if it is filtered out. */
@@ -482,10 +486,10 @@ public abstract class GridPicker extends JComponent
     }
 
     private Rectangle slotBounds(int slot, int perRow, int reserve) {
-        int gridWidth = perRow * TILE + (perRow - 1) * GAP;
+        int gridWidth = perRow * tileWidth + (perRow - 1) * GAP;
         int left = Math.max(MARGIN, (getWidth() - reserve - gridWidth) / 2);
-        return new Rectangle(left + slot % perRow * (TILE + GAP),
-                header() + slot / perRow * (tileHeight + GAP) - scroll, TILE, tileHeight);
+        return new Rectangle(left + slot % perRow * (tileWidth + GAP),
+                header() + slot / perRow * (tileHeight + GAP) - scroll, tileWidth, tileHeight);
     }
 
     private int maxScroll() {

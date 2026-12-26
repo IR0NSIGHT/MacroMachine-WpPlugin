@@ -11,7 +11,6 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.swing.SwingUtilities;
-import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.pepsoft.worldpainter.brushes.Brush;
 import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import org.slf4j.LoggerFactory;
@@ -23,7 +22,8 @@ import org.slf4j.LoggerFactory;
  */
 final class BrushPicture
 {
-    private static final int RADIUS = 127, SIZE = 2 * RADIUS + 1;
+    private static final int RADIUS = 127; // blocks
+    static final int SIZE = 2 * RADIUS + 1;
     /** By brush without its rotation; only used on the EDT. */
     private static final Map<Brush, BrushPicture> PICTURES = new IdentityHashMap<>();
     /** Who to repaint once a picture that is being made is there. */
@@ -55,7 +55,7 @@ final class BrushPicture
     private BrushPicture(char[] strengths, int peak) {
         this.strengths = strengths;
         // most are only seen as tiles
-        var tile = new View(BrushPicker.pictureRect(new Rectangle(GridPicker.TILE, 0)).width, 0, peak);
+        var tile = new View(BrushPicker.pictureRect(new Rectangle(BrushPicker.TILE_WIDTH, 0)).width, 0, peak);
         mountains.put(tile, draw(tile));
     }
 
@@ -147,12 +147,12 @@ final class BrushPicture
      * brush turned by {@code degrees}.
      *
      * @param across
-     *            -1 (left edge) to 1 (right edge)
+     *            -1 (left edge) to 1 (right edge); 0 is returned beside the brush
      */
     double profile(double across, int degrees) {
         double angle = -Math.toRadians(degrees);
         int x = (int) Math.round(RADIUS + across * RADIUS * Math.cos(angle));
         int y = (int) Math.round(RADIUS + across * RADIUS * Math.sin(angle));
-        return strengths[y * SIZE + x] / 65535.0;
+        return x < 0 || y < 0 || x >= SIZE || y >= SIZE ? 0 : strengths[y * SIZE + x] / 65535.0;
     }
 }

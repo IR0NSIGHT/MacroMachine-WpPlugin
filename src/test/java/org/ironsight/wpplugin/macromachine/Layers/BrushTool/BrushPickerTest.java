@@ -169,6 +169,41 @@ class BrushPickerTest
         }
     }
 
+    /**
+     * Pixels from the ground to the peak in the cross-section of the round brush.
+     */
+    private int crossSectionHeight(int percent) throws Exception {
+        var picker = (BrushPicker) tool.picker();
+        var height = (JSpinner) OperationPanel.find(picker, "HeightBrush.BrushPicker.Height");
+        var tile = new Rectangle(0, 0, 300, 600);
+        var image = new BufferedImage(300, 600, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < 100 && image.getRGB(150, 150) >>> 24 != 255; i++) { // made in the background
+            SwingUtilities.invokeAndWait(() -> {
+                height.setValue(percent);
+                picker.paintBrush(image.createGraphics(), tile, ROUND, picker);
+            });
+            Thread.sleep(20);
+        }
+        int strip = BrushPicker.pictureRect(tile).y + BrushPicker.pictureRect(tile).height + 6;
+        int top = strip;
+        while (image.getRGB(150, top) >>> 24 != 255)
+            top++;
+        assertTrue(top > strip, "stays in its strip");
+        return BrushPicker.nameTop(tile) - 6 - 3 - top;
+    }
+
+    @Test
+    void theCrossSectionIsAsHighAsSet() throws Exception {
+        try {
+            int at50 = crossSectionHeight(50);
+            assertEquals(50.0 * 284 / 255, at50, 2, "to scale: the brush is 255 blocks and 284 pixels wide");
+            assertEquals(at50 * 0.4, crossSectionHeight(20), 2);
+            assertTrue(crossSectionHeight(200) > at50, "narrower instead of out of the strip");
+        } finally {
+            crossSectionHeight(50);
+        }
+    }
+
     @Test
     void typingAHeightIsNoShortcutAndEscCloses() throws Exception {
         var height = (JSpinner) OperationPanel.find(tool.picker(), "HeightBrush.BrushPicker.Height");

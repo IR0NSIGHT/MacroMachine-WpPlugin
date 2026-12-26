@@ -22,6 +22,8 @@ import org.pepsoft.worldpainter.brushes.Brush;
  */
 final class BrushPicker extends GridPicker
 {
+    /** Large enough to tell mountains apart. */
+    static final int TILE_WIDTH = 225;
     private static final String ALL_FOLDERS = "All folders";
     private static final Font FOLDER_FONT = OverlayStyle.font(Font.PLAIN, 12f);
 
@@ -42,7 +44,7 @@ final class BrushPicker extends GridPicker
     private String folder;
 
     BrushPicker(String name, Supplier<Brush> current, Runnable close) {
-        super(name, "Search brushes");
+        super(name, "Search brushes", TILE_WIDTH);
         this.current = current;
         this.close = close;
         folderButton.setName(name + ".Folder");
@@ -168,7 +170,7 @@ final class BrushPicker extends GridPicker
     // ---- tiles, shared with the brush card on the map ----
 
     private static int profileHeight(int width) {
-        return width / 4;
+        return width * 2 / 5;
     }
 
     /** The brush as a mountain. */
@@ -218,10 +220,21 @@ final class BrushPicker extends GridPicker
         int degrees = BrushPicture.degrees(brush);
         int pixels = (int) Math.round(area.width * g.getTransform().getScaleX()); // of the screen
         g.drawImage(picture.mountain(pixels, degrees, peak, on), area.x, area.y, area.width, area.height, null);
-        double bottom = strip.y + strip.height - 3, height = strip.height - 6;
+        paintCrossSection(g, strip, picture, degrees);
+    }
+
+    /**
+     * From left to right through the centre, to scale: as steep as the 3D picture
+     * says.
+     */
+    private void paintCrossSection(Graphics2D g, Rectangle strip, BrushPicture picture, int degrees) {
+        double bottom = strip.y + strip.height - 3;
+        // pixels per block: the brush over the whole width, or smaller for a high peak
+        double scale = Math.min((double) strip.width / BrushPicture.SIZE, (strip.height - 6.0) / peak);
+        double reach = strip.width / (scale * BrushPicture.SIZE); // of the strip, in brush radiuses
         var line = new Path2D.Double();
         for (int x = 0; x <= strip.width; x++) {
-            double y = bottom - height * picture.profile(2.0 * x / strip.width - 1, degrees);
+            double y = bottom - scale * peak * picture.profile((2.0 * x / strip.width - 1) * reach, degrees);
             if (x == 0)
                 line.moveTo(strip.x, y);
             else

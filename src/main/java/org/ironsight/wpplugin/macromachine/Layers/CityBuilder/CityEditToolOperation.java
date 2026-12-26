@@ -2941,7 +2941,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         private boolean forSelection;
 
         TypeGrid() {
-            super("CityTool.TypeGrid", "Search schematics");
+            super("CityTool.TypeGrid", "Search schematics", TILE);
             filterRow.setOpaque(false);
             filterRow.setVisible(false);
             filterButton.setName("CityTool.TypeGrid.Filters");

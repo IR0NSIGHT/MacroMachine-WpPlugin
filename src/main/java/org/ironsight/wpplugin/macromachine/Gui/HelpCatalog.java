@@ -118,7 +118,7 @@ public enum HelpCatalog {
                                                             new HelpItem("Tool Settings > Set default water level...",
                                                                     "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
                                                             new HelpItem("Brush card (top left)",
-                                                                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high the brushes are drawn (100% is 100 blocks); it does not change how they paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                                                                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
                                                             new HelpItem("Ctrl + Z",
                                                                     "Takes back a whole stroke: each stroke is one undo step"),
                                                             new HelpItem("Settings",
@@ -161,7 +161,7 @@ public enum HelpCatalog {
                                                                                             "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
                                                                                     new HelpItem(
                                                                                             "Brush card (top left)",
-                                                                                            "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high the brushes are drawn (100% is 100 blocks); it does not change how they paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                                                                                            "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks); it does not change how they paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
                                                                                     new HelpItem("Ctrl + Z",
                                                                                             "Takes back a whole stroke: each stroke is one undo step"),
                                                                                     new HelpItem("Settings",
