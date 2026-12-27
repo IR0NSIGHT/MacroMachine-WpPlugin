@@ -103,7 +103,7 @@ public final class SettledCapture
     }
 
     /** No map view in {@code component} has tiles queued or rendering. */
-    private static boolean mapIdle(Component component) throws ReflectiveOperationException {
+    public static boolean mapIdle(Component component) throws ReflectiveOperationException {
         if (component instanceof TiledImageViewer viewer && !viewerIdle(viewer))
             return false;
         if (component instanceof Container container)
