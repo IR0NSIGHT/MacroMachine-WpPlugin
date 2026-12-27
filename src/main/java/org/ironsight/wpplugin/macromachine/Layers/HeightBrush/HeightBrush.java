@@ -2,7 +2,6 @@ package org.ironsight.wpplugin.macromachine.Layers.HeightBrush;
 
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TypedNumber;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.PlacedBrush;
-import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.AffineTransform;
 import java.awt.*;
@@ -41,7 +40,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Taking a mountain back",
                     "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until you close the world, but not where undo or another tool changed the terrain since"),
             new HelpItem("Place mountain",
-                    "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. X or Mirror flips it, the brush's rotation and the brush picker work on it too. It keeps the radius it was placed with; changing the brush's radius does not resize it. After Apply, the next click places the same mountain again, with its size, rotation, mirroring, strength and anchor; before that click, the mouse wheel and WorldPainter's rotation resize and turn it, and Esc goes back to the brush's radius and rotation. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its anchor, up to 2000, negative for a hole; beyond the map's top or bottom it is cut off. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
+                    "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. The brush's rotation and the brush picker work on it too. It keeps the radius it was placed with; changing the brush's radius does not resize it. After Apply, the next click places the same mountain again, with its size, rotation, strength and anchor; before that click, the mouse wheel and WorldPainter's rotation resize and turn it, and Esc goes back to the brush's radius and rotation. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its anchor, up to 2000, negative for a hole; beyond the map's top or bottom it is cut off. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
             new HelpItem("Ctrl + left click",
                     "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
             new HelpItem("Tab / Mode menu (top left)",
@@ -53,8 +52,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                     "On at first: each Flatten stroke takes the terrain height where it starts as its target. A stroke that starts off the map flattens to Y 42, the floor of the endless ocean WorldPainter can put around a map"),
             new HelpItem("Tool > Apply theme",
                     "Off at first: paint the brushed positions with the terrain and layers the dimension's theme has for their new height, over what is there"),
-            new HelpItem("Tool > Place as Mountain / Raise",
-                    "Place mountain only. Mountain, on at first: it rises from the ground at its anchor, and hills lower than it disappear in it. The anchor is the crosshair below the node: drag it to a valley or a hill to rise from the ground there; it travels with the mountain, and a double click puts it back at the node. Raise: it adds its height to the terrain, so hills below it stay on it"),
+            new HelpItem("Raise from bottom / Add to terrain",
+                    "Place mountain only, a button in the toolbar that switches between the two. Raise from bottom, on at first: it rises from the ground at its anchor, as in Mountain, and hills lower than it disappear in it. The anchor is the crosshair below the node: drag it to a valley or a hill to rise from the ground there; it travels with the mountain, and a double click puts it back at the node. Add to terrain: its height is added to the terrain, as in Raise/Lower, so hills below it stay on it"),
             new HelpItem("Tool > Transform water",
                     "Raise/Lower only, off at first: water and lava move along with the terrain, so their depth stays the same and dry land stays dry. Off: the water surface stays where it is"),
             new HelpItem("Next to the mouse",
@@ -82,7 +81,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                                 "Left click evens the terrain out; right click does nothing"), MOUNTAIN("Mountain",
                                         "Left click raises a mountain in the shape of the brush; right click takes it back, or digs a hole"), PLACE_MOUNTAIN(
                                                 "Place mountain",
-                                                "Left click places a mountain in the shape of the brush: move, turn, scale and mirror it, then apply it");
+                                                "Left click places a mountain in the shape of the brush: move, turn and scale it, then apply it");
 
         private final String title, tooltip;
 
@@ -122,10 +121,10 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
 
     private boolean applyTheme, transformWater;
     /**
-     * Place mountain adds to the terrain, as Raise, instead of raising a mountain
-     * from the ground at its anchor.
+     * Place mountain adds to the terrain, as Raise/Lower, instead of raising a
+     * mountain from the ground at its anchor.
      */
-    private boolean placesRaise;
+    private boolean addsToTerrain;
     /** The running stroke; null between strokes and while picking the target. */
     private TerrainStroke stroke;
     /** Made for the current brush by the first Mountain tick; null before. */
@@ -167,7 +166,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             Flatten up/down raises it to the target; Smooth evens it out; Mountain raises a mountain
             <li>Right-click: Raise/Lower lowers the terrain; Flatten up/down lowers it to the target; \
             Mountain takes the mountain back or digs a hole; the other modes do nothing
-            <li>Place mountain: left-click places it; move, turn, scale and mirror it, then Apply
+            <li>Place mountain: left-click places it; move, turn and scale it, then Apply
             <li>Ctrl + left click picks the target (Flatten modes)
             <li>Tab cycles the modes
             <li>Mode, target and Tool are on the map; the box beside the brush card lists the keys</ul>""");
@@ -387,7 +386,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     private String placedProblem(Dimension dimension) {
         AffineTransform toWorld = placed.toWorld(ownDegrees());
         Point foot = placed.foot(ownDegrees());
-        if (!placesRaise && !Positions.onMap(dimension, foot.x, foot.y))
+        if (!addsToTerrain && !Positions.onMap(dimension, foot.x, foot.y))
             return "Move its anchor onto the map: the mountain rises from the ground there";
         if (applyStrength == 0)
             return "Its strength is 0: type another";
@@ -433,10 +432,9 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         else
             try {
                 AffineTransform toWorld = placed.toWorld(ownDegrees());
-                samples = PlacedMountain.Samples.of(
-                        getBrush() instanceof RotatedBrush turned ? turned.getBrush() : getBrush(), toWorld, samples);
+                samples = PlacedMountain.Samples.of(uprightBrush(), toWorld, samples);
                 Point at = placed.foot(ownDegrees());
-                double foot = placesRaise ? Double.NaN : preview.ground(at.x, at.y);
+                double foot = addsToTerrain ? Double.NaN : preview.ground(at.x, at.y);
                 preview.show(new PlacedMountain(samples, toWorld), foot, applyStrength);
             } catch (NoninvertibleTransformException exception) {
                 preview.restore(); // scaled to nothing
@@ -450,11 +448,6 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         return preview != null && preview.dimension == dimension
                 ? preview.ground(x, y)
                 : super.groundAt(dimension, x, y);
-    }
-
-    @Override
-    protected boolean usesAnchor() {
-        return !placesRaise;
     }
 
     @Override
@@ -479,7 +472,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             preview.applyTheme();
         preview = null; // it stays
         dimension.armSavePoint(); // everything since it was placed is one undo step
-        showMessage((placesRaise
+        showMessage((addsToTerrain
                 ? applyStrength > 0 ? "Terrain raised" : "Terrain lowered"
                 : applyStrength > 0 ? "Mountain raised" : "Hole dug") + "; Ctrl + Z takes it back");
         return true;
@@ -538,8 +531,14 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         repaintHud(); // the explanation names it
     }
 
-    void setPlacesRaise(boolean placesRaise) {
-        this.placesRaise = placesRaise;
+    @Override
+    protected boolean addsToTerrain() {
+        return addsToTerrain;
+    }
+
+    @Override
+    protected void setAddsToTerrain(boolean adds) {
+        addsToTerrain = adds;
         placedChanged(true);
         repaintHud(); // the explanation names it
     }
@@ -560,8 +559,6 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                 + "has for their new height");
         theme.addActionListener(event -> setApplyTheme(theme.isSelected()));
         menu.add(theme);
-        if (mode() == Mode.PLACE_MOUNTAIN)
-            addPlacingSettings(menu);
         if (mode() != Mode.RAISE_LOWER)
             return;
         var water = new JCheckBoxMenuItem("Transform water", transformWater);
@@ -569,24 +566,6 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         water.setToolTipText("Water and lava move along with the terrain, so their depth stays the same");
         water.addActionListener(event -> setTransformWater(water.isSelected()));
         menu.add(water);
-    }
-
-    private void addPlacingSettings(JPopupMenu menu) {
-        var mountain = new JRadioButtonMenuItem("Place as Mountain", !placesRaise);
-        mountain.setName("HeightBrush.PlaceAsMountain");
-        mountain.setToolTipText(
-                "It rises from the ground at its anchor, as in the Mountain mode: hills below it disappear in it");
-        mountain.addActionListener(event -> setPlacesRaise(false));
-        var raise = new JRadioButtonMenuItem("Place as Raise", placesRaise);
-        raise.setName("HeightBrush.PlaceAsRaise");
-        raise.setToolTipText("It adds to the terrain, as in the Raise/Lower mode: hills below it stay on it");
-        raise.addActionListener(event -> setPlacesRaise(true));
-        var group = new ButtonGroup();
-        group.add(mountain);
-        group.add(raise);
-        menu.addSeparator();
-        menu.add(mountain);
-        menu.add(raise);
     }
 
     @Override
@@ -652,9 +631,9 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             case MOUNTAIN -> List.of("Left drag: raise a mountain", "Right drag: take it back, or dig a hole");
             case PLACE_MOUNTAIN -> hasPlaced()
                     ? List.of("Drag it or its handles · Shift: precisely · Click its node: next editor",
-                            "X: mirror · Enter: apply · Esc: remove",
-                            placesRaise
-                                    ? "Placed as Raise: adds to the terrain (Tool menu)"
+                            "Enter: apply · Esc: remove",
+                            addsToTerrain
+                                    ? "Its height is added to the terrain: hills stay on it"
                                     : "Drag the crosshair: the ground it rises from · Double click: reset")
                     : placed.repeats()
                             ? List.of("Left click: place the last mountain again",

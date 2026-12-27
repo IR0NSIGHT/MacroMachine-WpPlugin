@@ -90,6 +90,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     private WorldPainterView overlayView;
     /** The map block under the mouse, or null when the mouse is not on the map. */
     private Point cursorWorld;
+    /** The brush the HUD and the placed brush were last updated for. */
+    private Brush shownBrush;
     /** The open operation panel, its number and its Apply. */
     private JPanel operationPanel;
     private TypedNumber panelNumber;
@@ -117,9 +119,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** Shows the brush's lines at the mouse. */
     private final JToggleButton contourButton = new JToggleButton("Contour",
             LucideIcons.icon("eye", 16, OverlayStyle.TEXT), true);
-    /** For a placed brush ({@link #placed}): shown while there is one. */
-    private final JButton mirrorButton = new JButton(), removeButton = new JButton("Cancel"),
-            applyButton = new JButton("Apply");
+    /** How a placed brush ({@link #placed}) changes the terrain. */
+    private final JButton mergeButton = new JButton();
+    /** For a placed brush: shown while there is one. */
+    private final JButton removeButton = new JButton("Cancel"), applyButton = new JButton("Apply");
     /** The handle of the placed brush under the mouse, or null. */
     private TransformBoxEditor.Hit hoveredHandle;
     private boolean hoveredGauge, hoveredNode;
@@ -253,10 +256,14 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         for (AbstractButton button : List.of(settingsButton, modeButton, contourButton, valueButton, autoButton))
             addToHud(button);
         enlarge(modeButton);
-        mirrorButton.setName(componentName("MirrorPlaced"));
-        mirrorButton.setIcon(LucideIcons.icon("flip-horizontal-2", 16, OverlayStyle.TEXT));
-        mirrorButton.setToolTipText("Mirror it, left to right along its box (X)");
-        mirrorButton.addActionListener(event -> mirrorPlaced());
+        mergeButton.setName(componentName("Merge"));
+        mergeButton.setToolTipText("<html>Click to switch how it changes the terrain:<br>"
+                + "Raise from bottom: it rises from the ground at its anchor, lower hills disappear in it, as in Mountain.<br>"
+                + "Add to terrain: its height is added to the terrain, hills stay on it, as in Raise/Lower.</html>");
+        mergeButton.addActionListener(event -> {
+            setAddsToTerrain(!addsToTerrain());
+            overlay.refresh();
+        });
         removeButton.setName(componentName("RemovePlaced"));
         removeButton.setToolTipText("Remove it: the terrain is as before (Esc)");
         removeButton.addActionListener(event -> removePlaced());
@@ -266,7 +273,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         editorButton.setName(componentName("Editor"));
         editorButton.setToolTipText("What the node's handles change (also: click the node for the next one)");
         opens(editorButton, this::editorMenu);
-        for (JButton button : List.of(editorButton, mirrorButton, removeButton, applyButton))
+        for (JButton button : List.of(mergeButton, editorButton, removeButton, applyButton))
             addToHud(button);
         OverlayStyle.primaryButton(applyButton);
         contourButton.setSelectedIcon(LucideIcons.icon("eye", 16, OverlayStyle.ON_ACCENT));
@@ -416,6 +423,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         return getBrush() == null ? 0 : -BrushPicture.degrees(getBrush());
     }
 
+    /** The brush without its own rotation. */
+    protected final Brush uprightBrush() {
+        return BrushPicture.unrotated(getBrush());
+    }
+
     /** Whether a brush is placed in the dimension on the map. */
     protected final boolean hasPlaced() {
         PlacedBrush placed = placed();
@@ -471,7 +483,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         hoveredGauge = hoveredNode = false;
         if (!hasPlaced())
             return;
-        Point2D anchor = usesAnchor() ? anchorInView() : null;
+        Point2D anchor = !addsToTerrain() ? anchorInView() : null;
         if (placed().editor() == PlacedBrush.Editor.TRANSFORM)
             hoveredHandle = placed().handleAt(view, placedBox(), anchor, HANDLE_REACH);
         else {
@@ -515,11 +527,14 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     }
 
     /**
-     * Whether the placed brush rises from the ground at one position, which an
-     * anchor selects.
+     * Whether the placed brush's height is added to the terrain; otherwise it rises
+     * from the ground at one position, which its anchor selects.
      */
-    protected boolean usesAnchor() {
-        return true;
+    protected boolean addsToTerrain() {
+        return false;
+    }
+
+    protected void setAddsToTerrain(boolean adds) {
     }
 
     /**
@@ -543,7 +558,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     private Float groundAtFoot() {
         Dimension dimension = viewDimension();
         Point2D.Double centre = placed().shown(ownDegrees()).centre();
-        Point foot = usesAnchor()
+        Point foot = !addsToTerrain()
                 ? placed().foot(ownDegrees())
                 : new Point((int) Math.floor(centre.x), (int) Math.floor(centre.y));
         return dimension == null || !Positions.onMap(dimension, foot.x, foot.y)
@@ -600,12 +615,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         Point origin = overlayView.worldToView(0, 0);
         double block = pixelsPerBlock();
         return new Point2D.Double((view.getX() - origin.x) / block, (view.getY() - origin.y) / block);
-    }
-
-    private void mirrorPlaced() {
-        placed().mirror();
-        placedChanged(true);
-        overlay.repaint();
     }
 
     private void removePlaced() {
@@ -833,8 +842,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         library.reload(images);
         BrushPicture.forgetAll();
         brushImagesReloaded();
-        if (getBrush() instanceof RotatedBrush turned) // keeps its own copy of the strengths
-            setBrush(RotatedBrush.rotate(turned.getBrush(), turned.getDegrees()));
+        if (getBrush() instanceof TurnedBrush turned) // keeps its own copy of the strengths
+            setBrush(RotatedBrush.rotate(turned.upright(), turned.degrees()));
         overlay.refresh();
     }
 
@@ -853,7 +862,16 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** ...and its radius and brush. */
     @Override
     protected void brushChanged(Brush brush) {
+        if (brush instanceof RotatedBrush turned) {
+            setBrush(new TurnedBrush(turned));
+            return;
+        }
         super.brushChanged(brush);
+        if (brush == shownBrush) { // only another radius, which a placed brush does not follow
+            (hasPlaced() ? card : overlay).repaint();
+            return;
+        }
+        shownBrush = brush;
         overlay.refresh(); // the card's height follows the brush's name
         placedChanged(false);
     }
@@ -1014,10 +1032,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     } else
                         removePlaced();
                     overlay.repaint();
-                    return true;
-                }
-                case KeyEvent.VK_X -> { // as the City Tool
-                    mirrorPlaced();
                     return true;
                 }
                 default -> {
@@ -1362,7 +1376,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         /** Of the brush's lines during a stroke. */
         private static final float PAINTING_OPACITY = 0.5f;
         /**
-         * Pixels of the lines' image; larger ones are only drawn thin and not smooth.
+         * Pixels of the lines' image; for larger lines it is enlarged.
          */
         private static final int MAX_STAMP = 2000;
 
@@ -1371,7 +1385,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
          */
         private Stamp stamped;
         private BufferedImage stampImage;
-        private BrushContours.Lines stampedLines;
         private boolean drawing;
 
         /**
@@ -1386,6 +1399,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
              */
             int half() {
                 return (int) Math.ceil(Math.hypot(reachX, reachY)) + 3;
+            }
+
+            /** Pixels of its image per pixel of the view. */
+            double sharpness() {
+                return Math.min(scale, MAX_STAMP / (2.0 * half()));
             }
 
             Color footColour() {
@@ -1415,7 +1433,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         void refresh() {
             valueButton.setVisible(modeNumber() != null);
             autoButton.setVisible(mode.flattens());
-            for (JButton button : List.of(editorButton, mirrorButton, removeButton, applyButton))
+            mergeButton.setVisible(placed() != null);
+            contourButton.setText(placed() == null ? "Contour" : null); // room for the placed brush's buttons
+            mergeButton.setText(addsToTerrain() ? "Add to terrain" : "Raise from bottom");
+            for (JButton button : List.of(editorButton, removeButton, applyButton))
                 button.setVisible(hasPlaced());
             if (hasPlaced())
                 editorButton.setContent("Editor: " + placed().editor().shortTitle,
@@ -1436,10 +1457,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 x = place(valueButton, x) + PAIR_GAP;
             if (autoButton.isVisible())
                 place(autoButton, x);
+            if (mergeButton.isVisible())
+                x = place(mergeButton, x - PAIR_GAP + GAP) + GAP;
             if (applyButton.isVisible()) {
-                x = place(editorButton, x - PAIR_GAP + GAP) + GAP;
+                x = place(editorButton, x) + GAP;
                 editorButton.validate();
-                x = place(mirrorButton, x) + GAP;
                 x = place(removeButton, x) + PAIR_GAP;
                 place(applyButton, x);
             }
@@ -1538,28 +1560,18 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                     -ownDegrees() - node.degrees(), g.getTransform().getScaleX(), shownRadius() > picture.sharpRadius);
             if (!wanted.equals(stamped))
                 draw(wanted);
-            if (stamped == null || stamped.picture != picture)
+            if (stamped == null || stamped.picture != picture || stamped.reachX == 0 || stamped.reachY == 0)
                 return; // painted once they are drawn
-            if (wanted.equals(stamped) && stampImage != null) {
-                int half = wanted.half();
-                var place = AffineTransform.getTranslateInstance(x - half, y - half);
-                place.scale(1 / stamped.scale, 1 / stamped.scale);
-                g.drawImage(stampImage, place, null);
-                return;
+            var place = AffineTransform.getTranslateInstance(x, y);
+            if (!wanted.equals(stamped)) { // a new size, as from the mouse wheel: the last image stretched to it
+                place.rotate(Math.toRadians(wanted.degrees));
+                place.scale(wanted.reachX / stamped.reachX, wanted.reachY / stamped.reachY);
+                place.rotate(-Math.toRadians(stamped.degrees));
             }
-            // a new size, as from the mouse wheel: at once, so thin and not smooth
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
-            g.setStroke(new BasicStroke(1));
-            Shape foot = wanted.place(stampedLines.foot()), heights = wanted.place(stampedLines.heights());
-            g.setColor(OverlayStyle.OUTLINE);
-            g.translate(x + 1, y + 1);
-            g.draw(foot);
-            g.draw(heights);
-            g.translate(-1, -1);
-            g.setColor(wanted.footColour());
-            g.draw(foot);
-            g.setColor(wanted.colour());
-            g.draw(heights);
+            place.translate(-stamped.half(), -stamped.half());
+            place.scale(1 / stamped.sharpness(), 1 / stamped.sharpness());
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(stampImage, place, null);
         }
 
         /**
@@ -1575,7 +1587,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                         2 * Math.max(Math.abs(wanted.reachX), Math.abs(wanted.reachY)));
                 BufferedImage image = image(wanted, lines);
                 SwingUtilities.invokeLater(() -> {
-                    stampedLines = lines;
                     stampImage = image;
                     stamped = wanted;
                     drawing = false;
@@ -1584,24 +1595,23 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             });
         }
 
-        /** The smooth lines, or null if they are too large to keep. */
         private static BufferedImage image(Stamp stamp, BrushContours.Lines lines) {
-            int half = stamp.half(), pixels = (int) Math.ceil(2 * half * stamp.scale);
-            if (pixels > MAX_STAMP)
-                return null;
+            double sharpness = stamp.sharpness();
+            int half = stamp.half(), pixels = (int) Math.ceil(2 * half * sharpness);
             var image = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_ARGB_PRE);
             var g = image.createGraphics();
-            g.scale(stamp.scale, stamp.scale);
+            g.scale(sharpness, sharpness);
             g.translate(half, half);
             Shape foot = stamp.place(lines.foot()), heights = stamp.place(lines.heights());
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             // a dark edge keeps the light lines visible on snow and sand
             g.setColor(OverlayStyle.OUTLINE);
-            g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            float thin = (float) Math.max(1.2, 1 / sharpness); // not lost in an image that will be enlarged
+            g.setStroke(new BasicStroke(thin + 1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.draw(foot);
             g.draw(heights);
-            g.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setStroke(new BasicStroke(thin, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.setColor(stamp.footColour());
             g.draw(foot);
             g.setColor(stamp.colour());
@@ -1613,7 +1623,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         /** The placed brush's square with its handles, and the node in its middle. */
         private void paintPlaced(Graphics2D g) {
             Point2D.Double node = nodeInView();
-            if (usesAnchor())
+            if (!addsToTerrain())
                 paintAnchor(g, node);
             if (placed().editor() == PlacedBrush.Editor.TRANSFORM) {
                 boolean dragsHandle = placed().dragging() && placed().draggedHandle() != null;

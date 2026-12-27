@@ -78,7 +78,6 @@ public final class HeightBrushScreenshot
             brush.clearMessage();
         });
         SettledCapture.save(view, new File(out, "height-brush-apply-strength.png"));
-        saveMenu(map, brush.settingsMenu(), new File(out, "height-brush-placing-settings.png"));
         SwingUtilities.invokeAndWait(() -> {
             brush.placed().remove();
             brush.setRadius(18);

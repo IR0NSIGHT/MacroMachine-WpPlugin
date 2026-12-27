@@ -168,13 +168,12 @@ class BrushContoursTest
     }
 
     /**
-     * A lopsided brush, mirrored, turned and stretched: Apply raises what the lines
-     * show.
+     * A lopsided brush, turned and stretched: Apply raises what the lines show.
      */
     @ParameterizedTest
-    @CsvSource({"false, 0, 0", "true, 0, 0", "true, 40, 0", "false, -65, 0", "true, 40, 25", "false, 110, -30"})
-    void applyRaisesWhatTheLinesOfAPlacedMountainShow(boolean mirrored, int turned, int brushRotation,
-            @TempDir Path folder) throws Exception {
+    @CsvSource({"0, 0", "40, 0", "-65, 0", "40, 25", "110, -30"})
+    void applyRaisesWhatTheLinesOfAPlacedMountainShow(int turned, int brushRotation, @TempDir Path folder)
+            throws Exception {
         var pixels = new BufferedImage(201, 201, BufferedImage.TYPE_USHORT_GRAY);
         var g = pixels.createGraphics();
         g.setColor(Color.WHITE);
@@ -208,10 +207,6 @@ class BrushContoursTest
         double angle = own - by;
         drag(view, at.x + 40.5 * Math.cos(angle), at.y + 40.5 * Math.sin(angle), at.x + 81 * Math.cos(angle),
                 at.y + 81 * Math.sin(angle));
-        SwingUtilities.invokeAndWait(() -> {
-            if (mirrored)
-                key(tool, view, KeyEvent.VK_X);
-        });
         Rectangle lines = linesOf(tool, view);
         SwingUtilities.invokeAndWait(() -> key(tool, view, KeyEvent.VK_ENTER));
         var raised = new Rectangle(-1, -1);
@@ -345,6 +340,41 @@ class BrushContoursTest
         while (image.getRGB(left, middle) == without.getRGB(left, middle))
             left++;
         assertEquals(view.worldToView(60, 60).x - 80, left, 4);
+    }
+
+    /** Zoomed in, the lines are larger than the image that is kept of them. */
+    @Test
+    void largeLinesAreEnlargedToTheirPlace() throws Exception {
+        var view = new TestMapView(TestDimension.createDimension(new TestDimension.DimensionParams(
+                new Rectangle(0, 0, 128, 128), -64, 320, 70, 1, 62, DefaultPlugin.JAVA_ANVIL_1_19, Terrain.GRASS)));
+        view.setSize(2800, 2800);
+        var tool = new HeightBrush();
+        var image = new BufferedImage(2800, 2800, BufferedImage.TYPE_INT_RGB);
+        var without = new BufferedImage(2800, 2800, BufferedImage.TYPE_INT_RGB);
+        SwingUtilities.invokeAndWait(() -> {
+            tool.setView(view);
+            tool.setBrush(SymmetricBrush.LINEAR_SQUARE);
+            tool.setRadius(40);
+            view.setZoom(5); // 32 pixels per block
+            view.moveTo(new Point(60, 60));
+            setActive(tool, true);
+            tool.clearMessage();
+            tool.hover(new Point(60, 60));
+        });
+        for (int i = 0; i < 20; i++) { // read and draw the brush
+            SwingUtilities.invokeAndWait(() -> paint(view, image));
+            Thread.sleep(20);
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            tool.hover(null);
+            paint(view, without);
+            setActive(tool, false);
+        });
+        int middle = view.worldToView(60, 60).y - 100, left = 0;
+        while (image.getRGB(left, middle) == without.getRGB(left, middle))
+            left++;
+        // the foot line is at 2 percent
+        assertEquals(view.worldToView(60, 60).x + 16 - 40.5 * 32 * 0.98, left, 8);
     }
 
     private static void paint(TestMapView view, BufferedImage image) {

@@ -118,11 +118,19 @@ final class BrushPicture
     }
 
     static Brush unrotated(Brush brush) {
-        return brush instanceof RotatedBrush rotated ? rotated.getBrush() : brush;
+        return switch (brush) {
+            case TurnedBrush turned -> turned.upright();
+            case RotatedBrush rotated -> rotated.getBrush();
+            case null, default -> brush;
+        };
     }
 
     static int degrees(Brush brush) {
-        return brush instanceof RotatedBrush rotated ? rotated.getDegrees() : 0;
+        return switch (brush) {
+            case TurnedBrush turned -> turned.degrees();
+            case RotatedBrush rotated -> rotated.getDegrees();
+            case null, default -> 0;
+        };
     }
 
     /** Without the file ending custom brushes have. */

@@ -45,6 +45,9 @@ import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.Terrain;
 import org.pepsoft.worldpainter.brushes.AbstractBrush;
 import org.pepsoft.worldpainter.brushes.BrushShape;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.awt.Container;
+import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
 import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
 import org.pepsoft.worldpainter.operations.MouseOrTabletOperation;
@@ -605,7 +608,7 @@ class HeightBrushTest
             settle();
             drag(at.x + (step - 1) * 10, at.y, at.x + step * 10, at.y);
         }
-        press(KeyEvent.VK_X);
+        SwingUtilities.invokeAndWait(() -> brush.setAddsToTerrain(true));
         press(KeyEvent.VK_ENTER);
         assertFalse(Arrays.equals(painted, heights()));
         assertTrue(undo.undo());
@@ -1063,7 +1066,7 @@ class HeightBrushTest
         assertArrayEquals(ground, heights());
         press(KeyEvent.VK_ENTER);
         assertTrue(brush.placed().isPlaced());
-        choose("HeightBrush.PlaceAsRaise"); // needs no anchor
+        SwingUtilities.invokeAndWait(() -> brush.setAddsToTerrain(true)); // needs no anchor
         press(KeyEvent.VK_ENTER);
         assertEquals(TERRAIN + 50f, dimension.getHeightAt(60, 60), 0.5f);
     }
@@ -1108,7 +1111,7 @@ class HeightBrushTest
     }
 
     /**
-     * Size, rotation, mirroring, strength and anchor.
+     * Size, rotation, strength and anchor.
      */
     @Test
     void theNextMountainRepeatsTheAppliedOne() throws Exception {
@@ -1123,7 +1126,6 @@ class HeightBrushTest
         drag(at.x + 24, at.y, at.x + 12, at.y); // the right handle: half as wide
         drag(at.x, at.y - 48, at.x + 34, at.y - 34); // the handle above: turned by 45 degrees
         SwingUtilities.invokeAndWait(() -> brush.setStrength(80));
-        press(KeyEvent.VK_X);
         settle();
         press(KeyEvent.VK_ENTER);
         assertEquals(TERRAIN + 70f, dimension.getHeightAt(35, 60), 0.5f, "from its anchor");
@@ -1132,7 +1134,6 @@ class HeightBrushTest
         Point next = view.worldToView(85, 60);
         click(next.x, next.y);
         settle();
-        assertTrue(brush.placed().toWorld(0).getDeterminant() < 0, "mirrored");
         assertArrayEquals(first, around(85), 0.01f);
         press(KeyEvent.VK_ENTER);
         assertArrayEquals(first, around(85), 0.01f);
@@ -1195,35 +1196,92 @@ class HeightBrushTest
         assertTrue(view.isDrawBrush());
     }
 
-    /** Raise keeps what is below the mountain on it; Mountain swallows it. */
+    /**
+     * The button in the toolbar: a hill stays on the mountain or disappears in it.
+     */
     @Test
-    void theToolSettingsPlaceItAsMountainOrRaise() throws Exception {
-        assertFalse(hasSetting("HeightBrush.PlaceAsRaise"), "Place mountain only");
+    void itIsAddedToTheTerrainOrRisesFromTheBottom() throws Exception {
+        var button = (AbstractButton) OperationPanel.find((Container) view.getComponent(0), "HeightBrush.Merge");
+        assertFalse(button.isVisible(), "Place mountain only");
         dimension.setHeightAt(65, 60, TERRAIN + 10);
         placeMountain();
         settle();
         float flat = dimension.getHeightAt(55, 60);
         assertEquals(flat, dimension.getHeightAt(65, 60), 3f, "the bump is in the mountain");
-        choose("HeightBrush.PlaceAsRaise");
+        assertEquals("Raise from bottom", button.getText());
+        SwingUtilities.invokeAndWait(button::doClick);
+        assertEquals("Add to terrain", button.getText());
         settle();
         flat = dimension.getHeightAt(55, 60);
         assertEquals(flat + 10, dimension.getHeightAt(65, 60), 3f, "the bump is on it");
         assertEquals(TERRAIN + 50f, dimension.getHeightAt(60, 60), 0.5f);
-        choose("HeightBrush.PlaceAsMountain");
+        SwingUtilities.invokeAndWait(button::doClick);
         settle();
         assertEquals(dimension.getHeightAt(55, 60), dimension.getHeightAt(65, 60), 3f);
-        choose("HeightBrush.PlaceAsRaise");
-        SwingUtilities.invokeAndWait(() -> brush.setStrength(-20));
+        SwingUtilities.invokeAndWait(() -> {
+            button.doClick();
+            brush.setStrength(-20);
+        });
         press(KeyEvent.VK_ENTER);
         assertEquals(TERRAIN - 20f, dimension.getHeightAt(60, 60), 0.5f);
     }
 
-    private void choose(String setting) throws Exception {
+    /**
+     * WorldPainter's rotated brushes calculate all strengths anew for every radius.
+     */
+    @Test
+    void theMouseWheelDoesNotCalculateRotatedBrushes() throws Exception {
+        var reads = new AtomicInteger();
+        var square = new AbstractBrush("Counting") {
+            private int radius = 5;
+
+            @Override
+            public float getStrength(int dx, int dy) {
+                return getFullStrength(dx, dy);
+            }
+
+            @Override
+            public float getFullStrength(int dx, int dy) {
+                reads.incrementAndGet();
+                return 1;
+            }
+
+            @Override
+            public int getRadius() {
+                return radius;
+            }
+
+            @Override
+            public void setRadius(int radius) {
+                this.radius = radius;
+            }
+
+            @Override
+            public float getLevel() {
+                return 1;
+            }
+
+            @Override
+            public void setLevel(float level) {
+            }
+
+            @Override
+            public BrushShape getBrushShape() {
+                return BrushShape.SQUARE;
+            }
+        };
+        mode(HeightBrush.Mode.RAISE_LOWER);
         SwingUtilities.invokeAndWait(() -> {
-            for (Component item : brush.settingsMenu().getComponents())
-                if (setting.equals(item.getName()))
-                    ((AbstractButton) item).doClick();
+            brush.setBrush(RotatedBrush.rotate(square, 45));
+            int before = reads.get();
+            for (int radius = 6; radius <= 20; radius++)
+                brush.setRadius(radius);
+            assertEquals(before, reads.get());
         });
+        stroke(60, 60, false, 1);
+        assertTrue(dimension.getHeightAt(86, 60) > TERRAIN, "its corner at the last radius");
+        assertEquals(TERRAIN, dimension.getHeightAt(76, 76), "turned");
+        assertEquals(TERRAIN, dimension.getHeightAt(92, 60));
     }
 
     @Test

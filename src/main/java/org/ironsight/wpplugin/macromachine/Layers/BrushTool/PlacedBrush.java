@@ -8,10 +8,9 @@ import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.TransformBoxEditor
 
 /**
  * A brush placed on the map as a node, instead of painting with it: moved,
- * turned, scaled and mirrored with the transform box of the Path and City
- * Tools. The node keeps its change to WorldPainter's brush, so the brush's
- * radius and rotation still work on it. Angles are in degrees,
- * counter-clockwise on the map.
+ * turned and scaled with the transform box of the Path and City Tools. The node
+ * keeps its change to WorldPainter's brush, so the brush's radius and rotation
+ * still work on it. Angles are in degrees, counter-clockwise on the map.
  */
 public final class PlacedBrush
 {
@@ -125,11 +124,6 @@ public final class PlacedBrush
     public void remove() {
         cancelDrag();
         node = null;
-    }
-
-    /** Left and right swap, along the box. */
-    public void mirror() {
-        node = new Node(node.centre, node.radius, -node.scaleX, node.scaleY, node.degrees);
     }
 
     /** The node as the running drag shows it. */
