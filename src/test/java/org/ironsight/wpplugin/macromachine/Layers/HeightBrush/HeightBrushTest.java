@@ -1108,7 +1108,7 @@ class HeightBrushTest
     }
 
     /**
-     * Size, rotation, mirroring, strength and anchor, whatever the brush is set to.
+     * Size, rotation, mirroring, strength and anchor.
      */
     @Test
     void theNextMountainRepeatsTheAppliedOne() throws Exception {
@@ -1129,10 +1129,6 @@ class HeightBrushTest
         assertEquals(TERRAIN + 70f, dimension.getHeightAt(35, 60), 0.5f, "from its anchor");
         assertTrue(Math.abs(dimension.getHeightAt(42, 53) - dimension.getHeightAt(42, 67)) > 10, "turned");
         float[] first = around(35);
-        SwingUtilities.invokeAndWait(() -> {
-            brush.setRadius(45);
-            brush.setBrush(RotatedBrush.rotate(brush.getBrush(), 30));
-        });
         Point next = view.worldToView(85, 60);
         click(next.x, next.y);
         settle();
@@ -1143,20 +1139,44 @@ class HeightBrushTest
     }
 
     @Test
+    void beforeItIsPlacedTheNextMountainTurnsAndResizesWithTheBrush() throws Exception {
+        SwingUtilities.invokeAndWait(() -> brush.setBrush(SymmetricBrush.COSINE_SQUARE.clone()));
+        Point at = placeMountain();
+        drag(at.x + 24, at.y, at.x + 12, at.y); // the right handle: half as wide, 10 by 20
+        press(KeyEvent.VK_ENTER);
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setBrush(RotatedBrush.rotate(brush.getBrush(), 90));
+            brush.setRadius(10); // half
+        });
+        Point next = view.worldToView(100, 60);
+        click(next.x, next.y);
+        settle();
+        assertTrue(dimension.getHeightAt(107, 60) > TERRAIN + 1, "10 blocks from west to east");
+        assertEquals(TERRAIN, dimension.getHeightAt(112, 60), "no more than that");
+        assertTrue(dimension.getHeightAt(100, 63) > TERRAIN + 1, "5 from north to south");
+        assertEquals(TERRAIN, dimension.getHeightAt(100, 67), "no more than that");
+        float[] placedOne = around(100);
+        SwingUtilities.invokeAndWait(() -> brush.setRadius(30));
+        settle();
+        assertArrayEquals(placedOne, around(100), "a placed one keeps its radius");
+    }
+
+    @Test
     void escWithoutAPlacedMountainGoesBackToTheBrush() throws Exception {
         Point at = placeMountain();
+        drag(at.x + 24, at.y, at.x + 12, at.y); // the right handle: half as wide
         press(KeyEvent.VK_ENTER);
-        SwingUtilities.invokeAndWait(() -> brush.setRadius(40));
-        click(at.x, at.y);
+        Point next = view.worldToView(100, 60);
+        click(next.x, next.y);
         press(KeyEvent.VK_ESCAPE); // removes only this one
-        click(at.x, at.y);
+        click(next.x, next.y);
         settle();
-        assertEquals(TERRAIN, dimension.getHeightAt(85, 60), "still the radius of the applied one");
+        assertEquals(TERRAIN, dimension.getHeightAt(113, 60), "still half as wide");
         press(KeyEvent.VK_ESCAPE);
         press(KeyEvent.VK_ESCAPE);
-        click(at.x, at.y);
+        click(next.x, next.y);
         settle();
-        assertTrue(dimension.getHeightAt(85, 60) > TERRAIN + 1, "the brush's radius");
+        assertTrue(dimension.getHeightAt(113, 60) > TERRAIN + 1, "as wide as the brush");
     }
 
     @Test

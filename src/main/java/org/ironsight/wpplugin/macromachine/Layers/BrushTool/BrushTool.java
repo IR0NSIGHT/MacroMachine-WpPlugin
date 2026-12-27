@@ -186,17 +186,18 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         private void track(MouseEvent event) {
             if (overlayView == null)
                 return;
-            cursorWorld = overlayView.viewToWorld(event.getPoint());
+            Point mouse = MapToolOverlay.mouseInView(event);
+            cursorWorld = overlayView.viewToWorld(mouse);
             PlacedBrush placed = placed();
             if (placed != null && placed.dragging()) {
-                Point2D.Double cursor = placed.cursor(event.getPoint(), event.isShiftDown());
+                Point2D.Double cursor = placed.cursor(mouse, event.isShiftDown());
                 if (placed.gauging())
                     modeNumber().set(placed.gauged(cursor));
                 else
                     placed.drag(toWorld(cursor), ownDegrees());
                 placedChanged(false);
             } else {
-                hoverPlaced(event.getPoint());
+                hoverPlaced(mouse);
                 if (interrupted && MenuSelectionManager.defaultManager().getSelectedPath().length == 0) {
                     placedChanged(true);
                     overlay.refresh(); // it may be another dimension now
@@ -442,7 +443,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         var move = new TransformBoxEditor.Hit(TransformBoxEditor.Handle.MOVE, 0);
         if (!hasPlaced()) {
             placedOn = new WeakReference<>(viewDimension());
-            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y), getRadius(), ownDegrees());
+            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y), getRadius());
             placed.startDrag(move, view, world);
             placedChanged(true);
             overlay.refresh();
@@ -622,7 +623,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         keepTypedValue();
         placed().cancelDrag();
         if (applyPlaced()) {
-            placed().remember(ownDegrees());
+            placed().remember(getRadius());
             removePlaced();
         }
     }
@@ -632,7 +633,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (hasPlaced())
             return placed().shown(ownDegrees());
         return placed() != null
-                ? placed().next(blockX, blockY, getRadius(), ownDegrees())
+                ? placed().next(blockX, blockY, getRadius())
                 : new PlacedBrush.Node(new Point2D.Double(blockX + 0.5, blockY + 0.5), getRadius(), 1, 1, 0);
     }
 

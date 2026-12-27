@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.IntSupplier;
 import javax.swing.SwingUtilities;
 import org.pepsoft.worldpainter.brushes.Brush;
 import org.pepsoft.worldpainter.brushes.RotatedBrush;
@@ -147,16 +148,22 @@ final class BrushPicture
      * The brush turned by {@code degrees} as a mountain {@code peak} blocks high,
      * in an image {@code width} pixels wide and high. While that is being drawn,
      * the closest one there is; {@code waiting} is repainted when it is done.
+     *
+     * @param turned
+     *            the degrees wanted by the time the drawing starts
      */
-    Image mountain(int width, int degrees, int peak, Component waiting) {
+    Image mountain(int width, int degrees, int peak, IntSupplier turned, Component waiting) {
         var view = new View(width, degrees, peak);
         Image drawn = mountains.get(view);
         if (drawn != null)
             return drawn;
         if (drawing.add(view))
             MAKER.execute(() -> {
-                if (peak != BrushPicker.peak()) { // the slider has moved on
-                    SwingUtilities.invokeLater(() -> drawing.remove(view));
+                if (peak != BrushPicker.peak() || degrees != turned.getAsInt()) { // a slider has moved on
+                    SwingUtilities.invokeLater(() -> {
+                        drawing.remove(view);
+                        waiting.repaint(); // it may have come back meanwhile
+                    });
                     return;
                 }
                 Image made = draw(view);

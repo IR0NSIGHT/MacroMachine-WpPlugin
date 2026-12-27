@@ -10,6 +10,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
@@ -224,6 +225,46 @@ class BrushContoursTest
         assertEquals(raised.getMaxX(), lines.getMaxX(), 4, "right");
         assertEquals(raised.getMinY(), lines.getMinY(), 4, "top");
         assertEquals(raised.getMaxY(), lines.getMaxY(), 4, "bottom");
+    }
+
+    /**
+     * WorldPainter's listener for dragging the map comes first and changes the
+     * event to screen coordinates.
+     */
+    @Test
+    void theLinesStayAtTheMouseWhileTheMapIsDragged() throws Exception {
+        var view = new TestMapView(TestDimension.createDimension(new TestDimension.DimensionParams(
+                new Rectangle(0, 0, 128, 128), -64, 320, 70, 1, 62, DefaultPlugin.JAVA_ANVIL_1_19, Terrain.GRASS)));
+        view.setSize(900, 900);
+        view.addMouseMotionListener(new MouseAdapter() {
+            private Point previous;
+
+            @Override
+            public void mouseDragged(MouseEvent event) { // as WorldPainter's ScrollController
+                event.translatePoint(250, 120);
+                if (previous != null)
+                    view.moveBy(previous.x - event.getX(), previous.y - event.getY());
+                previous = event.getPoint();
+            }
+        });
+        var tool = new HeightBrush();
+        SwingUtilities.invokeAndWait(() -> {
+            tool.setView(view);
+            tool.setBrush(SymmetricBrush.LINEAR_CIRCLE);
+            tool.setRadius(40);
+            view.moveTo(new Point(60, 60));
+            setActive(tool, true);
+            tool.clearMessage();
+            view.showAt(new Point(250, 120));
+            for (int x : new int[]{400, 430, 450})
+                view.dispatchEvent(new MouseEvent(view, MouseEvent.MOUSE_DRAGGED, 0, InputEvent.BUTTON2_DOWN_MASK, x,
+                        500, 0, false, MouseEvent.NOBUTTON));
+            view.showAt(null); // nothing paints it but the test
+        });
+        Rectangle lines = linesOf(tool, view);
+        SwingUtilities.invokeAndWait(() -> setActive(tool, false));
+        assertEquals(450, lines.getCenterX(), 3);
+        assertEquals(500, lines.getCenterY(), 3);
     }
 
     /** What C hides. */

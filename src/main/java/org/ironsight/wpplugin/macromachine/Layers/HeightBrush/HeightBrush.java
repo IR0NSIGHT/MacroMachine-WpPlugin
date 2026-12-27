@@ -41,7 +41,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Taking a mountain back",
                     "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until you close the world, but not where undo or another tool changed the terrain since"),
             new HelpItem("Place mountain",
-                    "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. X or Mirror flips it, the brush's rotation and the brush picker work on it too. It keeps the radius it was placed with; changing the brush's radius does not resize it. After Apply, the next click places the same mountain again, with its size, rotation, mirroring, strength and anchor, whatever the brush's radius and rotation are; Esc while none is placed goes back to the brush's. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its anchor, up to 2000, negative for a hole; beyond the map's top or bottom it is cut off. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
+                    "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. X or Mirror flips it, the brush's rotation and the brush picker work on it too. It keeps the radius it was placed with; changing the brush's radius does not resize it. After Apply, the next click places the same mountain again, with its size, rotation, mirroring, strength and anchor; before that click, the mouse wheel and WorldPainter's rotation resize and turn it, and Esc goes back to the brush's radius and rotation. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its anchor, up to 2000, negative for a hole; beyond the map's top or bottom it is cut off. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
             new HelpItem("Ctrl + left click",
                     "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
             new HelpItem("Tab / Mode menu (top left)",
@@ -62,7 +62,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Edge of the map",
                     "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
             new HelpItem("Brush card (top left)",
-                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks, below 0 a hole); it does not change how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
+                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks, below 0 a hole), Rotation turns the brushes in the grid; neither changes how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
             new HelpItem("C / Contour (toolbar)",
                     "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows. Orange lines and a warning at the mouse: the radius is larger than the brush's image, so painted detail gets blurry"),
             new HelpItem("Tool > Trim brushes...",
@@ -658,7 +658,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
                                     : "Drag the crosshair: the ground it rises from · Double click: reset")
                     : placed.repeats()
                             ? List.of("Left click: place the last mountain again",
-                                    "Esc: brush size and rotation instead")
+                                    "Brush radius and rotation: resize and turn it · Esc: as the brush")
                             : List.of("Left click: place a mountain");
         };
     }

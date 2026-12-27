@@ -531,7 +531,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         public void mouseExited(MouseEvent event) {
             // Moving onto a child (e.g. a HUD button) also fires an exit; only leaving the
             // bounds counts.
-            if (!new Rectangle(event.getComponent().getSize()).contains(event.getPoint())) {
+            if (!new Rectangle(event.getComponent().getSize()).contains(MapToolOverlay.mouseInView(event))) {
                 cursorOverMap = false;
                 setHovered(null);
             }
@@ -541,7 +541,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         public void mouseMoved(MouseEvent event) {
             cursorOverMap = true;
             if (gestureStart == null)
-                setHovered(hitTest(event.getPoint()));
+                setHovered(hitTest(MapToolOverlay.mouseInView(event)));
         }
 
         @Override
@@ -554,13 +554,13 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 return;
             }
             if (SwingUtilities.isLeftMouseButton(event) && !event.isAltDown() && !event.isMetaDown())
-                handleSelectionPress(event.getPoint(), event.isControlDown(), event.isShiftDown());
+                handleSelectionPress(MapToolOverlay.mouseInView(event), event.isControlDown(), event.isShiftDown());
         }
 
         @Override
         public void mouseDragged(MouseEvent event) {
             cursorOverMap = true;
-            handleSelectionDrag(event.getPoint(), event.isShiftDown());
+            handleSelectionDrag(MapToolOverlay.mouseInView(event), event.isShiftDown());
         }
 
         @Override

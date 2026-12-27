@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
+import java.awt.Point;
 import org.pepsoft.worldpainter.BrushControl;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.MapDragControl;
@@ -12,10 +13,28 @@ public final class TestMapView extends WorldPainterView
     private boolean drawBrush;
     private boolean dragInhibited;
     private int radius = 10, rotation;
+    /** Where it is on the screen; null while no window shows it. */
+    private Point corner;
 
     public TestMapView(Dimension dimension) {
         super(false, false);
         this.dimension = dimension;
+    }
+
+    public void showAt(Point corner) {
+        this.corner = corner;
+    }
+
+    @Override
+    public boolean isShowing() {
+        return corner != null;
+    }
+
+    @Override
+    public Point getLocationOnScreen() {
+        if (corner == null)
+            return super.getLocationOnScreen();
+        return new Point(corner);
     }
 
     @Override

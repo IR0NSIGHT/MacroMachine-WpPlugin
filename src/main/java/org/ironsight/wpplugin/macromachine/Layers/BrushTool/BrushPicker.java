@@ -3,6 +3,7 @@ package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 import java.awt.*;
 import java.awt.geom.Path2D;
 import java.util.List;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import javax.swing.ButtonGroup;
 import javax.swing.JComponent;
@@ -32,6 +33,12 @@ final class BrushPicker extends GridPicker
      * holes; for both brush tools.
      */
     private static volatile int peak = 50;
+    /**
+     * How far the brushes in the grid are turned, in degrees clockwise as
+     * WorldPainter's rotation; for both brush tools.
+     */
+    private static volatile int rotation;
+    private static final int ROTATION_STEP = 15;
 
     /**
      * How the picker looked when it was closed, until WorldPainter closes; for both
@@ -44,6 +51,10 @@ final class BrushPicker extends GridPicker
 
     private final JSlider heightSlider = new JSlider(-200, 200, peak);
     private final JLabel heightLabel = new JLabel("Height"), heightValue = new JLabel();
+    /** In steps, so that arrow keys and the handle go from one to the next. */
+    private final JSlider rotationSlider = new JSlider(-180 / ROTATION_STEP, 180 / ROTATION_STEP,
+            rotation / ROTATION_STEP);
+    private final JLabel rotationLabel = new JLabel("Rotation"), rotationValue = new JLabel();
     private final Supplier<Brush> current;
     private final Runnable close;
     private final PathTool.DropdownButton folderButton = new PathTool.DropdownButton(ALL_FOLDERS);
@@ -63,17 +74,15 @@ final class BrushPicker extends GridPicker
                 event -> OverlayStyle.popup(folderMenu()).show(folderButton, 0, folderButton.getHeight()));
         searchRow.add(folderButton);
         heightSlider.setName(name + ".Height");
-        OverlayStyle.slider(heightSlider);
-        heightSlider.setPreferredSize(new Dimension(180, 24));
-        for (JComponent part : List.of(heightLabel, heightSlider, heightValue))
-            part.setToolTipText("<html>Only changes how the brushes look here, not how they paint.<br>"
-                    + "100% draws them 100 blocks high, with a line every 10 blocks; below 0 as a hole.</html>");
-        OverlayStyle.label(heightLabel, false);
-        OverlayStyle.label(heightValue, false);
-        heightValue.setText("-200%"); // room for the widest text
-        var widest = heightValue.getPreferredSize();
-        heightValue.setPreferredSize(new Dimension(widest.width + 8, widest.height));
+        rotationSlider.setName(name + ".Rotation");
+        addSlider(heightLabel, heightSlider, heightValue, "-200%",
+                "<html>Only changes how the brushes look here, not how they paint.<br>"
+                        + "100% draws them 100 blocks high, with a line every 10 blocks; below 0 as a hole.</html>");
+        addSlider(rotationLabel, rotationSlider, rotationValue, "-180°",
+                "<html>Only turns the brushes in this grid, not how they paint.<br>"
+                        + "WorldPainter's own rotation turns the brush you paint with.</html>");
         heightValue.setText(peak + "%");
+        rotationValue.setText(rotation + "°");
         heightSlider.addChangeListener(event -> {
             int height = Math.round(heightSlider.getValue() / 10f) * 10;
             heightValue.setText(height + "%");
@@ -82,16 +91,33 @@ final class BrushPicker extends GridPicker
             peak = height;
             repaint();
         });
-        headerRow.add(heightLabel);
-        headerRow.add(heightSlider);
-        headerRow.add(heightValue);
+        rotationSlider.addChangeListener(event -> {
+            rotation = rotationSlider.getValue() * ROTATION_STEP;
+            rotationValue.setText(rotation + "°");
+            repaint();
+        });
+    }
+
+    private void addSlider(JLabel label, JSlider slider, JLabel value, String widest, String tooltip) {
+        OverlayStyle.slider(slider);
+        slider.setPreferredSize(new Dimension(140, 24));
+        OverlayStyle.label(label, false);
+        OverlayStyle.label(value, false);
+        value.setText(widest); // room for it
+        var size = value.getPreferredSize();
+        value.setPreferredSize(new Dimension(size.width + 8, size.height));
+        for (JComponent part : List.of(label, slider, value)) {
+            part.setToolTipText(tooltip);
+            headerRow.add(part);
+        }
     }
 
     @Override
     protected void brightChanged() {
-        heightLabel.setForeground(text());
-        heightValue.setForeground(text());
-        heightSlider.setForeground(bright() ? OverlayStyle.INDIGO : OverlayStyle.ACCENT);
+        for (JLabel label : List.of(heightLabel, heightValue, rotationLabel, rotationValue))
+            label.setForeground(text());
+        for (JSlider slider : List.of(heightSlider, rotationSlider))
+            slider.setForeground(bright() ? OverlayStyle.INDIGO : OverlayStyle.ACCENT);
         super.brightChanged();
     }
 
@@ -106,7 +132,8 @@ final class BrushPicker extends GridPicker
         entries = library.brushes();
         if (entries.isEmpty())
             return false;
-        heightSlider.setValue(peak); // the other brush tool may have changed it
+        heightSlider.setValue(peak); // the other brush tool may have changed them
+        rotationSlider.setValue(rotation / ROTATION_STEP);
         folderButton.setVisible(folders().size() > 1);
         brightToggle().setSelected(state.bright);
         open(entries.stream().map(entry -> BrushPicture.name(entry.brush())).toList(), state.searched, state.scrolled);
@@ -223,7 +250,7 @@ final class BrushPicker extends GridPicker
             boolean hovered) {
         paintSurface(g, tile, selected, hovered);
         BrushLibrary.Entry entry = entries.get(index);
-        paintBrush(g, tile, entry.brush(), this);
+        paintBrush(g, tile, entry.brush(), () -> rotation, this);
         int y = paintName(g, tile, nameTop(tile), nameLines);
         g.setFont(FOLDER_FONT);
         g.setColor(muted());
@@ -231,8 +258,13 @@ final class BrushPicker extends GridPicker
         g.drawString(clip(entry.folder(), metrics, tile.width - 16), tile.x + 8, y + metrics.getAscent());
     }
 
-    /** The brush as a mountain and its profile, turned as the brush is. */
-    void paintBrush(Graphics2D g, Rectangle tile, Brush brush, Component on) {
+    /**
+     * The brush as a mountain and its profile.
+     *
+     * @param turned
+     *            by how many degrees; asked again before a slow drawing starts
+     */
+    void paintBrush(Graphics2D g, Rectangle tile, Brush brush, IntSupplier turned, Component on) {
         var area = pictureRect(tile);
         var strip = new Rectangle(area.x, area.y + area.height + 6, area.width, profileHeight(tile.width));
         g.setColor(bright() ? new Color(0, 0, 0, 14) : new Color(255, 255, 255, 10));
@@ -247,9 +279,9 @@ final class BrushPicker extends GridPicker
                     area.y + area.height / 2);
             return;
         }
-        int degrees = BrushPicture.degrees(brush);
+        int degrees = turned.getAsInt();
         int pixels = (int) Math.round(area.width * g.getTransform().getScaleX()); // of the screen
-        g.drawImage(picture.mountain(pixels, degrees, peak, on), area.x, area.y, area.width, area.height, null);
+        g.drawImage(picture.mountain(pixels, degrees, peak, turned, on), area.x, area.y, area.width, area.height, null);
         paintCrossSection(g, strip, picture, degrees);
     }
 

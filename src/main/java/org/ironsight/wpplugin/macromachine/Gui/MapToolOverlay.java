@@ -1,6 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
 import java.awt.*;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
@@ -199,6 +200,24 @@ public class MapToolOverlay extends JComponent
      */
     protected boolean operationPanelContains(int x, int y) {
         return shownOperationPanel != null && shownOperationPanel.getBounds().contains(x, y);
+    }
+
+    /**
+     * Where the mouse is on the map view. While the map is dragged (middle button
+     * or space bar), WorldPainter changes the very event the tools get after it to
+     * screen coordinates.
+     */
+    public static Point mouseInView(MouseEvent event) {
+        Point at = event.getPoint();
+        Component view = event.getComponent();
+        if (!view.isShowing())
+            return at;
+        Point corner = view.getLocationOnScreen(), onScreen = event.getLocationOnScreen();
+        // compared, not calculated from the screen: that can be a pixel off with
+        // fractional display scaling
+        if (at.distance(onScreen) < at.distance(onScreen.x - corner.x, onScreen.y - corner.y))
+            at.translate(-corner.x, -corner.y);
+        return at;
     }
 
     public void startDrag(Point viewPoint) {

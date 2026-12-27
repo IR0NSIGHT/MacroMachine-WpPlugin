@@ -95,7 +95,7 @@ final class BrushCard extends JComponent
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             var tile = new Rectangle(getSize());
             picker.paintSurface(g, tile, false, false);
-            picker.paintBrush(g, tile, tool.getBrush(), this);
+            picker.paintBrush(g, tile, tool.getBrush(), () -> BrushPicture.degrees(tool.getBrush()), this);
             if (hovered)
                 picker.paintClickHint(g, BrushPicker.pictureRect(tile), "Change brush");
             int y = picker.paintName(g, tile, BrushPicker.nameTop(tile), nameLines());

@@ -174,7 +174,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         @Override
         public void mouseExited(MouseEvent event) {
             // moving onto a HUD button also fires an exit; only leaving the bounds counts
-            if (!new Rectangle(event.getComponent().getSize()).contains(event.getPoint())) {
+            if (!new Rectangle(event.getComponent().getSize()).contains(MapToolOverlay.mouseInView(event))) {
                 cursorOverMap = false;
                 cursorWorldPosition = null;
                 setHovered(null);
@@ -184,9 +184,9 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         @Override
         public void mouseMoved(MouseEvent event) {
             cursorOverMap = true;
-            trackCursor(event.getPoint());
+            trackCursor(MapToolOverlay.mouseInView(event));
             if (gestureStart == null)
-                setHovered(hitTest(event.getPoint()));
+                setHovered(hitTest(MapToolOverlay.mouseInView(event)));
             if (addMode.isSelected())
                 overlay.repaint(); // the preview of the next house follows the mouse
         }
@@ -195,16 +195,16 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         public void mousePressed(MouseEvent event) {
             cursorOverMap = true;
             ctrlTaps.interrupt();
-            trackCursor(event.getPoint());
+            trackCursor(MapToolOverlay.mouseInView(event));
             if (SwingUtilities.isLeftMouseButton(event) && !event.isAltDown() && !event.isMetaDown())
-                handlePress(event.getPoint(), event.isControlDown(), event.isShiftDown());
+                handlePress(MapToolOverlay.mouseInView(event), event.isControlDown(), event.isShiftDown());
         }
 
         @Override
         public void mouseDragged(MouseEvent event) {
             cursorOverMap = true;
-            trackCursor(event.getPoint());
-            handleDrag(event.getPoint(), event.isShiftDown());
+            trackCursor(MapToolOverlay.mouseInView(event));
+            handleDrag(MapToolOverlay.mouseInView(event), event.isShiftDown());
         }
 
         @Override
