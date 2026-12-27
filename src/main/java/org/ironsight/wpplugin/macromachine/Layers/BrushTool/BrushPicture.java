@@ -93,9 +93,9 @@ final class BrushPicture
         if (pending == null) {
             pending = new HashSet<>();
             PENDING.put(upright, pending);
-            Brush copy = upright.clone(); // the tool keeps using the original
+            Brush copy = PreciseBrush.copyOf(upright);
             MAKER.execute(() -> {
-                var made = new BrushPicture(sample(copy), WorldPainterBrushes.imageSize(copy), peak);
+                var made = new BrushPicture(sample(copy), WorldPainterBrushes.imageSize(upright), peak);
                 SwingUtilities.invokeLater(() -> {
                     PICTURES.put(upright, new SoftReference<>(made));
                     PENDING.remove(upright).forEach(Component::repaint);
@@ -119,7 +119,7 @@ final class BrushPicture
 
     static Brush unrotated(Brush brush) {
         return switch (brush) {
-            case TurnedBrush turned -> turned.upright();
+            case PreciseBrush precise -> precise.upright();
             case RotatedBrush rotated -> rotated.getBrush();
             case null, default -> brush;
         };
@@ -127,7 +127,7 @@ final class BrushPicture
 
     static int degrees(Brush brush) {
         return switch (brush) {
-            case TurnedBrush turned -> turned.degrees();
+            case PreciseBrush precise -> precise.degrees();
             case RotatedBrush rotated -> rotated.getDegrees();
             case null, default -> 0;
         };

@@ -48,6 +48,11 @@ import org.pepsoft.worldpainter.brushes.BrushShape;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.awt.Container;
 import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
+import java.io.File;
+import java.nio.file.Path;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.io.TempDir;
+import org.pepsoft.worldpainter.brushes.BitmapBrush;
 import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
 import org.pepsoft.worldpainter.operations.MouseOrTabletOperation;
@@ -1224,6 +1229,51 @@ class HeightBrushTest
         });
         press(KeyEvent.VK_ENTER);
         assertEquals(TERRAIN - 20f, dimension.getHeightAt(60, 60), 0.5f);
+    }
+
+    /**
+     * WorldPainter's 8 bits have 5 steps in this 16 bit image, almost a block high
+     * each here.
+     */
+    @ParameterizedTest
+    @EnumSource(value = HeightBrush.Mode.class, names = {"RAISE_LOWER", "FLATTEN", "MOUNTAIN", "PLACE_MOUNTAIN"})
+    void a16BitBrushLeavesNoSteps(HeightBrush.Mode mode, @TempDir Path folder) throws Exception {
+        var image = new BufferedImage(100, 100, BufferedImage.TYPE_USHORT_GRAY);
+        for (int y = 0; y < 100; y++)
+            for (int x = 0; x < 100; x++)
+                image.getRaster().setSample(x, y, 0, (int) (65535 * (0.98 + 0.02 * x / 99)));
+        File file = folder.resolve("ramp.png").toFile();
+        ImageIO.write(image, "png", file);
+        mode(mode);
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setBrush(new BitmapBrush(file));
+            brush.setRadius(40);
+            brush.setLevel(1);
+            brush.setAutoTarget(false);
+            brush.setTarget(TERRAIN + 200);
+            brush.setStrength(200);
+        });
+        if (mode == HeightBrush.Mode.PLACE_MOUNTAIN) {
+            SwingUtilities.invokeAndWait(() -> {
+                view.setSize(900, 700);
+                view.moveTo(new Point(60, 60));
+            });
+            SwingUtilities.invokeAndWait(() -> {
+            }); // the view settles on its new size
+            Point at = view.worldToView(60, 60);
+            click(at.x, at.y);
+            press(KeyEvent.VK_ENTER);
+        } else
+            stroke(60, 60, false, switch (mode) {
+                case MOUNTAIN -> 150;
+                case FLATTEN -> 1; // more make it even
+                default -> 25;
+            });
+        float lowest = dimension.getHeightAt(25, 60), highest = dimension.getHeightAt(95, 60), steepest = 0;
+        assertTrue(lowest > TERRAIN + 20, "raised to " + lowest);
+        for (int x = 25; x < 95; x++)
+            steepest = Math.max(steepest, Math.abs(dimension.getHeightAt(x + 1, 60) - dimension.getHeightAt(x, 60)));
+        assertTrue(steepest < 0.2, "from " + lowest + " to " + highest + " with a step of " + steepest);
     }
 
     /**

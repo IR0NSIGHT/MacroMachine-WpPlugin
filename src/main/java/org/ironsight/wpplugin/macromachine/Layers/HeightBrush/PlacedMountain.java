@@ -4,6 +4,7 @@ import java.awt.Rectangle;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Rectangle2D;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.PreciseBrush;
 import org.pepsoft.worldpainter.brushes.Brush;
 
 /**
@@ -29,7 +30,7 @@ final class PlacedMountain
         private Samples(Brush upright, int radius) {
             this.brush = upright;
             this.radius = radius;
-            Brush copy = upright.clone(); // the tool keeps using the original
+            Brush copy = PreciseBrush.copyOf(upright);
             copy.setRadius(radius);
             int size = 2 * radius + 1;
             strengths = new float[size * size];

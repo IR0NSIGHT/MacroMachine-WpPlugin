@@ -119,6 +119,18 @@ final class WorldPainterBrushes implements BrushLibrary
         }
     }
 
+    /** The image a brush is made from, or null if it cannot be read. */
+    static BufferedImage image(BitmapBrush brush) {
+        try {
+            if (read(brush, "image") instanceof BufferedImage image) // one of WorldPainter's own
+                return image;
+            return ImageIO.read((File) read(brush, "imageFile"));
+        } catch (ReflectiveOperationException | IOException exception) {
+            LOGGER.error("Cannot read the image of brush {}", brush.getName(), exception);
+            return null;
+        }
+    }
+
     private static void clear(Object owner, String name) throws ReflectiveOperationException {
         Field field = owner.getClass().getDeclaredField(name);
         field.setAccessible(true);

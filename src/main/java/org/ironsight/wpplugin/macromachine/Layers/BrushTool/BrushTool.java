@@ -42,7 +42,6 @@ import org.pepsoft.util.AwtUtils;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.WorldPainterView;
 import org.pepsoft.worldpainter.brushes.Brush;
-import org.pepsoft.worldpainter.brushes.RotatedBrush;
 import org.pepsoft.worldpainter.operations.AbstractBrushOperation;
 
 /**
@@ -841,9 +840,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     final void brushImagesChanged(Set<Path> images) {
         library.reload(images);
         BrushPicture.forgetAll();
+        PreciseBrush.forgetImages();
+        if (getBrush() instanceof PreciseBrush brush)
+            brush.forgetImage();
         brushImagesReloaded();
-        if (getBrush() instanceof TurnedBrush turned) // keeps its own copy of the strengths
-            setBrush(RotatedBrush.rotate(turned.upright(), turned.degrees()));
         overlay.refresh();
     }
 
@@ -862,8 +862,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** ...and its radius and brush. */
     @Override
     protected void brushChanged(Brush brush) {
-        if (brush instanceof RotatedBrush turned) {
-            setBrush(new TurnedBrush(turned));
+        Brush precise = PreciseBrush.of(brush);
+        if (precise != brush) {
+            setBrush(precise);
             return;
         }
         super.brushChanged(brush);
