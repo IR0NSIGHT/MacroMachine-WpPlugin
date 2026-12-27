@@ -1,0 +1,20 @@
+# Choose a house
+40 Choose the City Tool
+41 Open the Layer menu
+110 The tutorial layer brings example houses
+151 Click the house card
+206 Look through the houses
+251 Pick one
+283 Take it
+# Place houses
+519 Switch on Add
+520 Click the map to place houses
+698 Switch Add off
+# Arrange houses
+860 Drag a box to select them
+908 Ctrl + mouse wheel: zoom
+988 Middle button: move the map
+1055 Drag the round handle to turn them together
+1336 Click one house to select it alone
+1398 Drag it to move it
+1472 Drag its round handle to turn it
