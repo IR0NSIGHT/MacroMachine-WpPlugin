@@ -76,7 +76,7 @@ final class BrushPicture
     private BrushPicture(char[] strengths, int imageSize, int peak) {
         this.strengths = strengths;
         this.imageSize = imageSize;
-        sharpRadius = imageSize == 0 ? Integer.MAX_VALUE : (imageSize - 1) / 2;
+        sharpRadius = imageSize == 0 ? Integer.MAX_VALUE : imageSize / 2;
         // most are only seen as tiles
         var tile = new View(BrushPicker.pictureRect(new Rectangle(BrushPicker.TILE_WIDTH, 0)).width, 0, peak);
         mountains.put(tile, draw(tile));

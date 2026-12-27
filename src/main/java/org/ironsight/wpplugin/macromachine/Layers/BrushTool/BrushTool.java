@@ -673,8 +673,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (picture == null || picture.imageSize == 0)
             return null;
         double detail = picture.imageSize / (2 * shownRadius() + 1);
-        return String.format(Locale.ROOT,
-                detail < 1 ? "Detail: %.2f pixels per block" : "Detail: %.1f pixels per block", detail);
+        return sizeWarning() == null
+                ? String.format(Locale.ROOT, "Detail: %.1f pixels per block", detail)
+                : String.format(Locale.ROOT, "Detail: %.2f pixels per block", Math.min(detail, 0.99)); // never
+                                                                                                       // 1.00
     }
 
     // ---- the flatten target ----

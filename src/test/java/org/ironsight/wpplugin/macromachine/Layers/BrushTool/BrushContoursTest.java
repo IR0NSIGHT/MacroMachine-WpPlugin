@@ -145,6 +145,7 @@ class BrushContoursTest
         SwingUtilities.invokeAndWait(() -> tool.setRadius(101));
         assertEquals("Detail: 0.50 pixels per block", tool.detailText());
         SwingUtilities.invokeAndWait(() -> tool.setRadius(51));
+        assertEquals("Detail: 0.98 pixels per block", tool.detailText());
         assertTrue(paintsOrange(view));
         assertEquals("Brush image too small: painted detail gets blurry above radius 50", tool.sizeWarning());
         SwingUtilities.invokeAndWait(() -> {
@@ -154,6 +155,30 @@ class BrushContoursTest
         assertFalse(paintsOrange(view), "WorldPainter calculates its own brushes at any size");
         assertNull(tool.detailText(), "no image");
         SwingUtilities.invokeAndWait(() -> setActive(tool, false));
+    }
+
+    /**
+     * A brush is always an odd number of blocks wide: 1001 for 1000 pixels is still
+     * one to one.
+     */
+    @Test
+    void anImageWithAnEvenSizeIsSharpAtHalfOfIt(@TempDir Path folder) throws Exception {
+        File file = folder.resolve("even.png").toFile();
+        ImageIO.write(new BufferedImage(1000, 1000, BufferedImage.TYPE_USHORT_GRAY), "png", file);
+        var tool = new HeightBrush();
+        SwingUtilities.invokeAndWait(() -> {
+            tool.setBrush(new BitmapBrush(file));
+            tool.setRadius(500);
+        });
+        for (int i = 0; i < 100 && tool.detailText() == null; i++) { // read in the background
+            Thread.sleep(20);
+            SwingUtilities.invokeAndWait(tool::detailText);
+        }
+        assertEquals("Detail: 1.0 pixels per block", tool.detailText());
+        assertNull(tool.sizeWarning());
+        SwingUtilities.invokeAndWait(() -> tool.setRadius(501));
+        assertEquals("Detail: 0.99 pixels per block", tool.detailText());
+        assertEquals("Brush image too small: painted detail gets blurry above radius 500", tool.sizeWarning());
     }
 
     /** Left of the cursor, where only the lines are. */
