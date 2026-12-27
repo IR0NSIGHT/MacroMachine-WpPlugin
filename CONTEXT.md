@@ -28,6 +28,16 @@ _Avoid_: dry column
 The dimension-wide water surface WorldPainter gives new tiles, restores on reset and builds beaches against. Changing it moves no existing water.
 _Avoid_: sea level, water height
 
+### Documentation
+
+**Demo**:
+A sequence of steps in WorldPainter that someone performed once, in a world prepared for it, and that can be replayed on a newer version of the plugin. It is divided into sections.
+_Avoid_: userflow, script, UI automation
+
+**Democlip**:
+The short film without sound, for the website, of one section of a replayed demo.
+_Avoid_: doku GIF, recording (performing a demo is recorded, a democlip is filmed)
+
 ### Map tools
 
 **Water Brush**:
