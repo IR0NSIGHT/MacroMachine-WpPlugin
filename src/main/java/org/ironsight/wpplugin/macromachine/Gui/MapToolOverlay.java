@@ -391,7 +391,8 @@ public class MapToolOverlay extends JComponent
         infoLabel.setBounds(x, y, labelWidth, labelHeight);
     }
 
-    void layoutOverlayText() {
+    /** The tool's name goes to the top right corner, below the buttons there. */
+    protected void layoutOverlayText() {
         if (!overlayLabel.isVisible() || getWidth() <= 0)
             return;
         float easedProgress = labelPositionProgress * labelPositionProgress * (3f - 2f * labelPositionProgress);
@@ -417,6 +418,10 @@ public class MapToolOverlay extends JComponent
         int edgeX = Math.max(0, getWidth() - labelWidth - LABEL_MARGIN);
         int centeredY = Math.max(0, Math.round((getHeight() * 0.3333f) - labelHeight / 2f));
         int edgeY = LABEL_MARGIN;
+        var corner = new Rectangle(edgeX, edgeY, labelWidth, labelHeight);
+        for (Component control : getComponents())
+            if (control instanceof AbstractButton && control.isVisible() && control.getBounds().intersects(corner))
+                edgeY = Math.max(edgeY, control.getY() + control.getHeight() + LABEL_MARGIN);
         int labelX = Math.round(centeredX + (edgeX - centeredX) * easedProgress);
         int labelY = Math.round(centeredY + (edgeY - centeredY) * easedProgress);
         overlayLabel.setBounds(labelX, labelY, labelWidth, labelHeight);

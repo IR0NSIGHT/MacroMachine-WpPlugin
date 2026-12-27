@@ -1501,6 +1501,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             dropdowns.forEach(Component::validate);
             card.setVisible(getBrush() != null);
             card.setBounds(new Rectangle(new Point(GAP, toolbarBottom() + GAP), card.getPreferredSize()));
+            layoutOverlayText();
             layoutOperationPanel();
             if (picker.isVisible())
                 picker.setBounds(0, 0, getWidth(), getHeight());
