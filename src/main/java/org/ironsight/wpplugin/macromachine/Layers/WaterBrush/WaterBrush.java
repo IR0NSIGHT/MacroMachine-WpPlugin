@@ -57,6 +57,8 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
             new HelpItem("Tool > Trim brushes...",
                     "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. A panel says what it does; Run starts it. It keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
             new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
+            new HelpItem("Next to the mouse",
+                    "The brush's detail (how many pixels of its image make one block: the more, the sharper) and its width and height in metres; the terrain height, and the water surface and depth where there is water"),
             new HelpItem("Settings",
                     "Mode, fluid type, target, depth and Auto stay when you switch tools, until WorldPainter closes"),
             new HelpItem("Dry land",

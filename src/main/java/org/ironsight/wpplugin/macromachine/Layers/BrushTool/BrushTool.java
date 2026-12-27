@@ -1762,16 +1762,16 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             Point at = overlayView.worldToView(world.x, world.y);
             g.setFont(OverlayStyle.font(Font.PLAIN, 13f));
             String warning = sizeWarning();
-            boolean placing = placed() != null && !hasPlaced() && getBrush() != null;
-            String detail = placing ? detailText() : null;
+            boolean brush = !hasPlaced() && getBrush() != null; // a placed one has them at its node
+            String detail = brush ? detailText() : null;
             int height = g.getFontMetrics().getHeight() + 6, step = height + 2;
-            int lines = 1 + (detail == null ? 0 : 1) + (placing ? 1 : 0) + (warning == null ? 0 : 1);
+            int lines = 1 + (detail == null ? 0 : 1) + (brush ? 1 : 0) + (warning == null ? 0 : 1);
             int y = Math.min(at.y + 22, getHeight() - lines * step - GAP);
             if (detail != null) {
                 paintNote(g, detail, detailColour(), at.x + 18, y, height);
                 y += step;
             }
-            if (placing) {
+            if (brush) {
                 paintNote(g, sizeText(), OverlayStyle.TEXT, at.x + 18, y, height);
                 y += step;
             }

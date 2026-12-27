@@ -125,6 +125,8 @@ public enum HelpCatalog {
                                                                     "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. A panel says what it does; Run starts it. It keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
                                                             new HelpItem("Ctrl + Z",
                                                                     "Takes back a whole stroke: each stroke is one undo step"),
+                                                            new HelpItem("Next to the mouse",
+                                                                    "The brush's detail (how many pixels of its image make one block: the more, the sharper) and its width and height in metres; the terrain height, and the water surface and depth where there is water"),
                                                             new HelpItem("Settings",
                                                                     "Mode, fluid type, target, depth and Auto stay when you switch tools, until WorldPainter closes"),
                                                             new HelpItem("Dry land",
@@ -164,7 +166,7 @@ public enum HelpCatalog {
                                                                                             "Tool > Transform water",
                                                                                             "Raise/Lower only, off at first: water and lava move along with the terrain, so their depth stays the same and dry land stays dry. Off: the water surface stays where it is"),
                                                                                     new HelpItem("Next to the mouse",
-                                                                                            "The terrain height, the most the running stroke has raised or lowered the terrain anywhere (Max), the slope, and the water depth where there is water. In Place mountain also the detail and size of the mountain a click places"),
+                                                                                            "The brush's detail (how many pixels of its image make one block: the more, the sharper) and its width and height in metres; the terrain height, the most the running stroke has raised or lowered the terrain anywhere (Max), the slope, and the water depth where there is water."),
                                                                                     new HelpItem("Edge of the map",
                                                                                             "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
                                                                                     new HelpItem(

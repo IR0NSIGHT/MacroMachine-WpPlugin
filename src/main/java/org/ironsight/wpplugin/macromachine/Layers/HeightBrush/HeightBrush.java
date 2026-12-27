@@ -57,7 +57,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             new HelpItem("Tool > Transform water",
                     "Raise/Lower only, off at first: water and lava move along with the terrain, so their depth stays the same and dry land stays dry. Off: the water surface stays where it is"),
             new HelpItem("Next to the mouse",
-                    "The terrain height, the most the running stroke has raised or lowered the terrain anywhere (Max), the slope, and the water depth where there is water. In Place mountain also the detail and size of the mountain a click places"),
+                    "The brush's detail (how many pixels of its image make one block: the more, the sharper) and its width and height in metres; the terrain height, the most the running stroke has raised or lowered the terrain anywhere (Max), the slope, and the water depth where there is water."),
             new HelpItem("Edge of the map",
                     "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
             new HelpItem("Brush card (top left)",
