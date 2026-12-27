@@ -1,6 +1,12 @@
 package org.ironsight.wpplugin.macromachine.Layers.HeightBrush;
 
 import java.awt.Point;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import javax.imageio.ImageIO;
+import org.pepsoft.worldpainter.brushes.BitmapBrush;
+import org.pepsoft.worldpainter.brushes.Brush;
 import java.io.File;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
@@ -59,9 +65,18 @@ public final class HeightBrushScreenshot
         SettledCapture.save(view, new File(out, "height-brush-flatten.png"));
         Point at = view.worldToView(map.site.x + 25, map.site.y + 5);
         double block = view.worldToView(0, 0, 1024, 1024).width / 1024.0, reach = 30.5 * block;
+        Brush round = brush.getBrush();
+        File ridge = ridge();
         SwingUtilities.invokeAndWait(() -> {
             brush.setMode(HeightBrush.Mode.PLACE_MOUNTAIN);
+            brush.setBrush(new BitmapBrush(ridge));
             brush.setRadius(30);
+            brush.hover(new Point(site.x + 25, site.y + 5));
+            brush.clearMessage();
+        });
+        Thread.sleep(500);
+        SettledCapture.save(view, new File(out, "height-brush-before-placing.png"));
+        SwingUtilities.invokeAndWait(() -> {
             map.drag(at.x + block / 2, at.y + block / 2, at.x + block / 2, at.y + block / 2);
             map.drag(at.x + reach, at.y, at.x + reach * 1.7, at.y); // wider
             map.drag(at.x + block / 2, at.y - reach - 28, at.x + 60, at.y - reach - 10); // and turned
@@ -80,6 +95,7 @@ public final class HeightBrushScreenshot
         SettledCapture.save(view, new File(out, "height-brush-apply-strength.png"));
         SwingUtilities.invokeAndWait(() -> {
             brush.placed().remove();
+            brush.setBrush(round);
             brush.setRadius(18);
             brush.setMode(HeightBrush.Mode.RAISE_LOWER);
             brush.setTransformWater(true);
@@ -103,5 +119,21 @@ public final class HeightBrushScreenshot
     private static void hold(HeightBrush brush, int x, int y, int ticks) {
         for (int tick = 0; tick < ticks; tick++)
             brush.tick(x, y, false, tick == 0, 1f);
+    }
+
+    /** A brush image of 180 by 180 pixels: a mountain with ridges. */
+    private static File ridge() throws IOException {
+        var image = new BufferedImage(180, 180, BufferedImage.TYPE_USHORT_GRAY);
+        for (int y = 0; y < 180; y++)
+            for (int x = 0; x < 180; x++) {
+                double angle = Math.atan2(y - 90, x - 90), out = Math.hypot(x - 90, y - 90) / 90;
+                double height = Math.max(0, 1 - out * (1.05 + 0.2 * Math.cos(5 * angle + 4 * out)));
+                image.getRaster().setSample(x, y, 0, (int) (65535 * Math.pow(height, 1.3)));
+            }
+        File file = new File(Files.createTempDirectory("brush").toFile(), "Ridge.png");
+        ImageIO.write(image, "png", file);
+        file.deleteOnExit();
+        file.getParentFile().deleteOnExit();
+        return file;
     }
 }

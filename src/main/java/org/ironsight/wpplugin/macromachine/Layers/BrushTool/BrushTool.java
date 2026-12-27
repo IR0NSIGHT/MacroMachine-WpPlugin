@@ -663,6 +663,20 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 Math.round(size * Math.abs(node.scaleY())));
     }
 
+    /**
+     * How sharp the brush is as it is shown, as "Detail: 1.7 pixels per block": the
+     * pixels of its image that make one block, where it is stretched most. Null
+     * without an image, and while it is being read.
+     */
+    public final String detailText() {
+        BrushPicture picture = getBrush() == null ? null : BrushPicture.of(getBrush(), BrushPicker.peak(), overlay);
+        if (picture == null || picture.imageSize == 0)
+            return null;
+        double detail = picture.imageSize / (2 * shownRadius() + 1);
+        return String.format(Locale.ROOT,
+                detail < 1 ? "Detail: %.2f pixels per block" : "Detail: %.1f pixels per block", detail);
+    }
+
     // ---- the flatten target ----
 
     /**
@@ -1662,13 +1676,25 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             g.setColor(OverlayStyle.ACCENT);
             g.fill(new Ellipse2D.Double(node.x - size / 2, node.y - size / 2, size, size));
             g.setFont(OverlayStyle.font(Font.BOLD, 13f));
-            String text = sizeText();
-            int height = g.getFontMetrics().getHeight() + 6, width = g.getFontMetrics().stringWidth(text) + 12;
+            int height = g.getFontMetrics().getHeight() + 6, top = (int) node.y - 14 - height;
+            paintAboveNode(g, sizeText(), OverlayStyle.TEXT, node, top, height);
+            String detail = detailText();
+            if (detail != null)
+                paintAboveNode(g, detail, detailColour(), node, top - height - 2, height);
+        }
+
+        private void paintAboveNode(Graphics2D g, String text, Color colour, Point2D.Double node, int top, int height) {
+            int width = g.getFontMetrics().stringWidth(text) + 12;
             // the gauge is on the right
             double left = placed().editor() == PlacedBrush.Editor.STRENGTH
                     ? node.x + GAUGE_OFFSET - GAP - width
                     : node.x - width / 2.0;
-            paintNote(g, text, OverlayStyle.TEXT, (int) left, (int) node.y - 14 - height, height);
+            paintNote(g, text, colour, (int) left, top, height);
+        }
+
+        /** Orange as the lines, once a pixel is larger than a block. */
+        private Color detailColour() {
+            return sizeWarning() == null ? OverlayStyle.TEXT : OverlayStyle.WARNING;
         }
 
         /** The anchor and the height of the ground there, as the Path Tool's pivot. */
@@ -1737,9 +1763,14 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             g.setFont(OverlayStyle.font(Font.PLAIN, 13f));
             String warning = sizeWarning();
             boolean placing = placed() != null && !hasPlaced() && getBrush() != null;
+            String detail = placing ? detailText() : null;
             int height = g.getFontMetrics().getHeight() + 6, step = height + 2;
-            int lines = 1 + (placing ? 1 : 0) + (warning == null ? 0 : 1);
+            int lines = 1 + (detail == null ? 0 : 1) + (placing ? 1 : 0) + (warning == null ? 0 : 1);
             int y = Math.min(at.y + 22, getHeight() - lines * step - GAP);
+            if (detail != null) {
+                paintNote(g, detail, detailColour(), at.x + 18, y, height);
+                y += step;
+            }
             if (placing) {
                 paintNote(g, sizeText(), OverlayStyle.TEXT, at.x + 18, y, height);
                 y += step;

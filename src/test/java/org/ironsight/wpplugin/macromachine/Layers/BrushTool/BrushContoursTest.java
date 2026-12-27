@@ -139,6 +139,11 @@ class BrushContoursTest
         });
         assertFalse(paintsOrange(view));
         assertNull(tool.sizeWarning());
+        assertEquals("Detail: 1.0 pixels per block", tool.detailText());
+        SwingUtilities.invokeAndWait(() -> tool.setRadius(25));
+        assertEquals("Detail: 2.0 pixels per block", tool.detailText());
+        SwingUtilities.invokeAndWait(() -> tool.setRadius(101));
+        assertEquals("Detail: 0.50 pixels per block", tool.detailText());
         SwingUtilities.invokeAndWait(() -> tool.setRadius(51));
         assertTrue(paintsOrange(view));
         assertEquals("Brush image too small: painted detail gets blurry above radius 50", tool.sizeWarning());
@@ -147,6 +152,7 @@ class BrushContoursTest
             tool.setRadius(150);
         });
         assertFalse(paintsOrange(view), "WorldPainter calculates its own brushes at any size");
+        assertNull(tool.detailText(), "no image");
         SwingUtilities.invokeAndWait(() -> setActive(tool, false));
     }
 

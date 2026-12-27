@@ -51,6 +51,8 @@ final class BrushPicture
      * enlarges it and the terrain gets blurry.
      */
     final int sharpRadius;
+    /** The shorter side of the brush's image, in pixels; 0 without one. */
+    final int imageSize;
     /**
      * The mountains used last: the tile, the preview and the turned brush on the
      * map. Only used on the EDT once the picture is there.
@@ -73,6 +75,7 @@ final class BrushPicture
 
     private BrushPicture(char[] strengths, int imageSize, int peak) {
         this.strengths = strengths;
+        this.imageSize = imageSize;
         sharpRadius = imageSize == 0 ? Integer.MAX_VALUE : (imageSize - 1) / 2;
         // most are only seen as tiles
         var tile = new View(BrushPicker.pictureRect(new Rectangle(BrushPicker.TILE_WIDTH, 0)).width, 0, peak);
