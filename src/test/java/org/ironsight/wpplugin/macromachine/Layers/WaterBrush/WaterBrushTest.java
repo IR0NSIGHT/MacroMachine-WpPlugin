@@ -8,13 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Point;
 import java.awt.event.KeyEvent;
 import javax.swing.SwingUtilities;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Positions;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TestMapView;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.pepsoft.worldpainter.BrushControl;
 import org.pepsoft.worldpainter.Dimension;
-import org.pepsoft.worldpainter.MapDragControl;
-import org.pepsoft.worldpainter.WorldPainterView;
 import org.pepsoft.worldpainter.brushes.SymmetricBrush;
 import org.pepsoft.worldpainter.layers.FloodWithLava;
 
@@ -25,13 +24,13 @@ import org.pepsoft.worldpainter.layers.FloodWithLava;
 class WaterBrushTest
 {
     private Dimension dimension;
-    private TestView view;
+    private TestMapView view;
     private WaterBrush brush;
 
     @BeforeEach
     void setUp() throws Exception {
         dimension = WaterStrokeTest.dryLand();
-        view = new TestView(dimension);
+        view = new TestMapView(dimension);
         brush = new WaterBrush();
         SwingUtilities.invokeAndWait(() -> {
             brush.setView(view);
@@ -133,7 +132,7 @@ class WaterBrushTest
     }
 
     @Test
-    void setDepthPutsTheWaterTheDepthAboveEachColumnsTerrain() throws Exception {
+    void setDepthPutsTheWaterTheDepthAboveTheTerrainAtEachPosition() throws Exception {
         dimension.setHeightAt(11, 10, 66); // lower terrain: the water follows it
         SwingUtilities.invokeAndWait(() -> {
             brush.setMode(WaterBrush.Mode.SET_DEPTH);
@@ -143,11 +142,11 @@ class WaterBrushTest
         tick(10, 10, false, true);
         assertEquals(WaterStrokeTest.TERRAIN + 4, dimension.getWaterLevelAt(10, 10));
         assertEquals(66 + 4, dimension.getWaterLevelAt(11, 10));
-        assertFalse(WaterStroke.isWet(dimension, 15, 10), "the brush's weak edge stays as it was");
+        assertFalse(Positions.isWet(dimension, 15, 10), "the brush's weak edge stays as it was");
     }
 
     @Test
-    void rightClickInSetDepthDriesTheColumnsLikeTheSponge() throws Exception {
+    void rightClickInSetDepthDriesThePositionsLikeTheSponge() throws Exception {
         dimension.setWaterLevelAt(10, 10, 75);
         dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, 10, 10, true);
         dimension.setWaterLevelAt(15, 10, 75); // the brush's weak edge
@@ -156,7 +155,7 @@ class WaterBrushTest
             brush.setDepth(4);
         });
         tick(10, 10, true, true);
-        assertFalse(WaterStroke.isWet(dimension, 10, 10));
+        assertFalse(Positions.isWet(dimension, 10, 10));
         assertFalse(dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, 10, 10), "no lava stays hidden");
         assertEquals(75, dimension.getWaterLevelAt(15, 10));
         assertEquals(4, brush.depth(), "right click keeps the depth for the next left click");
@@ -215,7 +214,7 @@ class WaterBrushTest
             dimension.setWaterLevelAt(x, 10, 75);
         tick(3, 10, true, true); // lowers towards 71 from the lake's surface
         tick(-3, 10, true, false); // dragged off the map: no surface to lower from
-        assertTrue(WaterStroke.isWet(dimension, 0, 10), "the lake edge is lowered, not drained");
+        assertTrue(Positions.isWet(dimension, 0, 10), "the lake edge is lowered, not drained");
     }
 
     @Test
@@ -300,101 +299,5 @@ class WaterBrushTest
         });
         assertEquals(62, brush.target());
         assertNull(brush.header(), "no number is being typed any more");
-    }
-
-    /** A map view without WorldPainter's main window. */
-    private static final class TestView extends WorldPainterView
-    {
-        private Dimension dimension;
-        private boolean dragInhibited;
-        private int radius = 10, rotation;
-
-        TestView(Dimension dimension) {
-            super(false, false);
-            this.dimension = dimension;
-        }
-
-        @Override
-        public Dimension getDimension() {
-            return dimension;
-        }
-
-        @Override
-        public void setDimension(Dimension dimension) {
-            this.dimension = dimension;
-        }
-
-        @Override
-        public void updateStatusBar(int x, int y) {
-        }
-
-        @Override
-        public boolean isDrawBrush() {
-            return false;
-        }
-
-        @Override
-        public void setDrawBrush(boolean drawBrush) {
-        }
-
-        @Override
-        public MapDragControl getMapDragControl() {
-            return new MapDragControl() {
-                @Override
-                public boolean isMapDraggingInhibited() {
-                    return dragInhibited;
-                }
-
-                @Override
-                public void setMapDraggingInhibited(boolean inhibited) {
-                    dragInhibited = inhibited;
-                }
-            };
-        }
-
-        @Override
-        public BrushControl getBrushControl() {
-            return new BrushControl() {
-                @Override
-                public int getRadius() {
-                    return radius;
-                }
-
-                @Override
-                public void setRadius(int newRadius) {
-                    radius = newRadius;
-                }
-
-                @Override
-                public void increaseRadius(int amount) {
-                    radius += amount;
-                }
-
-                @Override
-                public void increaseRadiusByOne() {
-                    radius++;
-                }
-
-                @Override
-                public void decreaseRadius(int amount) {
-                    radius = Math.max(0, radius - amount);
-                }
-
-                @Override
-                public void decreaseRadiusByOne() {
-                    decreaseRadius(1);
-                }
-
-                @Override
-                public int getRotation() {
-                    return rotation;
-                }
-
-                @Override
-                public void setRotation(int newRotation) {
-                    rotation = newRotation;
-                }
-            };
-        }
     }
 }

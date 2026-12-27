@@ -1,6 +1,7 @@
 /.idea/
 /target/
 **.txt
+!/demos/**/*.txt
 /TestActions.json
 **.log
 src/main/resources/**backup**
@@ -8,3 +9,4 @@ src/main/resources/**backup**
 mySavefile.macro
 plugins/
 src/main/resources/static/
+/Output/democlips/

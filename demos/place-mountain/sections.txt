@@ -1,0 +1,28 @@
+# Choose a mountain
+36 Choose the Height Brush
+37 Click the brush card
+78 Pick a brush pack
+145 Look through its mountains
+198 Set the height
+261 Pick a mountain
+316 Turn it
+370 Take it
+# Place mountain
+555 Switch to Place mountain
+586 Mouse wheel: size
+656 Alt + mouse wheel: rotation
+727 Click to place it
+784 Drag the round handle to turn it
+971 Drag a corner to resize it
+1084 Drag a side to squeeze it
+1152 Drag the cross to move it
+# Make it stronger
+1298 Click its node for the next editor
+1299 Drag up for more strength
+1698 Apply raises it
+# Dig a lake
+1996 Click to place the same mountain again
+2079 Drag the strength below zero to dig
+2201 Drag its node to move it
+2341 Apply
+2392 A mountain and a lake from one brush

@@ -1,44 +1,39 @@
 package org.ironsight.wpplugin.macromachine.Layers.WaterBrush;
 
-import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
-
 import java.util.HashMap;
 import java.util.Map;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Direction;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Positions;
 import org.pepsoft.worldpainter.Dimension;
 import org.pepsoft.worldpainter.layers.FloodWithLava;
 
 /**
- * One stroke of the Water Brush: the water surface it builds in every column it
- * touched. WorldPainter stores water levels in whole blocks only, so the stroke
- * keeps the fractions per column and writes the rounded surface; they are
- * dropped when the stroke ends.
+ * One stroke of the Water Brush: the water surface it builds at every position
+ * it touched. WorldPainter stores water levels in whole blocks only, so the
+ * stroke keeps the fractions per position and writes the rounded surface; they
+ * are dropped when the stroke ends.
  */
 final class WaterStroke
 {
-    /** What the brush does to the fluid type of the columns it leaves wet. */
+    /** What the brush does to the fluid type of the positions it leaves wet. */
     enum Fluid {
         KEEP, WATER, LAVA
-    }
-
-    /** Which way Flatten may move a surface. */
-    enum Direction {
-        BOTH, UP, DOWN
     }
 
     private final Dimension dimension;
     private final Fluid fluid;
     /**
-     * With {@link Fluid#KEEP}: whether columns this stroke makes wet get lava
+     * With {@link Fluid#KEEP}: whether positions this stroke makes wet get lava
      * instead of water.
      */
     private final boolean newFluidLava;
     private final int minHeight, maxLevel;
-    /** Surface per column (x, y packed into a long), with its fractions. */
+    /** Surface per position (x, y packed into a long), with its fractions. */
     private final Map<Long, Float> surfaces = new HashMap<>();
 
     /**
      * @param newFluidLava
-     *            with {@link Fluid#KEEP}, the fluid of columns the stroke makes
+     *            with {@link Fluid#KEEP}, the fluid of positions the stroke makes
      *            wet: the fluid where the stroke starts ({@link #lavaAt}), so a
      *            lava lake grows lava
      */
@@ -53,9 +48,9 @@ final class WaterStroke
     /**
      * The level Raise/Lower pulls the brush towards this tick, like WorldPainter's
      * Raise Pyramid: the surface under the cursor (its terrain, if dry) moved by
-     * {@code blocks}. Every column then follows with {@link #flatten}, up only when
-     * raising and down only when lowering, so the water stays level with the cursor
-     * instead of following the terrain.
+     * {@code blocks}. Every position then follows with {@link #flatten}, up only
+     * when raising and down only when lowering, so the water stays level with the
+     * cursor instead of following the terrain.
      */
     float raiseLowerLevel(int centreX, int centreY, float blocks, boolean lower) {
         float surface = surface(centreX, centreY);
@@ -64,15 +59,15 @@ final class WaterStroke
 
     /**
      * Pulls the surface {@code strength} (0..1) of the way to {@code target}; a dry
-     * column's surface is its terrain. {@link Direction#UP} only raises,
+     * position's surface is its terrain. {@link Direction#UP} only raises,
      * {@link Direction#DOWN} only lowers.
      */
     void flatten(int x, int y, float strength, float target, Direction direction) {
-        if (!hasTile(dimension, x, y))
+        if (!Positions.onMap(dimension, x, y))
             return; // off the map: no water to change
         float surface = surface(x, y);
         if ((direction == Direction.UP && target <= surface) || (direction == Direction.DOWN && target >= surface)) {
-            if (isWet(dimension, x, y))
+            if (Positions.isWet(dimension, x, y))
                 applyFluid(x, y);
             return;
         }
@@ -80,43 +75,31 @@ final class WaterStroke
     }
 
     /**
-     * Set depth: the surface {@code depth} blocks above the column's terrain, at
-     * once; depth 0 dries the column.
+     * Set depth: the surface {@code depth} blocks above the position's terrain, at
+     * once; depth 0 dries the position.
      */
     void setDepth(int x, int y, int depth) {
-        if (!hasTile(dimension, x, y))
+        if (!Positions.onMap(dimension, x, y))
             return; // off the map: no terrain to measure from
         write(x, y, dimension.getIntHeightAt(x, y) + depth);
     }
 
     /**
-     * Water surface of a wet column, terrain height of a dry one: where Flatten's
+     * Water surface of a wet position, terrain height of a dry one: where Flatten's
      * target is picked.
      */
     static int surfaceOrTerrain(Dimension dimension, int x, int y) {
         return Math.max(dimension.getWaterLevelAt(x, y), dimension.getIntHeightAt(x, y));
     }
 
-    static boolean isWet(Dimension dimension, int x, int y) {
-        return dimension.getWaterLevelAt(x, y) > dimension.getIntHeightAt(x, y);
-    }
-
-    /** Wet with lava; dry columns count as water. */
+    /** Wet with lava; dry positions count as water. */
     static boolean lavaAt(Dimension dimension, int x, int y) {
-        return isWet(dimension, x, y) && dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y);
+        return Positions.isWet(dimension, x, y) && dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y);
     }
 
     /**
-     * Whether the column is on the map: off it, WorldPainter reports heights and
-     * water levels of {@link Integer#MIN_VALUE}.
-     */
-    static boolean hasTile(Dimension dimension, int x, int y) {
-        return dimension.getTile(x >> TILE_SIZE_BITS, y >> TILE_SIZE_BITS) != null;
-    }
-
-    /**
-     * The surface this stroke built in a column, with its fractions, or its stored
-     * one.
+     * The surface this stroke built at a position, with its fractions, or its
+     * stored one.
      */
     float surface(int x, int y) {
         Float surface = surfaces.get(key(x, y));
@@ -124,9 +107,9 @@ final class WaterStroke
     }
 
     /**
-     * Keeps {@code surface} for the next tick and stores it rounded. A column that
-     * falls dry gets the lowest level and loses the lava flag, so nothing hidden
-     * stays under the terrain.
+     * Keeps {@code surface} for the next tick and stores it rounded. A position
+     * that falls dry gets the lowest level and loses the lava flag, so nothing
+     * hidden stays under the terrain.
      */
     private void write(int x, int y, float surface) {
         surface = Math.clamp(surface, minHeight, maxLevel);
@@ -134,14 +117,14 @@ final class WaterStroke
         int level = Math.round(surface);
         int terrain = dimension.getIntHeightAt(x, y);
         if (level <= terrain) {
-            if (isWet(dimension, x, y)) {
+            if (Positions.isWet(dimension, x, y)) {
                 dimension.setWaterLevelAt(x, y, minHeight);
                 if (dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y))
                     dimension.setBitLayerValueAt(FloodWithLava.INSTANCE, x, y, false);
             }
             return;
         }
-        boolean wasWet = isWet(dimension, x, y);
+        boolean wasWet = Positions.isWet(dimension, x, y);
         if (dimension.getWaterLevelAt(x, y) != level)
             dimension.setWaterLevelAt(x, y, level);
         if (fluid == Fluid.KEEP && !wasWet)

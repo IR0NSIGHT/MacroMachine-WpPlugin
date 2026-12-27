@@ -5,7 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Rectangle;
-import org.ironsight.wpplugin.macromachine.Layers.WaterBrush.WaterStroke.Direction;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Direction;
+import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Positions;
 import org.ironsight.wpplugin.macromachine.Layers.WaterBrush.WaterStroke.Fluid;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.TestDimension;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,14 +39,15 @@ class WaterStrokeTest
 
     /**
      * One Raise/Lower tick with the cursor on {@code (cx, cy)}, full brush strength
-     * on the cursor and on {@code columns} ({x, y} pairs).
+     * on the cursor and on {@code positions} ({x, y} pairs).
      */
-    private static void raiseLower(WaterStroke stroke, int cx, int cy, float blocks, boolean lower, int[]... columns) {
+    private static void raiseLower(WaterStroke stroke, int cx, int cy, float blocks, boolean lower,
+            int[]... positions) {
         float level = stroke.raiseLowerLevel(cx, cy, blocks, lower);
         var direction = lower ? Direction.DOWN : Direction.UP;
         stroke.flatten(cx, cy, 1f, level, direction);
-        for (int[] column : columns)
-            stroke.flatten(column[0], column[1], 1f, level, direction);
+        for (int[] position : positions)
+            stroke.flatten(position[0], position[1], 1f, level, direction);
     }
 
     @Test
@@ -55,7 +57,7 @@ class WaterStrokeTest
     }
 
     @Test
-    void raisedWaterIsLevelWithTheCursorNotWithEachColumnsTerrain() {
+    void raisedWaterIsLevelWithTheCursorNotWithEachPositionsTerrain() {
         dimension.setHeightAt(11, 10, 65); // lower, still dry
         dimension.setWaterLevelAt(12, 10, 80); // higher water
         raiseLower(new WaterStroke(dimension, Fluid.KEEP, false), 10, 10, 2f, false, new int[]{11, 10},
@@ -79,7 +81,7 @@ class WaterStrokeTest
         var stroke = new WaterStroke(dimension, Fluid.KEEP, false);
         raiseLower(stroke, 10, 10, 0.2f, false);
         raiseLower(stroke, 10, 10, 0.2f, false);
-        assertFalse(WaterStroke.isWet(dimension, 10, 10), "0.4 blocks round to nothing");
+        assertFalse(Positions.isWet(dimension, 10, 10), "0.4 blocks round to nothing");
         raiseLower(stroke, 10, 10, 0.2f, false);
         assertEquals(TERRAIN + 1, dimension.getWaterLevelAt(10, 10), "0.6 blocks round to one");
 
@@ -141,7 +143,7 @@ class WaterStrokeTest
     }
 
     @Test
-    void flatteningBelowTheTerrainDriesTheColumn() {
+    void flatteningBelowTheTerrainDriesThePosition() {
         dimension.setWaterLevelAt(10, 10, 75);
         new WaterStroke(dimension, Fluid.KEEP, false).flatten(10, 10, 1f, 65, Direction.BOTH);
         assertEquals(MIN, dimension.getWaterLevelAt(10, 10));
@@ -169,7 +171,7 @@ class WaterStrokeTest
         assertTrue(lava(20, 20), "Keep leaves lava lava");
 
         new WaterStroke(dimension, Fluid.WATER, false).flatten(20, 20, 1f, 72, Direction.UP);
-        assertFalse(lava(20, 20), "Water turns wet columns under the brush to water, even if their level stays");
+        assertFalse(lava(20, 20), "Water turns wet positions under the brush to water, even if their level stays");
     }
 
     @Test
@@ -183,6 +185,6 @@ class WaterStrokeTest
         assertTrue(lava(21, 20), "new fluid at a lava lake is lava");
         raiseLower(new WaterStroke(dimension, Fluid.KEEP, WaterStroke.lavaAt(dimension, 40, 40)), 40, 40, 1f, false,
                 new int[]{30, 30});
-        assertFalse(lava(30, 30), "new fluid at a water lake is water, whatever the dry column held");
+        assertFalse(lava(30, 30), "new fluid at a water lake is water, whatever the dry position held");
     }
 }

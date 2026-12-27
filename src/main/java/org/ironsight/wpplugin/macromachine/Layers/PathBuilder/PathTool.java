@@ -531,7 +531,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         public void mouseExited(MouseEvent event) {
             // Moving onto a child (e.g. a HUD button) also fires an exit; only leaving the
             // bounds counts.
-            if (!new Rectangle(event.getComponent().getSize()).contains(event.getPoint())) {
+            if (!new Rectangle(event.getComponent().getSize()).contains(MapToolOverlay.mouseInView(event))) {
                 cursorOverMap = false;
                 setHovered(null);
             }
@@ -541,7 +541,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         public void mouseMoved(MouseEvent event) {
             cursorOverMap = true;
             if (gestureStart == null)
-                setHovered(hitTest(event.getPoint()));
+                setHovered(hitTest(MapToolOverlay.mouseInView(event)));
         }
 
         @Override
@@ -554,13 +554,13 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 return;
             }
             if (SwingUtilities.isLeftMouseButton(event) && !event.isAltDown() && !event.isMetaDown())
-                handleSelectionPress(event.getPoint(), event.isControlDown(), event.isShiftDown());
+                handleSelectionPress(MapToolOverlay.mouseInView(event), event.isControlDown(), event.isShiftDown());
         }
 
         @Override
         public void mouseDragged(MouseEvent event) {
             cursorOverMap = true;
-            handleSelectionDrag(event.getPoint(), event.isShiftDown());
+            handleSelectionDrag(MapToolOverlay.mouseInView(event), event.isShiftDown());
         }
 
         @Override
@@ -3704,20 +3704,9 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     if (ground == null)
                         continue;
                     float relative = node.z - ground;
-                    // ground level: horizontal line through the node (gap for the marker),
-                    // extended right to the height gauge, which sits beside the node
-                    double gap = NODE_OUTLINE_DIAMETER / 2.0 + 2, reach = 34;
-                    var axis = new Point2D.Double(center.x + heightAxisOffset(), center.y);
-                    strokeHandle(g, new Line2D.Double(center.x - reach, center.y, center.x - gap, center.y), 1.5f);
-                    strokeHandle(g, new Line2D.Double(center.x + gap, center.y, axis.x + 14, center.y), 1.5f);
-                    var handle = PathEditHandles.heightHandle(axis, relative);
-                    // ground label on the opposite side of the line from the handle
-                    paintHandleLabel(g, "ground " + formatValue(Math.round(ground)),
-                            new Point2D.Double(axis.x, handle.y <= center.y ? center.y + 20 : center.y - 2));
-                    strokeHandle(g, new Line2D.Double(axis, handle), 1.5f);
-                    paintSquareHandle(g, handle, isHovered(HitKind.HEIGHT, i, 0));
-                    paintHandleLabel(g, PathEditHandles.signed(Math.round(relative * 10) / 10f) + " (abs "
-                            + formatValue(Math.round(node.z * 10) / 10f) + ")", handle);
+                    paintHeightGauge(g, center, heightAxisOffset(), ground,
+                            relative * PathEditHandles.HEIGHT_PX_PER_BLOCK, heightLabel(ground, relative),
+                            isHovered(HitKind.HEIGHT, i, 0));
                 } else {
                     var tangent = PathEditHandles.tangent(view, i);
                     if (tangent == null)
@@ -3879,7 +3868,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     /** A handle line or ring: handle colour, no outline. */
-    private static void strokeHandle(Graphics2D g, Shape shape, float width) {
+    public static void strokeHandle(Graphics2D g, Shape shape, float width) {
         g.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.setColor(HANDLE_COLOR);
         g.draw(shape);
@@ -3935,6 +3924,40 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 hovered ? HANDLE_HOVER : HANDLE_COLOR, null);
     }
 
+    /**
+     * A height relative to the ground and the one that makes, as "+50 (abs 118)".
+     */
+    public static String heightLabel(float ground, float relative) {
+        return PathEditHandles.signed(Math.round(relative * 10) / 10f) + " (abs "
+                + formatValue(Math.round((ground + relative) * 10) / 10f) + ")";
+    }
+
+    /**
+     * The gauge for a height above ground, beside a node: a line at ground level
+     * through the node and a square handle above (or below) it, both labelled.
+     *
+     * @param axisOffset
+     *            from the node to the gauge, to the right
+     * @param rise
+     *            from the ground line up to the handle, in pixels
+     */
+    public static void paintHeightGauge(Graphics2D g, Point2D node, double axisOffset, float ground, double rise,
+            String label, boolean hovered) {
+        // the ground line leaves a gap for the node's marker and is extended right to
+        // the gauge
+        double gap = NODE_OUTLINE_DIAMETER / 2.0 + 2, reach = 34, x = node.getX(), y = node.getY();
+        var axis = new Point2D.Double(x + axisOffset, y);
+        strokeHandle(g, new Line2D.Double(x - reach, y, x - gap, y), 1.5f);
+        strokeHandle(g, new Line2D.Double(x + gap, y, axis.x + 14, y), 1.5f);
+        var handle = new Point2D.Double(axis.x, y - rise);
+        // ground label on the opposite side of the line from the handle
+        paintHandleLabel(g, "ground " + formatValue(Math.round(ground)),
+                new Point2D.Double(axis.x, handle.y <= y ? y + 20 : y - 2));
+        strokeHandle(g, new Line2D.Double(axis, handle), 1.5f);
+        paintSquareHandle(g, handle, hovered);
+        paintHandleLabel(g, label, handle);
+    }
+
     static void paintRoundHandle(Graphics2D g, Point2D center, boolean hovered) {
         int size = hovered ? HOVERED_HANDLE_SIZE : HANDLE_SIZE;
         int x = (int) Math.round(center.getX()) - size / 2, y = (int) Math.round(center.getY()) - size / 2;
@@ -3951,7 +3974,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     /** Value next to a handle: a chip with text in the handle colour (white). */
-    private static void paintHandleLabel(Graphics2D g, String text, Point2D handle) {
+    public static void paintHandleLabel(Graphics2D g, String text, Point2D handle) {
         paintChip(g, text, handle.getX() + HOVERED_HANDLE_SIZE / 2.0 + 4, handle.getY() - 11, HANDLE_COLOR, true);
     }
 

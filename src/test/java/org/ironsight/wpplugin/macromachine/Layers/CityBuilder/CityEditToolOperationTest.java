@@ -1082,9 +1082,8 @@ class CityEditToolOperationTest
         pressAndRelease(grid, new Point((int) side.getCenterX(), (int) side.getCenterY()),
                 new Point((int) side.getCenterX(), (int) side.getCenterY()));
         assertTrue(operation.typeGridOpen());
-        assertEquals(CityEditToolOperation.HouseView.SIDE, grid.previewViewForTest());
-        // one view for all cards: the tiles and the map card switch along
-        assertEquals(CityEditToolOperation.HouseView.SIDE, grid.tileViewForTest(grid.previewIndexForTest()));
+        assertEquals(CityEditToolOperation.HouseView.SIDE, operation.cardView());
+        // one view for all cards: the map card switches along
         assertEquals(CityEditToolOperation.HouseView.SIDE, operation.cardContentForTest().view());
         // too narrow for tiles and the preview: no preview
         grid.setSize(500, 1000);

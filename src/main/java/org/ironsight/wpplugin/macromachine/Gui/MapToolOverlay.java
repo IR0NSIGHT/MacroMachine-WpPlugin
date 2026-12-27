@@ -1,6 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
 import java.awt.*;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
@@ -201,6 +202,24 @@ public class MapToolOverlay extends JComponent
         return shownOperationPanel != null && shownOperationPanel.getBounds().contains(x, y);
     }
 
+    /**
+     * Where the mouse is on the map view. While the map is dragged (middle button
+     * or space bar), WorldPainter changes the very event the tools get after it to
+     * screen coordinates.
+     */
+    public static Point mouseInView(MouseEvent event) {
+        Point at = event.getPoint();
+        Component view = event.getComponent();
+        if (!view.isShowing())
+            return at;
+        Point corner = view.getLocationOnScreen(), onScreen = event.getLocationOnScreen();
+        // compared, not calculated from the screen: that can be a pixel off with
+        // fractional display scaling
+        if (at.distance(onScreen) < at.distance(onScreen.x - corner.x, onScreen.y - corner.y))
+            at.translate(-corner.x, -corner.y);
+        return at;
+    }
+
     public void startDrag(Point viewPoint) {
         dragStartWorld = mapView != null ? mapView.viewToWorld(viewPoint) : viewPoint;
         dragEndWorld = dragStartWorld;
@@ -372,7 +391,8 @@ public class MapToolOverlay extends JComponent
         infoLabel.setBounds(x, y, labelWidth, labelHeight);
     }
 
-    void layoutOverlayText() {
+    /** The tool's name goes to the top right corner, below the buttons there. */
+    protected void layoutOverlayText() {
         if (!overlayLabel.isVisible() || getWidth() <= 0)
             return;
         float easedProgress = labelPositionProgress * labelPositionProgress * (3f - 2f * labelPositionProgress);
@@ -398,6 +418,10 @@ public class MapToolOverlay extends JComponent
         int edgeX = Math.max(0, getWidth() - labelWidth - LABEL_MARGIN);
         int centeredY = Math.max(0, Math.round((getHeight() * 0.3333f) - labelHeight / 2f));
         int edgeY = LABEL_MARGIN;
+        var corner = new Rectangle(edgeX, edgeY, labelWidth, labelHeight);
+        for (Component control : getComponents())
+            if (control instanceof AbstractButton && control.isVisible() && control.getBounds().intersects(corner))
+                edgeY = Math.max(edgeY, control.getY() + control.getHeight() + LABEL_MARGIN);
         int labelX = Math.round(centeredX + (edgeX - centeredX) * easedProgress);
         int labelY = Math.round(centeredY + (edgeY - centeredY) * easedProgress);
         overlayLabel.setBounds(labelX, labelY, labelWidth, labelHeight);

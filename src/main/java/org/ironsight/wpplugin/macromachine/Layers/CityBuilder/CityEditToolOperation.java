@@ -34,6 +34,7 @@ import org.ironsight.wpplugin.macromachine.Gui.DialogStyle;
 import org.ironsight.wpplugin.macromachine.Gui.GlobalActionPanel;
 import org.ironsight.wpplugin.macromachine.Gui.HelpDialog;
 import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
+import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
 import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
@@ -97,8 +98,6 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
     /** Hit radius of the transform handles (px). */
     static final double HANDLE_HIT_RADIUS = 12;
-    /** Thumbnails in the Schematics menu (px). */
-    static final int GRID_TILE = 150;
     /** Outline of every house (overlay part): white, half transparent. */
     static final Color OUTLINE_COLOR = new Color(255, 255, 255, 140);
     /** The current type's preview card below the toolbar (px). */
@@ -175,7 +174,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         @Override
         public void mouseExited(MouseEvent event) {
             // moving onto a HUD button also fires an exit; only leaving the bounds counts
-            if (!new Rectangle(event.getComponent().getSize()).contains(event.getPoint())) {
+            if (!new Rectangle(event.getComponent().getSize()).contains(MapToolOverlay.mouseInView(event))) {
                 cursorOverMap = false;
                 cursorWorldPosition = null;
                 setHovered(null);
@@ -185,9 +184,9 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         @Override
         public void mouseMoved(MouseEvent event) {
             cursorOverMap = true;
-            trackCursor(event.getPoint());
+            trackCursor(MapToolOverlay.mouseInView(event));
             if (gestureStart == null)
-                setHovered(hitTest(event.getPoint()));
+                setHovered(hitTest(MapToolOverlay.mouseInView(event)));
             if (addMode.isSelected())
                 overlay.repaint(); // the preview of the next house follows the mouse
         }
@@ -196,16 +195,16 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         public void mousePressed(MouseEvent event) {
             cursorOverMap = true;
             ctrlTaps.interrupt();
-            trackCursor(event.getPoint());
+            trackCursor(MapToolOverlay.mouseInView(event));
             if (SwingUtilities.isLeftMouseButton(event) && !event.isAltDown() && !event.isMetaDown())
-                handlePress(event.getPoint(), event.isControlDown(), event.isShiftDown());
+                handlePress(MapToolOverlay.mouseInView(event), event.isControlDown(), event.isShiftDown());
         }
 
         @Override
         public void mouseDragged(MouseEvent event) {
             cursorOverMap = true;
-            trackCursor(event.getPoint());
-            handleDrag(event.getPoint(), event.isShiftDown());
+            trackCursor(MapToolOverlay.mouseInView(event));
+            handleDrag(MapToolOverlay.mouseInView(event), event.isShiftDown());
         }
 
         @Override
@@ -2242,7 +2241,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
      * The schematics the picker shows after search and filters (exposed for tests).
      */
     List<Integer> typeGridVisible() {
-        return List.copyOf(overlay.typeGrid.visible);
+        return overlay.typeGrid.visibleItems();
     }
 
     /** What the type card shows for the next house (exposed for tests). */
@@ -2267,7 +2266,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
     /** The picker's bright-mode switch (exposed for tests). */
     JToggleButton typeGridBrightToggle() {
-        return overlay.typeGrid.brightToggle;
+        return overlay.typeGrid.brightToggle();
     }
 
     /**
@@ -2275,7 +2274,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
      * tile.
      */
     void pickTypeInGrid(int index) {
-        overlay.typeGrid.pick(index);
+        overlay.typeGrid.choose(index);
     }
 
     /** The overlays dropdown next to the eye button (exposed for tests). */
@@ -2407,7 +2406,6 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 }
             });
             add(typeCard);
-            typeGrid.setName("CityTool.TypeGrid");
             typeGrid.setVisible(false);
             add(typeGrid);
             setFont(OverlayStyle.font(Font.PLAIN, 14f));
@@ -2793,7 +2791,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             int row = 0;
             for (JButton button : buttons)
                 row += button.getPreferredSize().width + 4;
-            return Math.max(GRID_TILE, row - 4 + 16);
+            return Math.max(GridPicker.TILE, row - 4 + 16);
         }
 
         /**
@@ -2884,115 +2882,43 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 var grid = overlay.typeGrid;
                 var tile = new Rectangle(0, 0, getWidth(), getHeight());
                 grid.paintTileContent(g, tile, content, false, false);
-                if (mainHovered) {
-                    // the large view is clickable (it opens the picker): hover style
-                    var main = TypeGrid.mainRect(tile);
-                    g.setColor(grid.bright() ? new Color(0, 0, 0, 14) : new Color(255, 255, 255, 16));
-                    g.fill(OverlayStyle.rounded(main.x, main.y, main.width, main.height));
-                    g.setColor(grid.text());
-                    g.setStroke(new BasicStroke(1.5f));
-                    g.draw(OverlayStyle.rounded(main.x + 0.75, main.y + 0.75, main.width - 1.5, main.height - 1.5));
-                    // and says what a click does
-                    g.setFont(OverlayStyle.font(Font.BOLD, 14f));
-                    var label = g.getFontMetrics();
-                    String text = "Change type";
-                    int w = label.stringWidth(text) + 24, h = label.getHeight() + 10;
-                    int x = main.x + (main.width - w) / 2, y = main.y + (main.height - h) / 2;
-                    OverlayStyle.paintSurface(g, x, y, w, h, OverlayStyle.SURFACE);
-                    g.setColor(OverlayStyle.TEXT);
-                    g.drawString(text, x + 12, y + 5 + label.getAscent());
-                }
+                if (mainHovered)
+                    grid.paintClickHint(g, TypeGrid.mainRect(tile), "Change type");
                 int y = tileHeight(layer) - 8;
                 g.setFont(OverlayStyle.font(Font.PLAIN, 12f));
                 var metrics = g.getFontMetrics();
                 g.setColor(grid.muted());
-                g.drawString(clip(subtitle(), metrics, getWidth() - 16), 8, y + metrics.getAscent());
+                g.drawString(GridPicker.clip(subtitle(), metrics, getWidth() - 16), 8, y + metrics.getAscent());
             } finally {
                 g.dispose();
             }
         }
-
-        private static String clip(String text, FontMetrics metrics, int width) {
-            if (metrics.stringWidth(text) <= width)
-                return text;
-            String ellipsis = "…";
-            int end = text.length();
-            while (end > 0 && metrics.stringWidth(text.substring(0, end) + ellipsis) > width)
-                end--;
-            return text.substring(0, end) + ellipsis;
-        }
     }
 
     /**
-     * Schematic picker across the whole viewport: a grid of the layer's schematics
-     * (top-down picture, name, size); the current one in lavender. Clicking a tile
-     * picks it; clicking elsewhere or Esc closes; the wheel scrolls.
+     * The schematic picker: a tile shows the schematic's three views (one of them
+     * large, with its measurements) and its name. It can filter by size, and tick
+     * the schematics for Add random.
      */
-    class TypeGrid extends JComponent
+    class TypeGrid extends GridPicker
     {
-        private static final int MARGIN = 32, GAP = 12;
-        /** The search and size filter row, between the subtitle and the tiles. */
-        private static final int FILTER_ROW_Y = 74, FILTER_ROW_HEIGHT = 28;
-
-        /** Top of the tiles: below the search row, and the size filters while shown. */
-        private int header() {
-            return filterRow.isVisible() ? 152 : 118;
-        }
-        /** Tile height without the name (picture, measurements, padding). */
         /** Space between the three small views (px). */
         static final int THUMB_GAP = 0; // seamless: moving between them never leaves them
         /** Height of the labels under the small views (px). */
         static final int THUMB_LABEL = 13;
-        /** All tiles are as tall as the longest name needs (one line at least). */
-        private int tileHeight = 300;
         /** Room left of and below the picture for its measurements (px). */
         private static final int MEASURE_LEFT = 34, MEASURE_BOTTOM = 22;
         private final List<Image> pictures = new ArrayList<>();
         /** Per schematic: its front and side view (see SchematicViews). */
         private final List<Image> fronts = new ArrayList<>(), sides = new ArrayList<>();
-        private final List<String> names = new ArrayList<>();
-        /**
-         * The small view under the mouse on the preview card: shown large there while
-         * hovered.
-         */
-        private HouseView previewHoverThumb;
-        /** The small view under the mouse and its tile: shown large while hovered. */
-        private HouseView hoverThumb;
-        private int hoverThumbTile = -1;
-        /** Each name broken into lines that fit the tile, so it shows in full. */
-        private final List<List<String>> nameLines = new ArrayList<>();
         /** Width (x), length (y) and height (z) in blocks per schematic. */
         private final List<int[]> sizes = new ArrayList<>();
-        private int hover = -1;
-        private int scroll;
         /**
-         * Bright mode: light backdrop and tiles, for dark schematics that vanish on
-         * charcoal. Kept while the tool lives, so the picker reopens the way it was
-         * left.
+         * The small view under the mouse and the tile (or preview) it is on: shown
+         * large there while hovered.
          */
-        private final JButton chooseButton = new JButton("Choose");
-        private final JToggleButton brightToggle = new JToggleButton("Bright",
-                LucideIcons.icon("sun", 16, OverlayStyle.TEXT));
-        /** Search by name: every word typed must appear in the name (any case). */
-        private final JTextField search = new JTextField() {
-            @Override
-            protected void paintComponent(Graphics graphics) {
-                super.paintComponent(graphics);
-                if (!getText().isEmpty())
-                    return;
-                var g = (Graphics2D) graphics.create();
-                try {
-                    g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                    g.setColor(OverlayStyle.TEXT_DISABLED);
-                    g.setFont(getFont());
-                    var insets = getInsets();
-                    g.drawString("Search schematics", insets.left,
-                            (getHeight() + g.getFontMetrics().getAscent() - g.getFontMetrics().getDescent()) / 2);
-                } finally {
-                    g.dispose();
-                }
-            }
-        };
+        private HouseView hoverView;
+        private Rectangle hoverTile = new Rectangle();
         /**
          * Size filters: width (x), length (y), height; each on when its checkbox is
          * ticked.
@@ -3001,69 +2927,23 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 new JCheckBox("Height")};
         private final RangeSlider[] sizeRanges = new RangeSlider[3];
         private final JPanel filterRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        private final JPanel searchRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         /**
          * Shows / hides the size filters; counts the active ones while they are hidden.
          */
         private final JToggleButton filterButton = new JToggleButton(LucideIcons.icon("funnel", 16, OverlayStyle.TEXT));
-        /** The schematics the search and filters let through, in layer order. */
-        private final List<Integer> visible = new ArrayList<>();
         /**
          * Add random: tick or untick every schematic at once (only shown with the
          * checkboxes).
          */
         private final JButton selectAll = OverlayStyle.smallButton(new JButton("Select all"));
         private final JButton deselectAll = OverlayStyle.smallButton(new JButton("Deselect all"));
+        /** Opened with houses selected: the pick goes to them. */
+        private boolean forSelection;
 
         TypeGrid() {
-            setOpaque(false);
-            setLayout(null);
-            brightToggle.setName("CityTool.TypeGrid.Bright");
-            brightToggle.setFocusable(false);
-            brightToggle.setToolTipText("Bright background, for dark schematics");
-            brightToggle.getModel().addItemListener(event -> {
-                repaint();
-                overlay.typeCard.repaint(); // the card follows the picker's bright mode
-            });
-            OverlayStyle.button(brightToggle);
-            brightToggle.setSelectedIcon(LucideIcons.icon("sun", 16, OverlayStyle.ON_ACCENT));
-            add(brightToggle);
-            OverlayStyle.primaryButton(chooseButton);
-            chooseButton.setName("CityTool.TypeGrid.Choose");
-            chooseButton.setFocusable(false);
-            chooseButton.setToolTipText("Use the selected schematic (or double-click a schematic, or press Enter)");
-            chooseButton.addActionListener(event -> chooseSelected());
-            add(chooseButton);
-            search.setName("CityTool.TypeGrid.Search");
-            search.setColumns(16);
-            search.setFont(OverlayStyle.font(Font.PLAIN, 13.5f));
-            search.setBackground(OverlayStyle.FIELD);
-            search.setForeground(OverlayStyle.TEXT);
-            search.setCaretColor(OverlayStyle.TEXT);
-            search.setSelectionColor(OverlayStyle.ACCENT_SOFT_SOLID);
-            search.setSelectedTextColor(OverlayStyle.TEXT);
-            search.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(OverlayStyle.BORDER),
-                    new EmptyBorder(3, 8, 3, 8)));
-            search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-                @Override
-                public void insertUpdate(javax.swing.event.DocumentEvent event) {
-                    refilter();
-                }
-
-                @Override
-                public void removeUpdate(javax.swing.event.DocumentEvent event) {
-                    refilter();
-                }
-
-                @Override
-                public void changedUpdate(javax.swing.event.DocumentEvent event) {
-                    refilter();
-                }
-            });
+            super("CityTool.TypeGrid", "Search schematics", TILE);
             filterRow.setOpaque(false);
             filterRow.setVisible(false);
-            searchRow.setOpaque(false);
-            searchRow.add(search);
             filterButton.setName("CityTool.TypeGrid.Filters");
             filterButton.setFocusable(false);
             filterButton.setToolTipText("Filter by size (width, length, height)");
@@ -3076,7 +2956,6 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 refilter();
             });
             searchRow.add(filterButton);
-            add(searchRow);
             String[] names = {"Width", "Length", "Height"};
             for (int axis = 0; axis < 3; axis++) {
                 sizeFilters[axis].setName("CityTool.TypeGrid.Filter." + names[axis]);
@@ -3100,21 +2979,11 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 filterRow.add(sizeRanges[axis]);
             }
             add(filterRow);
-            // Esc in a field closes the picker like everywhere else on it
-            var escape = new java.awt.event.KeyAdapter() {
-                @Override
-                public void keyPressed(KeyEvent event) {
-                    if (event.getKeyCode() == KeyEvent.VK_ESCAPE)
-                        overlay.closeTypeGrid();
-                }
-            };
-            search.addKeyListener(escape);
-            search.addActionListener(event -> chooseSelected()); // Enter
             selectAll.setName("CityTool.TypeGrid.SelectAll");
             selectAll.setFocusable(false);
             selectAll.setToolTipText("Tick every schematic shown for Add random");
             selectAll.addActionListener(event -> {
-                randomPool.addAll(visible); // the tiles the search and filters show
+                randomPool.addAll(visibleItems()); // the tiles the search and filters show
                 overlay.refresh();
                 repaint();
             });
@@ -3123,143 +2992,100 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             deselectAll.setFocusable(false);
             deselectAll.setToolTipText("Untick every schematic shown");
             deselectAll.addActionListener(event -> {
-                randomPool.removeAll(visible);
+                randomPool.removeAll(visibleItems());
                 overlay.refresh();
                 repaint();
             });
             add(deselectAll);
-            var mouse = new MouseAdapter() {
-                @Override
-                public void mouseMoved(MouseEvent event) {
-                    int index = tileAt(event.getPoint());
-                    if (index != hover) {
-                        hover = index;
-                        setCursor(Cursor.getPredefinedCursor(index >= 0 ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
-                        repaint();
-                    }
-                    // the preview card's small views, like a tile's
-                    var preview = previewBounds();
-                    int previewSmall = preview.isEmpty() ? -1 : thumbAt(preview, event.getPoint());
-                    HouseView previewThumb = previewSmall >= 0 ? HouseView.values()[previewSmall] : null;
-                    if (previewThumb != previewHoverThumb) {
-                        previewHoverThumb = previewThumb;
-                        repaint();
-                    }
-                    // a small view under the mouse is shown large while hovered
-                    int small = index >= 0 ? thumbAt(tileBounds(index), event.getPoint()) : -1;
-                    HouseView thumb = small >= 0 ? HouseView.values()[small] : null;
-                    if (thumb != hoverThumb || index != hoverThumbTile) {
-                        hoverThumb = thumb;
-                        hoverThumbTile = index;
-                        repaint();
-                    }
-                }
-
-                @Override
-                public void mouseExited(MouseEvent event) {
-                    hover = -1;
-                    repaint();
-                }
-
-                // press and release, not mouseClicked: Swing drops the click when the
-                // mouse moves even a pixel in between, so many clicks did nothing
-                private int pressedTile = -1;
-                /** For double clicks: the tile clicked last and when. */
-                private int lastClickedTile = -1;
-                private long lastClickAt;
-                private boolean pressed;
-
-                @Override
-                public void mousePressed(MouseEvent event) {
-                    pressed = SwingUtilities.isLeftMouseButton(event);
-                    pressedTile = pressed ? tileAt(event.getPoint()) : -1;
-                }
-
-                @Override
-                public void mouseReleased(MouseEvent event) {
-                    if (!pressed || !SwingUtilities.isLeftMouseButton(event))
-                        return;
-                    pressed = false;
-                    var preview = previewBounds();
-                    int previewSmall = preview.isEmpty() ? -1 : thumbAt(preview, event.getPoint());
-                    if (previewSmall >= 0 && previewIndex() >= 0) {
-                        // a small view on the preview card: every card shows it
-                        setCardView(HouseView.values()[previewSmall]);
-                        return;
-                    }
-                    int index = tileAt(event.getPoint());
-                    int view = index >= 0 && index == pressedTile ? thumbAt(tileBounds(index), event.getPoint()) : -1;
-                    if (view >= 0) {
-                        // a small view: every card shows it large; no pick, no tick
-                        setCardView(HouseView.values()[view]);
-                    } else if (index >= 0 && index == pressedTile && pickingRandomPool()) {
-                        // Add random: a click anywhere on a tile ticks it; the picker stays open
-                        toggleRandomPool(index);
-                        previewed = index;
-                        repaint();
-                    } else if (index >= 0 && index == pressedTile) {
-                        // one click selects (the preview shows it), a second one chooses it
-                        long now = System.currentTimeMillis();
-                        Object interval = Toolkit.getDefaultToolkit().getDesktopProperty("awt.multiClickInterval");
-                        long limit = interval instanceof Integer value ? value : 500;
-                        if (index == lastClickedTile && now - lastClickAt <= limit)
-                            pick(index);
-                        else {
-                            previewed = index;
-                            lastClickedTile = index;
-                            lastClickAt = now;
-                            repaint();
-                        }
-                    } else if (index < 0 && pressedTile < 0 && !previewBounds().contains(event.getPoint()))
-                        overlay.closeTypeGrid();
-                }
-
-                @Override
-                public void mouseWheelMoved(MouseWheelEvent event) {
-                    scroll = Math.max(0, Math.min(maxScroll(), scroll + event.getWheelRotation() * 60));
-                    hover = tileAt(event.getPoint());
-                    repaint();
-                }
-            };
-            addMouseListener(mouse);
-            addMouseMotionListener(mouse);
-            addMouseWheelListener(mouse);
         }
 
         void open(CityLayer layer) {
-            selectAll.setVisible(pickingRandomPool());
-            deselectAll.setVisible(pickingRandomPool());
+            selectAll.setVisible(ticking());
+            deselectAll.setVisible(ticking());
             pictures.clear();
             fronts.clear();
             sides.clear();
-            names.clear();
-            nameLines.clear();
             sizes.clear();
+            var names = new ArrayList<String>();
             var objects = layer.getObjectList();
             for (int i = 0; i < objects.size(); i++) {
                 pictures.add(layer.getSchematicImage(new ObjectState(CityLayer.Direction.NORTH, false, i, 0, 0)));
                 fronts.add(SchematicViews.front(objects.get(i)));
                 sides.add(SchematicViews.side(objects.get(i)));
                 names.add(schematicName(objects.get(i), i));
-                nameLines.add(wrap(names.get(i), getFontMetrics(nameFont()), GRID_TILE - 16));
                 var dimensions = objects.get(i).getDimensions();
                 sizes.add(new int[]{dimensions.x, dimensions.y, dimensions.z});
             }
-            int lines = nameLines.stream().mapToInt(List::size).max().orElse(1);
-            tileHeight = tileHeight(lines);
-            previewed = -1;
-            hover = -1;
-            scroll = 0;
-            resetFilters();
-            SwingUtilities.invokeLater(search::requestFocusInWindow); // type to search right away
+            open(names);
         }
 
-        /**
-         * No search, filters off, ranges spanning the layer's smallest to largest
-         * schematic.
-         */
-        private void resetFilters() {
-            search.setText("");
+        @Override
+        protected String title() {
+            return "Choose a schematic";
+        }
+
+        @Override
+        protected String hint() {
+            if (ticking())
+                return "Add random: tick the schematics to pick from (" + randomPool.size()
+                        + " ticked): click a schematic to tick it · Esc or a click outside closes";
+            int selected = selectedStates.size();
+            String target = forSelection && selected > 0
+                    ? "Change type: for the " + (selected == 1 ? "selected house" : selected + " selected houses")
+                    : "For the next house you place";
+            return target + " · click to select, double-click or Choose to use · Esc closes";
+        }
+
+        @Override
+        protected String nothingFound() {
+            return "No schematic matches the search and filters";
+        }
+
+        @Override
+        protected int currentItem() {
+            return uiState.objectIndex;
+        }
+
+        @Override
+        protected void choose(int index) {
+            setNextType(index);
+            if (forSelection)
+                applyTypeToSelection();
+            close();
+        }
+
+        @Override
+        protected void close() {
+            overlay.closeTypeGrid();
+        }
+
+        @Override
+        protected boolean ticking() {
+            return pickingRandomPool();
+        }
+
+        @Override
+        protected void toggleTick(int index) {
+            toggleRandomPool(index);
+        }
+
+        @Override
+        protected void brightChanged() {
+            super.brightChanged();
+            overlay.typeCard.repaint(); // the card follows the picker's bright mode
+        }
+
+        // ---- the size filters ----
+
+        /** Below the search row, and the size filters while shown. */
+        @Override
+        protected int header() {
+            return filterRow.isVisible() ? 152 : super.header();
+        }
+
+        /** Filters off, ranges spanning the layer's smallest to largest schematic. */
+        @Override
+        protected void resetFilters() {
             filterButton.setSelected(false);
             filterRow.setVisible(false);
             for (int axis = 0; axis < 3; axis++) {
@@ -3274,26 +3100,22 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 sizeRanges[axis].setValues(low, high);
                 sizeFilters[axis].setSelected(false); // setting the range switched it on
             }
-            refilter();
         }
 
-        /** The schematics shown: matching the search and every ticked size range. */
-        private void refilter() {
-            visible.clear();
-            String[] words = search.getText().trim().toLowerCase(Locale.ROOT).split("\\s+");
-            for (int i = 0; i < names.size(); i++) {
-                String name = names.get(i).toLowerCase(Locale.ROOT);
-                boolean matches = true;
-                for (String word : words)
-                    matches &= word.isEmpty() || name.contains(word);
-                for (int axis = 0; axis < 3 && matches; axis++)
-                    if (sizeFilters[axis].isSelected()) {
-                        int size = sizes.get(i)[axis];
-                        matches = size >= sizeRanges[axis].getLow() && size <= sizeRanges[axis].getHigh();
-                    }
-                if (matches)
-                    visible.add(i);
+        @Override
+        protected boolean matches(int index) {
+            for (int axis = 0; axis < 3; axis++) {
+                int size = sizes.get(index)[axis];
+                if (sizeFilters[axis].isSelected()
+                        && (size < sizeRanges[axis].getLow() || size > sizeRanges[axis].getHigh()))
+                    return false;
             }
+            return true;
+        }
+
+        @Override
+        protected void refilter() {
+            super.refilter();
             int active = 0;
             for (JCheckBox filter : sizeFilters)
                 if (filter.isSelected())
@@ -3302,21 +3124,77 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             filterButton.setToolTipText(active == 0
                     ? "Filter by size (width, length, height)"
                     : "Filter by size: " + active + (active == 1 ? " filter" : " filters") + " active");
-            scroll = Math.min(scroll, maxScroll());
-            hover = -1;
-            repaint();
         }
 
-        /**
-         * The checkbox of tile {@code index} (only shown while picking for Add random).
-         */
-        private Rectangle checkbox(int index) {
-            Rectangle tile = tileBounds(index);
-            return new Rectangle(tile.x + 6, tile.y + 6, 22, 22);
+        @Override
+        public void setBounds(int x, int y, int width, int height) {
+            super.setBounds(x, y, width, height);
+            var row = filterRow.getPreferredSize();
+            filterRow.setBounds(MARGIN - 6 - 8, SEARCH_ROW_Y + 36, Math.min(row.width, width - 2 * MARGIN), ROW_HEIGHT);
+            filterRow.validate();
+            // left of Bright: Deselect all, then Select all
+            var deselect = deselectAll.getPreferredSize();
+            deselectAll.setBounds(brightToggle().getX() - 8 - deselect.width, 36 - deselect.height / 2, deselect.width,
+                    deselect.height);
+            var select = selectAll.getPreferredSize();
+            selectAll.setBounds(deselectAll.getX() - 4 - select.width, 36 - select.height / 2, select.width,
+                    select.height);
         }
 
-        private void paintCheckbox(Graphics2D g, int index) {
-            var box = checkbox(index);
+        // ---- the small views ----
+
+        /** A small view under the mouse is shown large while hovered. */
+        @Override
+        protected void hoveredInside(int index, Rectangle tile, Point point) {
+            int small = index >= 0 ? thumbAt(tile, point) : -1;
+            HouseView view = small >= 0 ? HouseView.values()[small] : null;
+            if (view != hoverView || !tile.equals(hoverTile)) {
+                hoverView = view;
+                hoverTile = tile;
+                repaint();
+            }
+        }
+
+        /** A click on a small view: every card shows it large; no pick, no tick. */
+        @Override
+        protected boolean clickedInside(int index, Rectangle tile, Point point) {
+            int small = thumbAt(tile, point);
+            if (small >= 0)
+                setCardView(HouseView.values()[small]);
+            return small >= 0;
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            // the select buttons belong to the checkboxes: only in add mode with Add random
+            if (selectAll.isVisible() != ticking()) {
+                selectAll.setVisible(ticking());
+                deselectAll.setVisible(ticking());
+            }
+            for (JCheckBox filter : sizeFilters)
+                if (!text().equals(filter.getForeground()))
+                    filter.setForeground(text());
+            for (RangeSlider range : sizeRanges)
+                if (!muted().equals(range.getForeground()))
+                    range.setForeground(muted());
+            super.paintComponent(graphics);
+        }
+
+        @Override
+        protected void paintTile(Graphics2D g, Rectangle tile, int index, List<String> nameLines, boolean selected,
+                boolean hovered) {
+            HouseView hoveredView = tile.equals(hoverTile) ? hoverView : null;
+            paintTileContent(g, tile,
+                    new TileContent(pictures.get(index), sizes.get(index), fronts.get(index), sides.get(index),
+                            nameLines, CityLayer.Direction.NORTH, hoveredView != null ? hoveredView : cardView,
+                            cardView, hoveredView),
+                    selected, hovered);
+            if (ticking() && tile.width == TILE)
+                paintCheckbox(g, tile, index);
+        }
+
+        private void paintCheckbox(Graphics2D g, Rectangle tile, int index) {
+            var box = new Rectangle(tile.x + 6, tile.y + 6, 22, 22);
             boolean ticked = randomPool.contains(index);
             var shape = new java.awt.geom.RoundRectangle2D.Double(box.x + 0.5, box.y + 0.5, box.width - 1,
                     box.height - 1, 6, 6);
@@ -3330,238 +3208,6 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                         OverlayStyle.ON_ACCENT, null);
         }
 
-        /** Opened with houses selected: the pick goes to them. */
-        private boolean forSelection;
-
-        /** Choose / Enter: the selected schematic, as a double click on it. */
-        void chooseSelected() {
-            int index = previewIndex();
-            if (index >= 0)
-                pick(index);
-        }
-
-        void pick(int index) {
-            setNextType(index);
-            if (forSelection)
-                applyTypeToSelection();
-            overlay.closeTypeGrid();
-        }
-
-        boolean bright() {
-            return brightToggle.isSelected();
-        }
-
-        @Override
-        public void setBounds(int x, int y, int width, int height) {
-            super.setBounds(x, y, width, height);
-            var size = brightToggle.getPreferredSize();
-            // left of the close cross, level with the title
-            brightToggle.setBounds(width - MARGIN - 24 - size.width, 36 - size.height / 2, size.width, size.height);
-            var choose = chooseButton.getPreferredSize();
-            var preview = previewBounds();
-            if (preview.isEmpty())
-                chooseButton.setBounds(brightToggle.getX() - 8 - choose.width, 36 - choose.height / 2, choose.width,
-                        choose.height);
-            else
-                chooseButton.setBounds(preview.x + preview.width - choose.width, preview.y + preview.height + 8,
-                        choose.width, choose.height);
-            var searchSize = searchRow.getPreferredSize();
-            searchRow.setBounds(MARGIN - 6, FILTER_ROW_Y, Math.min(searchSize.width, width - 2 * MARGIN),
-                    FILTER_ROW_HEIGHT + 4);
-            searchRow.validate();
-            var row = filterRow.getPreferredSize();
-            filterRow.setBounds(MARGIN - 6 - 8, FILTER_ROW_Y + 36, Math.min(row.width, width - 2 * MARGIN),
-                    FILTER_ROW_HEIGHT);
-            filterRow.validate();
-            // left of Bright: Deselect all, then Select all
-            var deselect = deselectAll.getPreferredSize();
-            deselectAll.setBounds(brightToggle.getX() - 8 - deselect.width, 36 - deselect.height / 2, deselect.width,
-                    deselect.height);
-            var select = selectAll.getPreferredSize();
-            selectAll.setBounds(deselectAll.getX() - 4 - select.width, 36 - select.height / 2, select.width,
-                    select.height);
-        }
-
-        // ---- palette: charcoal, or light in bright mode ----
-
-        private Color text() {
-            return bright() ? new Color(22, 22, 22) : OverlayStyle.TEXT;
-        }
-
-        private Color muted() {
-            return bright() ? new Color(74, 74, 74) : OverlayStyle.TEXT_MUTED;
-        }
-
-        private Color tileFill(boolean current, boolean hovered) {
-            if (bright())
-                return current
-                        ? new Color(207, 202, 232)
-                        : hovered ? new Color(223, 223, 230) : new Color(214, 214, 214);
-            return current
-                    ? OverlayStyle.ACCENT_SOFT_SOLID
-                    : hovered ? OverlayStyle.SURFACE_HOVER : OverlayStyle.SURFACE;
-        }
-
-        private Color tileEdge(boolean current, boolean hovered) {
-            if (bright())
-                return current ? OverlayStyle.INDIGO : hovered ? new Color(60, 60, 60) : new Color(0, 0, 0, 40);
-            return current ? OverlayStyle.ACCENT : OverlayStyle.TEXT;
-        }
-
-        private int columns() {
-            int reserve = previewWidth() > 0 ? previewWidth() + GAP : 0;
-            return Math.max(1, (getWidth() - 2 * MARGIN - reserve + GAP) / (GRID_TILE + GAP));
-        }
-
-        /**
-         * The tile selected with a click: the preview shows it (the current type at
-         * first).
-         */
-        private int previewed = -1;
-
-        /**
-         * Width of the preview card on the right: three tiles, smaller where the
-         * viewport is too short for it, 0 (no preview) where it leaves no room for a
-         * column of tiles.
-         */
-        int previewWidth() {
-            int width = 3 * GRID_TILE + 2 * GAP;
-            int room = getHeight() - header() - MARGIN;
-            int lines = previewLines(width);
-            while (width > GRID_TILE && tileHeight(width, lines) > room) {
-                width -= 12;
-                lines = previewLines(width);
-            }
-            if (width < GRID_TILE || getWidth() < 2 * MARGIN + GRID_TILE + GAP + width)
-                return 0;
-            return width;
-        }
-
-        private int previewLines(int width) {
-            int index = previewIndex();
-            return index < 0 ? 1 : wrap(names.get(index), getFontMetrics(nameFont()), width - 16).size();
-        }
-
-        /** The schematic the preview shows, or -1. */
-        private int previewIndex() {
-            int index = previewed >= 0 ? previewed : uiState.objectIndex;
-            return index >= 0 && index < names.size() ? index : -1;
-        }
-
-        /** The view tile {@code index} shows large (exposed for tests). */
-        HouseView tileViewForTest(int index) {
-            return cardView;
-        }
-
-        int previewIndexForTest() {
-            return previewIndex();
-        }
-
-        /** The view the preview card shows large (exposed for tests). */
-        HouseView previewViewForTest() {
-            return cardView;
-        }
-
-        /** The preview card's bounds (empty without a preview). */
-        Rectangle previewBounds() {
-            int width = previewWidth();
-            if (width == 0)
-                return new Rectangle();
-            return new Rectangle(getWidth() - MARGIN - width, header(), width, tileHeight(width, previewLines(width)));
-        }
-
-        private Rectangle tileBounds(int index) {
-            int slot = visible.indexOf(index);
-            if (slot < 0)
-                return new Rectangle(-10000, -10000, 0, 0); // filtered out
-            index = slot;
-            int columns = columns();
-            int gridWidth = columns * GRID_TILE + (columns - 1) * GAP;
-            int reserve = previewWidth() > 0 ? previewWidth() + GAP : 0;
-            int left = Math.max(MARGIN, (getWidth() - reserve - gridWidth) / 2);
-            int row = index / columns, column = index % columns;
-            return new Rectangle(left + column * (GRID_TILE + GAP), header() + row * (tileHeight + GAP) - scroll,
-                    GRID_TILE, tileHeight);
-        }
-
-        private int maxScroll() {
-            int rows = (visible.size() + columns() - 1) / columns();
-            int content = rows * (tileHeight + GAP) - GAP;
-            return Math.max(0, content - (getHeight() - header() - MARGIN));
-        }
-
-        private int tileAt(Point point) {
-            if (point.y < header() - GAP)
-                return -1;
-            for (int i : visible)
-                if (tileBounds(i).contains(point))
-                    return i;
-            return -1;
-        }
-
-        @Override
-        protected void paintComponent(Graphics graphics) {
-            Graphics2D g = (Graphics2D) graphics.create();
-            try {
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                // the select buttons belong to the checkboxes: only in add mode with Add random
-                for (JCheckBox filter : sizeFilters)
-                    if (!text().equals(filter.getForeground()))
-                        filter.setForeground(text());
-                for (RangeSlider range : sizeRanges)
-                    if (!muted().equals(range.getForeground()))
-                        range.setForeground(muted());
-                boolean ticking = pickingRandomPool();
-                if (chooseButton.isVisible() == ticking)
-                    chooseButton.setVisible(!ticking);
-                // the button follows the preview's height (the name may take more lines)
-                var preview = previewBounds();
-                if (!preview.isEmpty() && chooseButton.getY() != preview.y + preview.height + 8)
-                    chooseButton.setLocation(chooseButton.getX(), preview.y + preview.height + 8);
-                if (selectAll.isVisible() != ticking) {
-                    selectAll.setVisible(ticking);
-                    deselectAll.setVisible(ticking);
-                }
-                g.setColor(bright() ? new Color(189, 189, 189, 245) : new Color(22, 22, 22, 235));
-                g.fillRect(0, 0, getWidth(), getHeight());
-
-                g.setFont(OverlayStyle.font(Font.BOLD, 20f));
-                g.setColor(text());
-                g.drawString("Choose a schematic", MARGIN, 40);
-                g.setFont(OverlayStyle.font(Font.PLAIN, 13f));
-                g.setColor(muted());
-                int selected = selectedStates.size();
-                String target = forSelection && selected > 0
-                        ? "Change type: for the " + (selected == 1 ? "selected house" : selected + " selected houses")
-                        : "For the next house you place";
-                if (pickingRandomPool())
-                    target = "Add random: tick the schematics to pick from (" + randomPool.size()
-                            + " ticked): click a schematic to tick it";
-                String how = pickingRandomPool()
-                        ? " · Esc or a click outside closes"
-                        : " · click to select, double-click or Choose to use · Esc closes";
-                g.drawString(target + how, MARGIN, 62);
-                LucideIcons.paint(g, "x", new Point2D.Double(getWidth() - MARGIN, 36), 20, 0, muted(), null);
-
-                g.clipRect(0, header() - GAP, getWidth(), getHeight());
-                if (visible.isEmpty()) {
-                    g.setFont(OverlayStyle.font(Font.PLAIN, 14f));
-                    g.setColor(muted());
-                    g.drawString("No schematic matches the search and filters", MARGIN, header() + 24);
-                }
-                for (int i : visible) {
-                    Rectangle tile = tileBounds(i);
-                    if (tile.y > getHeight() || tile.y + tile.height < header() - GAP)
-                        continue;
-                    paintTile(g, i, tile);
-                }
-                paintPreview(g);
-            } finally {
-                g.dispose();
-            }
-        }
-
         /**
          * What a tile shows: the top view (with a margin), the size, the front and side
          * views, the name's lines, which way the top view faces and which view is
@@ -3569,13 +3215,6 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
          */
         record TileContent(Image picture, int[] size, Image front, Image side, List<String> nameLines,
                 CityLayer.Direction facing, HouseView view, HouseView chosen, HouseView hovered) {
-        }
-
-        private TileContent content(int index) {
-            return new TileContent(pictures.get(index), sizes.get(index), fronts.get(index), sides.get(index),
-                    nameLines.get(index), CityLayer.Direction.NORTH,
-                    index == hoverThumbTile && hoverThumb != null ? hoverThumb : cardView, cardView,
-                    index == hoverThumbTile ? hoverThumb : null);
         }
 
         // ---- tile layout: a square large view, three small views in a row, the name
@@ -3612,60 +3251,21 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             return tile.y + 8 + mainSize(tile.width) + 6 + thumbSize(tile.width) + THUMB_LABEL + 6;
         }
 
-        /** Height of a tile {@code width} wide whose name takes {@code lines} lines. */
-        int tileHeight(int width, int lines) {
+        @Override
+        protected int tileHeight(int width, int lines) {
             return 8 + mainSize(width) + 6 + thumbSize(width) + THUMB_LABEL + 6
                     + lines * getFontMetrics(nameFont()).getHeight() + 10;
-        }
-
-        int tileHeight(int lines) {
-            return tileHeight(GRID_TILE, lines);
-        }
-
-        /**
-         * The hovered (or last hovered) schematic as a large card on the right: the
-         * same tile, three tiles wide, with its large view as the tile shows it.
-         */
-        private void paintPreview(Graphics2D g) {
-            int index = previewIndex();
-            var bounds = previewBounds();
-            if (index < 0 || bounds.isEmpty())
-                return;
-            var small = content(index);
-            HouseView chosen = cardView;
-            var content = new TileContent(small.picture(), small.size(), small.front(), small.side(),
-                    wrap(names.get(index), getFontMetrics(nameFont()), bounds.width - 16), small.facing(),
-                    previewHoverThumb != null ? previewHoverThumb : chosen, chosen, previewHoverThumb);
-            paintTileContent(g, bounds, content, false, false);
-        }
-
-        private void paintTile(Graphics2D g, int index, Rectangle tile) {
-            paintTileContent(g, tile, content(index), index == previewIndex(), index == hover);
-            if (pickingRandomPool())
-                paintCheckbox(g, index);
         }
 
         /**
          * A tile: surface, the large view with its measurements, the three small views
          * (the large one marked) and the name. Shared by the picker and the type card.
          */
-        void paintTileContent(Graphics2D g, Rectangle tile, TileContent content, boolean current, boolean hovered) {
-            OverlayStyle.paintSurface(g, tile.x, tile.y, tile.width, tile.height, tileFill(current, hovered));
-            if (current || hovered || bright()) {
-                g.setColor(tileEdge(current, hovered));
-                g.setStroke(new BasicStroke(current ? 2f : 1f));
-                g.draw(OverlayStyle.rounded(tile.x + 1, tile.y + 1, tile.width - 2, tile.height - 2));
-            }
+        void paintTileContent(Graphics2D g, Rectangle tile, TileContent content, boolean selected, boolean hovered) {
+            paintSurface(g, tile, selected, hovered);
             paintMainView(g, mainRect(tile), content, content.view());
             paintThumbnails(g, tile, content);
-            int y = nameTop(tile);
-            g.setFont(nameFont());
-            var metrics = g.getFontMetrics();
-            g.setColor(text());
-            for (String line : content.nameLines()) {
-                g.drawString(line, tile.x + 8, y + metrics.getAscent());
-                y += metrics.getHeight();
-            }
+            paintName(g, tile, nameTop(tile), content.nameLines());
         }
 
         /**
@@ -3758,44 +3358,6 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             }
             if (quality != null)
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, quality);
-        }
-
-        static Font nameFont() {
-            return OverlayStyle.font(Font.BOLD, 13f);
-        }
-
-        /**
-         * {@code text} in lines of at most {@code width} pixels: broken between words,
-         * a word longer than a line broken between characters.
-         */
-        static List<String> wrap(String text, FontMetrics metrics, int width) {
-            var lines = new ArrayList<String>();
-            var line = new StringBuilder();
-            for (String word : text.trim().split("\\s+")) {
-                String candidate = line.isEmpty() ? word : line + " " + word;
-                if (metrics.stringWidth(candidate) <= width) {
-                    line.setLength(0);
-                    line.append(candidate);
-                    continue;
-                }
-                if (!line.isEmpty()) {
-                    lines.add(line.toString());
-                    line.setLength(0);
-                }
-                // a word wider than the tile: as many characters per line as fit
-                String rest = word;
-                while (metrics.stringWidth(rest) > width) {
-                    int end = 1;
-                    while (end < rest.length() && metrics.stringWidth(rest.substring(0, end + 1)) <= width)
-                        end++;
-                    lines.add(rest.substring(0, end));
-                    rest = rest.substring(end);
-                }
-                line.append(rest);
-            }
-            if (!line.isEmpty() || lines.isEmpty())
-                lines.add(line.toString());
-            return lines;
         }
 
         /**

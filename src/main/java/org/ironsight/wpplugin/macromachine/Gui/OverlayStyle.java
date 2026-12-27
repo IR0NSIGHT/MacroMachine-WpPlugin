@@ -3,6 +3,7 @@ package org.ironsight.wpplugin.macromachine.Gui;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -16,18 +17,22 @@ import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
+import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicButtonUI;
+import javax.swing.plaf.basic.BasicCheckBoxMenuItemUI;
 import javax.swing.plaf.basic.BasicMenuItemUI;
 import javax.swing.plaf.basic.BasicPopupMenuSeparatorUI;
 import javax.swing.plaf.basic.BasicRadioButtonMenuItemUI;
+import javax.swing.plaf.basic.BasicSliderUI;
 import javax.swing.plaf.basic.BasicSpinnerUI;
 
 /**
@@ -289,6 +294,19 @@ public final class OverlayStyle
                 }
             });
             menuItemLook(item);
+        } else if (child instanceof JCheckBoxMenuItem item) {
+            item.setUI(new BasicCheckBoxMenuItemUI() {
+                @Override
+                protected void installDefaults() {
+                    super.installDefaults();
+                    checkIcon = CHECK_BOX;
+                    selectionBackground = ACCENT_SOFT_SOLID;
+                    selectionForeground = TEXT;
+                    disabledForeground = TEXT_DISABLED;
+                    acceleratorForeground = TEXT_MUTED;
+                }
+            });
+            menuItemLook(item);
         } else if (child instanceof JMenuItem item) {
             item.setUI(new BasicMenuItemUI() {
                 @Override
@@ -317,6 +335,40 @@ public final class OverlayStyle
                 }
         }
     }
+
+    /** An option in a menu: an outlined box, filled with a tick when on. */
+    private static final javax.swing.Icon CHECK_BOX = new javax.swing.Icon() {
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            boolean on = component instanceof AbstractButton button && button.isSelected();
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                g.setColor(on ? ACCENT : TEXT_MUTED);
+                if (!on) {
+                    g.drawRoundRect(x, y, 11, 11, 4, 4);
+                    return;
+                }
+                g.fillRoundRect(x, y, 12, 12, 4, 4);
+                g.setColor(SURFACE_SOLID);
+                g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawPolyline(new int[]{x + 3, x + 5, x + 9}, new int[]{y + 6, y + 8, y + 4}, 3);
+            } finally {
+                g.dispose();
+            }
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 12;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 12;
+        }
+    };
 
     /**
      * Marks the current choice in a menu: a small lavender dot (nothing for the
@@ -405,6 +457,56 @@ public final class OverlayStyle
             });
         }
         return spinner;
+    }
+
+    /**
+     * Slider on the map: a thin track, filled from 0 to a round thumb in the
+     * slider's foreground. A click on the track jumps there.
+     */
+    public static JSlider slider(JSlider slider) {
+        slider.setOpaque(false);
+        slider.setFocusable(false);
+        slider.setForeground(ACCENT);
+        slider.setUI(new BasicSliderUI(slider) {
+            @Override
+            protected Dimension getThumbSize() {
+                return new Dimension(14, 14);
+            }
+
+            @Override
+            public void paintTrack(Graphics graphics) {
+                var g = (Graphics2D) graphics;
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int y = trackRect.y + trackRect.height / 2, zero = xPositionForValue(0);
+                int thumb = thumbRect.x + thumbRect.width / 2;
+                g.setColor(TEXT_DISABLED);
+                g.fill(pill(trackRect.x, y - 1.5, trackRect.width, 3));
+                g.fill(pill(zero - 1, y - 5, 2, 10));
+                g.setColor(slider.getForeground());
+                g.fill(pill(Math.min(zero, thumb), y - 1.5, Math.abs(thumb - zero), 3));
+            }
+
+            @Override
+            public void paintThumb(Graphics graphics) {
+                var g = (Graphics2D) graphics;
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(slider.getForeground());
+                g.fillOval(thumbRect.x, thumbRect.y, thumbRect.width - 1, thumbRect.height - 1);
+            }
+
+            @Override
+            public void paintFocus(Graphics graphics) {
+                // never focused
+            }
+
+            @Override
+            protected void scrollDueToClickInTrack(int direction) {
+                var mouse = slider.getMousePosition();
+                if (mouse != null)
+                    slider.setValue(valueForXPosition(mouse.x));
+            }
+        });
+        return slider;
     }
 
     /** Label text inside surfaces. */
