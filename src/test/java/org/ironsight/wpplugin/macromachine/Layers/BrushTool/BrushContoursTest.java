@@ -301,7 +301,8 @@ class BrushContoursTest
             SwingUtilities.invokeAndWait(() -> paint(view, with));
             Thread.sleep(25);
         }
-        SwingUtilities.invokeAndWait(() -> {
+        SwingUtilities.invokeAndWait(() -> { // both at one moment: the tool's name is still flying to its corner
+            paint(view, with);
             tool.setContour(false);
             paint(view, without);
         });
