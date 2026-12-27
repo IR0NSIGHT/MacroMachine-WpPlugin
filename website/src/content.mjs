@@ -280,7 +280,7 @@ export const features = [
     icon: 'height_brush_icon.svg',
     title: 'Shape terrain\nwith one brush.',
     description: 'Raise, lower, flatten, and smooth terrain or raise mountains without switching tools. The exact height and slope under the cursor are always shown.',
-    hero: media('heightbrush/announcement.png', 'Cross-sections of five modes and Transform water: Raise/Lower keeps the bumps, Flatten pulls hill and valley to the target, Flatten up/down raises only the valley, Smooth evens rough terrain out, Mountain raises a peak, Transform water lifts a pond with its bed'),
+    hero: media('heightbrush/place-mountain.webp', 'Animated demonstration of placing a mountain with the Height Brush: setting its size and rotation, clicking to place it, then turning, resizing, squeezing, and moving it with its handles', 'Placing a mountain with the Height Brush, then turning, resizing, and moving it.'),
     notice: 'The Height Brush is new: installed versions up to 0.4.24 do not include it.',
     benefits: ['Six terrain modes in one tool', 'Heights and slope on the map', 'Raising and lowering cancel out'],
     sections: [
