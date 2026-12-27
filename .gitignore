@@ -1,6 +1,7 @@
 /.idea/
 /target/
 **.txt
+!/demos/**/*.txt
 /TestActions.json
 **.log
 src/main/resources/**backup**

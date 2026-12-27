@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -339,20 +340,28 @@ class Demo {
         var log = new Log(work);
         List<Section> sections = sections(demo);
         var fresh = new ArrayList<Path>();
+        var rendering = new ArrayList<FutureTask<Void>>();
         for (int i = 0; i < sections.size(); i++) {
             Section section = sections.get(i);
-            double from = i == 0 ? 0 : log.steps.ceilingEntry(section.from()).getValue() - 500;
+            double from = Math.max(0, log.steps.ceilingEntry(section.from()).getValue() - (i == 0 ? 1_500 : 500));
             double to = i + 1 < sections.size()
                     ? log.steps.ceilingEntry(sections.get(i + 1).from()).getValue() - 500
                     : log.end;
             String name = section.title.equals(demo) ? demo
                     : demo + "-" + section.title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
             Path clip = work.resolve(name + ".webp");
-            render(work.resolve("film.mkv"), log, section, from, to, clip);
             fresh.add(clip);
-            System.out.printf(Locale.ROOT, "%s: %.0f s, %.1f MB%n", clip.getFileName(), (to - from) / 1000,
-                    Files.size(clip) / 1048576.0);
+            var task = new FutureTask<Void>(() -> {
+                render(work.resolve("film.mkv"), log, section, from, to, clip);
+                System.out.printf(Locale.ROOT, "%s: %.0f s, %.1f MB%n", clip.getFileName(), (to - from) / 1000,
+                        Files.size(clip) / 1048576.0);
+                return null;
+            });
+            rendering.add(task);
+            Thread.ofPlatform().daemon().start(task); // WebP is written by one core per clip
         }
+        for (var task : rendering)
+            task.get();
         // only when all of them are there
         Files.createDirectories(CLIPS);
         for (Path clip : fresh)
@@ -361,7 +370,10 @@ class Demo {
 
     static void render(Path film, Log log, Section section, double from, double to, Path clip) throws Exception {
         String size = log.width + "x" + log.height;
-        Process reader = new ProcessBuilder("ffmpeg", "-hide_banner", "-loglevel", "error", "-i", film.toString(),
+        // a time without the waits is never later in the film than it says, so nothing is missed
+        int first = (int) (from / 1000 * FILM_FPS);
+        Process reader = new ProcessBuilder("ffmpeg", "-hide_banner", "-loglevel", "error", "-ss",
+                String.format(Locale.ROOT, "%.4f", (double) first / FILM_FPS), "-i", film.toString(),
                 "-fps_mode", "cfr", "-r", "" + FILM_FPS, "-f", "rawvideo", "-pix_fmt", "bgr0", "-")
                 // complains when the rest of the film is not read
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
@@ -375,8 +387,10 @@ class Demo {
         var ints = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
         double reached = 0;
         try (var in = new DataInputStream(reader.getInputStream()); var out = writer.getOutputStream()) {
-            for (int frame = 0;; frame++) {
-                in.readFully(bytes);
+            for (int frame = first;; frame++) {
+                // in small pieces: Java sets aside as much as asked for, for each few KB from the pipe
+                for (int piece = 0; piece < bytes.length; piece += 8192)
+                    in.readFully(bytes, piece, Math.min(8192, bytes.length - piece));
                 double time = log.filmed + frame * 1000.0 / FILM_FPS, at = log.cut(time);
                 reached = at;
                 if (at > to)
@@ -455,7 +469,7 @@ class Demo {
         int bottom = log.height - 14; // over the status bar: messages of the tools are above it
         String text = "";
         for (Caption caption : section.captions)
-            if (log.steps.ceilingEntry(caption.from) != null && log.steps.ceilingEntry(caption.from).getValue() - 500 <= at
+            if (log.steps.ceilingEntry(caption.from) != null && log.steps.ceilingEntry(caption.from).getValue() <= at
                     || caption == section.captions.getFirst())
                 text = caption.text;
         if (!text.isEmpty())

@@ -158,7 +158,7 @@ final class Player
         double done = 0;
         for (int i = 0; i < path.size(); i++) {
             Step step = path.get(i);
-            skipped += Math.max(0, step.at() - before - LONGEST_PAUSE);
+            skipped += tooLong(step.at() - before);
             before = step.at();
             if (i > 0)
                 done += distance(path.get(i - 1), step);
@@ -167,12 +167,17 @@ final class Player
             sleepUntil(began + step.at() - from - skipped);
             move(smooth.x + shiftX + part * (toShiftX - shiftX), smooth.y + shiftY + part * (toShiftY - shiftY));
         }
-        skipped += Math.max(0, to - before - LONGEST_PAUSE);
+        skipped += tooLong(to - before);
         shiftX = toShiftX;
         shiftY = toShiftY;
         if (goal != null && (mouse == null || mouse.distance(goal) > 0.75))
             glide(goal); // nothing was recorded on the way, or the control is elsewhere now
         sleepUntil(began + to - from - skipped);
+    }
+
+    /** A held button is no pause: brushes go on working under a resting mouse. */
+    private long tooLong(long pause) {
+        return buttons > 0 ? 0 : Math.max(0, pause - LONGEST_PAUSE);
     }
 
     private static double distance(Step one, Step other) {
