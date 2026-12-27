@@ -1162,9 +1162,38 @@ class HeightBrushTest
         assertTrue(dimension.getHeightAt(100, 63) > TERRAIN + 1, "5 from north to south");
         assertEquals(TERRAIN, dimension.getHeightAt(100, 67), "no more than that");
         float[] placedOne = around(100);
-        SwingUtilities.invokeAndWait(() -> brush.setRadius(30));
+        SwingUtilities.invokeAndWait(() -> {
+            brush.setRadius(30);
+            brush.setBrush(RotatedBrush.rotate(SymmetricBrush.COSINE_SQUARE.clone(), 45));
+        });
         settle();
-        assertArrayEquals(placedOne, around(100), "a placed one keeps its radius");
+        assertArrayEquals(placedOne, around(100), "a placed one keeps its radius and rotation");
+        drag(next.x, next.y, next.x + 5, next.y);
+        drag(next.x + 5, next.y, next.x, next.y);
+        settle();
+        assertArrayEquals(placedOne, around(100), 0.01f, "also when it is changed afterwards");
+        press(KeyEvent.VK_ENTER);
+        Point third = view.worldToView(30, 60);
+        click(third.x, third.y);
+        settle();
+        for (int y = 45; y <= 75; y++) // around(100), without the first mountain beside it
+            for (int x = -15; x <= 15; x++)
+                assertEquals(dimension.getHeightAt(100 + x, y), dimension.getHeightAt(30 + x, y), 0.01f,
+                        "the next one is the same, not turned by what the brush was meanwhile");
+    }
+
+    @Test
+    void theSizeIsInMetresWithThousandsSeparated() throws Exception {
+        Point at = placeMountain();
+        assertEquals("41 × 41 m", brush.sizeText());
+        mouse(MouseEvent.MOUSE_PRESSED, at.x + 20, at.y);
+        mouse(MouseEvent.MOUSE_DRAGGED, at.x + 45, at.y);
+        assertNotEquals("41 × 41 m", brush.sizeText(), "while it is dragged");
+        assertTrue(brush.sizeText().endsWith(" × 41 m"), brush.sizeText());
+        mouse(MouseEvent.MOUSE_RELEASED, at.x + 45, at.y);
+        press(KeyEvent.VK_ESCAPE);
+        SwingUtilities.invokeAndWait(() -> brush.setRadius(500));
+        assertEquals("1.001 × 1.001 m", brush.sizeText(), "of the one a click places");
     }
 
     @Test

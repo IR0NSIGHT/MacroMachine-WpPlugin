@@ -8,9 +8,9 @@ import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.TransformBoxEditor
 
 /**
  * A brush placed on the map as a node, instead of painting with it: moved,
- * turned and scaled with the transform box of the Path and City Tools. The node
- * keeps its change to WorldPainter's brush, so the brush's radius and rotation
- * still work on it. Angles are in degrees, counter-clockwise on the map.
+ * turned and scaled with the transform box of the Path and City Tools. The
+ * brush gives it its shape, and its radius and rotation when it is placed.
+ * Angles are in degrees, counter-clockwise on the map.
  */
 public final class PlacedBrush
 {
@@ -22,18 +22,18 @@ public final class PlacedBrush
      * @param scaleX
      *            times {@code radius}; negative is mirrored
      * @param degrees
-     *            added to the brush's own rotation
+     *            how far the brush is turned
      */
     record Node(Point2D.Double centre, int radius, double scaleX, double scaleY, double degrees) {
     }
 
     /**
      * @param brushRadius
-     *            the brush's when the node was applied
+     *            the brush's when the node was applied, as {@code brushDegrees}
      * @param anchor
      *            blocks from the node; null while it is at the node
      */
-    private record Applied(Node node, int brushRadius, Point anchor) {
+    private record Applied(Node node, int brushRadius, double brushDegrees, Point anchor) {
     }
 
     /**
@@ -80,12 +80,13 @@ public final class PlacedBrush
     }
 
     /**
-     * Places {@link #next}; it keeps its radius when the brush's changes.
+     * Places {@link #next}; it keeps its radius and rotation when the brush's
+     * change.
      */
-    public void place(int blockX, int blockY, int brushRadius) {
+    public void place(int blockX, int blockY, int brushRadius, double brushDegrees) {
         editor.cancel();
         editor.resetPivot();
-        node = next(blockX, blockY, brushRadius);
+        node = next(blockX, blockY, brushRadius, brushDegrees);
         if (last != null && last.anchor != null)
             editor.placePivot(this, new Point2D.Double(blockX + last.anchor.x, blockY + last.anchor.y));
     }
@@ -94,21 +95,21 @@ public final class PlacedBrush
      * The node a click on a block places: as the brush, or as the one applied last,
      * turned and resized by as much as the brush has been since.
      */
-    Node next(int blockX, int blockY, int brushRadius) {
+    Node next(int blockX, int blockY, int brushRadius, double brushDegrees) {
         var centre = new Point2D.Double(blockX + 0.5, blockY + 0.5);
         if (last == null)
-            return new Node(centre, brushRadius, 1, 1, 0);
+            return new Node(centre, brushRadius, 1, 1, brushDegrees);
         double resized = (brushRadius + 0.5) / (last.brushRadius + 0.5);
         return new Node(centre, last.node.radius, last.node.scaleX * resized, last.node.scaleY * resized,
-                last.node.degrees);
+                last.node.degrees + brushDegrees - last.brushDegrees);
     }
 
     /** The node is applied: the next one repeats it. */
-    void remember(int brushRadius) {
+    void remember(int brushRadius, double brushDegrees) {
         Point anchor = anchor();
         if (anchor != null)
             anchor.translate(-(int) Math.floor(node.centre.x), -(int) Math.floor(node.centre.y));
-        last = new Applied(node, brushRadius, anchor);
+        last = new Applied(node, brushRadius, brushDegrees, anchor);
     }
 
     /** The next node is as the brush again. */
@@ -127,8 +128,8 @@ public final class PlacedBrush
     }
 
     /** The node as the running drag shows it. */
-    Node shown(double ownDegrees) {
-        AffineTransform drag = editor.worldTransform(ownDegrees + node.degrees);
+    Node shown() {
+        AffineTransform drag = editor.worldTransform(node.degrees);
         if (drag == null)
             return node;
         var centre = new Point2D.Double();
@@ -143,14 +144,11 @@ public final class PlacedBrush
 
     /**
      * From the brush's square, -1 to 1 in both directions and upright, to the map.
-     *
-     * @param ownDegrees
-     *            the brush's own rotation
      */
-    public AffineTransform toWorld(double ownDegrees) {
-        Node shown = shown(ownDegrees);
+    public AffineTransform toWorld() {
+        Node shown = shown();
         var transform = AffineTransform.getTranslateInstance(shown.centre.x, shown.centre.y);
-        transform.rotate(-Math.toRadians(ownDegrees + shown.degrees));
+        transform.rotate(-Math.toRadians(shown.degrees));
         transform.scale((shown.radius + 0.5) * shown.scaleX, (shown.radius + 0.5) * shown.scaleY);
         return transform;
     }
@@ -173,11 +171,11 @@ public final class PlacedBrush
     }
 
     /** The block whose ground the brush rises from: the anchor's, or the node's. */
-    public Point foot(double ownDegrees) {
+    public Point foot() {
         Point anchor = anchor();
         if (anchor != null)
             return anchor;
-        Point2D.Double centre = shown(ownDegrees).centre;
+        Point2D.Double centre = shown().centre;
         return new Point((int) Math.floor(centre.x), (int) Math.floor(centre.y));
     }
 
@@ -264,10 +262,10 @@ public final class PlacedBrush
         return cursor.update(view, precise);
     }
 
-    void drag(Point2D.Double world, double ownDegrees) {
+    void drag(Point2D.Double world) {
         if (!dragged)
             return;
-        var readout = editor.update(world, ownDegrees + node.degrees, value -> value);
+        var readout = editor.update(world, node.degrees, value -> value);
         header = readout == null ? null : readout.label() + ": " + readout.value();
     }
 
@@ -280,9 +278,9 @@ public final class PlacedBrush
      * A click on the node selects the next editor, a double click on the anchor
      * puts it back at the node.
      */
-    Released finishDrag(double ownDegrees) {
+    Released finishDrag() {
         boolean clicked = onNode && !dragged;
-        node = shown(ownDegrees);
+        node = shown();
         boolean reset = !gauging() && editor.finish(this, dragged, dragged);
         cancelDrag();
         if (clicked)

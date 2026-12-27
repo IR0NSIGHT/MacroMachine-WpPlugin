@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.Set;
@@ -174,7 +175,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (overlayView == null || placed == null || !placed.dragging() || !SwingUtilities.isLeftMouseButton(event))
                 return;
             track(event);
-            switch (placed.finishDrag(ownDegrees())) {
+            switch (placed.finishDrag()) {
                 case NEXT_EDITOR -> selectEditor(placed.editor());
                 case ANCHOR_RESET -> {
                     showMessage("Anchor back at the node");
@@ -196,7 +197,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 if (placed.gauging())
                     modeNumber().set(placed.gauged(cursor));
                 else
-                    placed.drag(toWorld(cursor), ownDegrees());
+                    placed.drag(toWorld(cursor));
                 placedChanged(false);
             } else {
                 hoverPlaced(mouse);
@@ -418,7 +419,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     // ---- a placed brush ----
 
     /** The brush's own rotation, counter-clockwise. */
-    protected final double ownDegrees() {
+    private double ownDegrees() {
         return getBrush() == null ? 0 : -BrushPicture.degrees(getBrush());
     }
 
@@ -454,7 +455,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         var move = new TransformBoxEditor.Hit(TransformBoxEditor.Handle.MOVE, 0);
         if (!hasPlaced()) {
             placedOn = new WeakReference<>(viewDimension());
-            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y), getRadius());
+            placed.place((int) Math.floor(world.x), (int) Math.floor(world.y), getRadius(), ownDegrees());
             placed.startDrag(move, view, world);
             placedChanged(true);
             overlay.refresh();
@@ -522,7 +523,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     }
 
     private Point2D.Double nodeInView() {
-        return toView(placed().shown(ownDegrees()).centre());
+        return toView(placed().shown().centre());
     }
 
     /**
@@ -556,9 +557,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** The terrain height the placed brush rises from; null off the map. */
     private Float groundAtFoot() {
         Dimension dimension = viewDimension();
-        Point2D.Double centre = placed().shown(ownDegrees()).centre();
+        Point2D.Double centre = placed().shown().centre();
         Point foot = !addsToTerrain()
-                ? placed().foot(ownDegrees())
+                ? placed().foot()
                 : new Point((int) Math.floor(centre.x), (int) Math.floor(centre.y));
         return dimension == null || !Positions.onMap(dimension, foot.x, foot.y)
                 ? null
@@ -581,7 +582,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     private boolean isInside(PlacedBrush placed, Point2D world) {
         try {
-            Point2D at = placed.toWorld(ownDegrees()).inverseTransform(world, null);
+            Point2D at = placed.toWorld().inverseTransform(world, null);
             return Math.abs(at.getX()) <= 1 && Math.abs(at.getY()) <= 1;
         } catch (NoninvertibleTransformException exception) {
             return false; // scaled to nothing
@@ -590,9 +591,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     /** The placed brush's square, at least large enough for its handles. */
     private TransformBoxEditor.ShownBox placedBox() {
-        PlacedBrush.Node node = placed().shown(ownDegrees());
-        AffineTransform frame = PathTransformBox.frame(ownDegrees() + node.degrees());
-        Point2D centre = PathTransformBox.frame(-ownDegrees() - node.degrees()).transform(toView(node.centre()), null);
+        PlacedBrush.Node node = placed().shown();
+        AffineTransform frame = PathTransformBox.frame(node.degrees());
+        Point2D centre = PathTransformBox.frame(-node.degrees()).transform(toView(node.centre()), null);
         double reach = (node.radius() + 0.5) * pixelsPerBlock();
         double halfX = Math.max(Math.abs(node.scaleX()) * reach, SMALLEST_BOX);
         double halfY = Math.max(Math.abs(node.scaleY()) * reach, SMALLEST_BOX);
@@ -631,7 +632,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         keepTypedValue();
         placed().cancelDrag();
         if (applyPlaced()) {
-            placed().remember(getRadius());
+            placed().remember(getRadius(), ownDegrees());
             removePlaced();
         }
     }
@@ -639,16 +640,27 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** The brush as it is shown: placed, or at a block below the mouse. */
     private PlacedBrush.Node shownNode(int blockX, int blockY) {
         if (hasPlaced())
-            return placed().shown(ownDegrees());
+            return placed().shown();
         return placed() != null
-                ? placed().next(blockX, blockY, getRadius())
-                : new PlacedBrush.Node(new Point2D.Double(blockX + 0.5, blockY + 0.5), getRadius(), 1, 1, 0);
+                ? placed().next(blockX, blockY, getRadius(), ownDegrees())
+                : new PlacedBrush.Node(new Point2D.Double(blockX + 0.5, blockY + 0.5), getRadius(), 1, 1, ownDegrees());
     }
 
     /** Radius of the brush as it is shown. */
     private double shownRadius() {
         PlacedBrush.Node node = shownNode(0, 0);
         return (node.radius() + 0.5) * Math.max(Math.abs(node.scaleX()), Math.abs(node.scaleY())) - 0.5;
+    }
+
+    /**
+     * Width and height of the brush as it is shown, along its own sides, as "1.000
+     * × 640 m". A block is a metre.
+     */
+    public final String sizeText() {
+        PlacedBrush.Node node = shownNode(0, 0);
+        double size = 2 * node.radius() + 1;
+        return String.format(Locale.GERMANY, "%,d × %,d m", Math.round(size * Math.abs(node.scaleX())),
+                Math.round(size * Math.abs(node.scaleY())));
     }
 
     // ---- the flatten target ----
@@ -872,9 +884,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             (hasPlaced() ? card : overlay).repaint();
             return;
         }
+        boolean onlyTurned = BrushPicture.unrotated(brush) == BrushPicture.unrotated(shownBrush);
         shownBrush = brush;
         overlay.refresh(); // the card's height follows the brush's name
-        placedChanged(false);
+        if (!onlyTurned) // a placed brush keeps its rotation
+            placedChanged(false);
     }
 
     protected final void repaintHud() {
@@ -1558,7 +1572,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
                 g.setComposite(AlphaComposite.SrcOver.derive(PAINTING_OPACITY));
             int x = (int) Math.round(centre.x), y = (int) Math.round(centre.y);
             var wanted = new Stamp(picture, contourHeight(), reach * node.scaleX(), reach * node.scaleY(),
-                    -ownDegrees() - node.degrees(), g.getTransform().getScaleX(), shownRadius() > picture.sharpRadius);
+                    -node.degrees(), g.getTransform().getScaleX(), shownRadius() > picture.sharpRadius);
             if (!wanted.equals(stamped))
                 draw(wanted);
             if (stamped == null || stamped.picture != picture || stamped.reachX == 0 || stamped.reachY == 0)
@@ -1647,6 +1661,14 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             g.fill(new Ellipse2D.Double(node.x - size / 2 - 2, node.y - size / 2 - 2, size + 4, size + 4));
             g.setColor(OverlayStyle.ACCENT);
             g.fill(new Ellipse2D.Double(node.x - size / 2, node.y - size / 2, size, size));
+            g.setFont(OverlayStyle.font(Font.BOLD, 13f));
+            String text = sizeText();
+            int height = g.getFontMetrics().getHeight() + 6, width = g.getFontMetrics().stringWidth(text) + 12;
+            // the gauge is on the right
+            double left = placed().editor() == PlacedBrush.Editor.STRENGTH
+                    ? node.x + GAUGE_OFFSET - GAP - width
+                    : node.x - width / 2.0;
+            paintNote(g, text, OverlayStyle.TEXT, (int) left, (int) node.y - 14 - height, height);
         }
 
         /** The anchor and the height of the ground there, as the Path Tool's pivot. */
@@ -1714,11 +1736,17 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             Point at = overlayView.worldToView(world.x, world.y);
             g.setFont(OverlayStyle.font(Font.PLAIN, 13f));
             String warning = sizeWarning();
-            int height = g.getFontMetrics().getHeight() + 6, lines = warning == null ? 1 : 2;
-            int y = Math.min(at.y + 22, getHeight() - lines * (height + 2) - GAP);
+            boolean placing = placed() != null && !hasPlaced() && getBrush() != null;
+            int height = g.getFontMetrics().getHeight() + 6, step = height + 2;
+            int lines = 1 + (placing ? 1 : 0) + (warning == null ? 0 : 1);
+            int y = Math.min(at.y + 22, getHeight() - lines * step - GAP);
+            if (placing) {
+                paintNote(g, sizeText(), OverlayStyle.TEXT, at.x + 18, y, height);
+                y += step;
+            }
             paintNote(g, readout(dimension, world.x, world.y), OverlayStyle.TEXT, at.x + 18, y, height);
             if (warning != null)
-                paintNote(g, warning, OverlayStyle.WARNING, at.x + 18, y + height + 2, height);
+                paintNote(g, warning, OverlayStyle.WARNING, at.x + 18, y + step, height);
         }
 
         private void paintNote(Graphics2D g, String text, Color colour, int left, int y, int height) {
