@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.File;
@@ -80,7 +82,7 @@ public class MacroContainer extends AbstractOperationContainer<Macro>
     public void updateMapping(Macro macro, Consumer<String> onError) {
         boolean loop = macro.hasLoop(new HashSet<>(), this);
         if (loop) {
-            onError.accept("Macro has an infinite loop, caused by a nested macro. Can not save.");
+            onError.accept(tr("macro.error.loop"));
             return;
         }
         super.updateMapping(macro, onError);

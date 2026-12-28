@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.*;
@@ -75,7 +77,7 @@ public abstract class AbstractOperationContainer<T extends SaveableAction>
                     }
                 }
             } catch (IOException e) {
-                GlobalActionPanel.ErrorPopUpString("Failed to copy the default resource file: " + e.getMessage());
+                GlobalActionPanel.ErrorPopUpString(tr("macro.error.defaults", e.getMessage()));
             }
         } else {
             // error("Save file already exists at: " + saveFilePath);
@@ -152,7 +154,7 @@ public abstract class AbstractOperationContainer<T extends SaveableAction>
         int idx = 0;
         for (T mapping : items) {
             if (mapping == null || mapping.getUid() == null) {
-                onError.accept("mapping has null UID:" + mapping);
+                onError.accept(tr("macro.error.nullUid") + mapping);
                 continue;
             }
 

@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import static org.ironsight.wpplugin.macromachine.operations.FileIO.ContainerIO.getUsedLayers;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -224,7 +226,7 @@ public class Macro implements SaveableAction
 
     @Override
     public String getToolTipText() {
-        return "" + executionUUIDs.length + " steps\n" + getDescription();
+        return tr("macro.steps", executionUUIDs.length, getDescription());
     }
 
     public UUID[] getExecutionUUIDs() {

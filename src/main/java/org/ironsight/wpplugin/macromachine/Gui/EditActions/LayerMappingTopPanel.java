@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui.EditActions;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -77,7 +79,7 @@ public class LayerMappingTopPanel extends LayerMappingPanel
         this.add(textInputs, BorderLayout.NORTH);
 
         nameField = new JTextField();
-        nameField.setBorder(BorderFactory.createTitledBorder("Action name"));
+        nameField.setBorder(BorderFactory.createTitledBorder(tr("macro.action.name")));
 
         nameField.addFocusListener(new FocusAdapter() {
             @Override
@@ -92,7 +94,7 @@ public class LayerMappingTopPanel extends LayerMappingPanel
         textInputs.add(nameField, BorderLayout.WEST);
 
         description = new JTextField();
-        description.setBorder(BorderFactory.createTitledBorder("Description"));
+        description.setBorder(BorderFactory.createTitledBorder(tr("macro.description.label")));
 
         description.addFocusListener(new FocusAdapter() {
             @Override
@@ -111,12 +113,12 @@ public class LayerMappingTopPanel extends LayerMappingPanel
             if (isAllowEvents())
                 this.updateFromInputs();
         }, InputOutputProvider.INSTANCE.asInputProvider());
-        inputSelect.setBorder(BorderFactory.createTitledBorder("Input value"));
+        inputSelect.setBorder(BorderFactory.createTitledBorder(tr("macro.action.input")));
         inputSelect.setFont(header2Font);
         comboboxes.add(inputSelect);
 
         actionTypeComboBox = new ActionTypeComboBox();
-        actionTypeComboBox.setBorder(BorderFactory.createTitledBorder("Action Type"));
+        actionTypeComboBox.setBorder(BorderFactory.createTitledBorder(tr("macro.action.type")));
         actionTypeComboBox.setFont(header2Font);
         comboboxes.add(actionTypeComboBox);
         actionTypeComboBox.addActionListener(e -> {
@@ -128,7 +130,7 @@ public class LayerMappingTopPanel extends LayerMappingPanel
             if (isAllowEvents())
                 this.updateFromInputs();
         }, InputOutputProvider.INSTANCE.asOutputProvider());
-        outputSelect.setBorder(BorderFactory.createTitledBorder("Output value"));
+        outputSelect.setBorder(BorderFactory.createTitledBorder(tr("macro.action.output")));
         comboboxes.add(outputSelect);
         outputSelect.setFont(header2Font);
         isInit = false;

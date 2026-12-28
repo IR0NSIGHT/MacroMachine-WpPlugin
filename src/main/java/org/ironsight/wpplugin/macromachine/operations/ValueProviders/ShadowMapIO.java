@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
 
 import java.awt.*;
@@ -18,12 +19,12 @@ public class ShadowMapIO implements IPositionValueGetter, ILimitedMapOperation
 
     @Override
     public String getName() {
-        return "Shadow";
+        return tr("io.shadow");
     }
 
     @Override
     public String getDescription() {
-        return "Calculate a naive shadowmap: sun hits from the south at 45° inclination";
+        return tr("io.shadow.description");
     }
 
     @Override
@@ -72,7 +73,7 @@ public class ShadowMapIO implements IPositionValueGetter, ILimitedMapOperation
 
     @Override
     public String valueToString(int value) {
-        return value != 0 ? "Shadow depth " + value : "Sun";
+        return value != 0 ? tr("io.shadow.depth", value) : tr("io.shadow.sun");
     }
 
     @Override

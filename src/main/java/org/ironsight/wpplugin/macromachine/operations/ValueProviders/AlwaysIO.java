@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.Arrays;
 import org.ironsight.wpplugin.macromachine.operations.ProviderType;
@@ -37,12 +39,12 @@ public class AlwaysIO implements IPositionValueGetter
 
     @Override
     public String getName() {
-        return "Always";
+        return tr("io.always");
     }
 
     @Override
     public String getDescription() {
-        return "Always apply the output with one value";
+        return tr("io.always.description");
     }
 
     @Override
@@ -76,7 +78,7 @@ public class AlwaysIO implements IPositionValueGetter
 
     @Override
     public String valueToString(int value) {
-        return "Always";
+        return tr("io.always");
     }
 
     @Override

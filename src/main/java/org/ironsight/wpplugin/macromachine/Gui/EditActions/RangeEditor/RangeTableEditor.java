@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui.EditActions.RangeEditor;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.operations.ValueProviders.IPositionValueSetter.IGNORE_VALUE;
 
 import java.awt.*;
@@ -79,15 +80,14 @@ public class RangeTableEditor extends LayerMappingPanel
                 JPanel buttons = new JPanel();
                 this.add(buttons, BorderLayout.SOUTH);
 
-                JButton validate = new JButton("validate");
-                validate.setToolTipText(
-                        "will update the table to ensure that ranges do not overlap and contain only legal values.");
+                JButton validate = new JButton(tr("macro.range.validate"));
+                validate.setToolTipText(tr("macro.range.validate.tooltip"));
                 validate.addActionListener(a -> model.enforceDataValidation());
                 buttons.add(validate);
 
                 {
-                    JCheckBox showPreviewWindow = new JCheckBox("Preview Window");
-                    showPreviewWindow.setToolTipText("Show preview window when hovering over values in the table");
+                    JCheckBox showPreviewWindow = new JCheckBox(tr("macro.table.preview"));
+                    showPreviewWindow.setToolTipText(tr("macro.table.preview.tooltip"));
                     showPreviewWindow.setSelected(false);
                     showPreviewWindow.addActionListener(previewWindow);
                     buttons.add(showPreviewWindow);
@@ -98,13 +98,13 @@ public class RangeTableEditor extends LayerMappingPanel
                 rightClickMenu.setLayout(new GridLayout(0, 1));
 
                 {
-                    JButton addRow = new JButton("Add row");
+                    JButton addRow = new JButton(tr("macro.range.addRow"));
                     addRow.addActionListener(e -> onAddRow());
                     rightClickMenu.add(addRow);
                 }
 
                 {
-                    JButton deleteRow = new JButton("Delete row");
+                    JButton deleteRow = new JButton(tr("macro.range.deleteRow"));
                     deleteRow.addActionListener(e -> onDeleteRow());
                     rightClickMenu.add(deleteRow);
                 }
@@ -116,21 +116,12 @@ public class RangeTableEditor extends LayerMappingPanel
 
     public static String Explain(MappingPointValue inputStart, MappingPointValue inputEnd, MappingPointValue output,
             ActionType actionType) {
-        StringBuilder builder = new StringBuilder();
-        builder.append("Where ")
-                .append(inputStart.mappingValue.getName())
-                .append(" is between ")
-                .append(inputStart.mappingValue.valueToString(inputStart.numericValue))
-                .append(" and ")
-                .append(inputStart.mappingValue.valueToString(inputEnd.numericValue))
-                .append(", ");
-        if (output.mappingValue instanceof IPositionValueSetter setter && setter.isIgnoreValue(output.numericValue)) {
-            builder.append(" do nothing.");
-        } else {
-            builder.append(actionType.getExplanationFor(output)).append(".");
-        }
-
-        return builder.toString();
+        boolean nothing = output.mappingValue instanceof IPositionValueSetter setter
+                && setter.isIgnoreValue(output.numericValue);
+        return tr("macro.explain.between", inputStart.mappingValue.getName(),
+                inputStart.mappingValue.valueToString(inputStart.numericValue),
+                inputStart.mappingValue.valueToString(inputEnd.numericValue),
+                nothing ? tr("macro.explain.nothing") : actionType.getExplanationFor(output) + ".");
     }
 
     private String getToolTipForRow(int row) {

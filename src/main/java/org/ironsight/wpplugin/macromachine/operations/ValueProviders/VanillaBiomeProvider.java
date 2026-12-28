@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
 
 import java.awt.*;
@@ -37,7 +38,7 @@ public class VanillaBiomeProvider implements IPositionValueGetter, IPositionValu
 
     @Override
     public String getName() {
-        return "Biome";
+        return tr("io.biome");
     }
 
     @Override
@@ -57,7 +58,7 @@ public class VanillaBiomeProvider implements IPositionValueGetter, IPositionValu
 
     @Override
     public String getDescription() {
-        return "Get biome type of a position";
+        return tr("io.biome.description");
     }
 
     @Override
@@ -90,11 +91,11 @@ public class VanillaBiomeProvider implements IPositionValueGetter, IPositionValu
     @Override
     public String valueToString(int value) {
         if (value == IGNORE_VALUE)
-            return "Skip";
+            return tr("io.skip");
         if (value < 0 || value >= biomes.length)
-            return "INVALID (" + value + ")";
+            return tr("io.invalidValue", value);
         if (value == 255)
-            return "Auto Biome";
+            return tr("io.biome.auto");
         if (biomes[value] == null)
             return "zzz-NULL-(" + value + ")";
         return biomes[value];

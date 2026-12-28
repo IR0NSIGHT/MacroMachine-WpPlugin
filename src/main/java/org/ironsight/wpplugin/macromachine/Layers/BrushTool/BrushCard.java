@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -27,7 +29,7 @@ final class BrushCard extends JComponent
         this.picker = picker;
         setOpaque(false);
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        setToolTipText("The brush in use, with WorldPainter's radius and intensity: click to choose another");
+        setToolTipText(tr("brush.card.tooltip"));
         addMouseListener(new MouseAdapter() {
             private boolean pressed;
 
@@ -71,8 +73,11 @@ final class BrushCard extends JComponent
     List<String> values() {
         Brush brush = tool.getBrush();
         int degrees = BrushPicture.degrees(brush);
-        return List.of("Radius " + tool.getRadius() + (degrees == 0 ? "" : " · " + degrees + "°"),
-                "Intensity " + Math.round(tool.getLevel() * 100) + "%");
+        return List.of(
+                degrees == 0
+                        ? tr("brush.card.radius", tool.getRadius())
+                        : tr("brush.card.radiusTurned", tool.getRadius(), degrees),
+                tr("brush.card.intensity", Math.round(tool.getLevel() * 100)));
     }
 
     @Override
@@ -97,7 +102,7 @@ final class BrushCard extends JComponent
             picker.paintSurface(g, tile, false, false);
             picker.paintBrush(g, tile, tool.getBrush(), () -> BrushPicture.degrees(tool.getBrush()), this);
             if (hovered)
-                picker.paintClickHint(g, BrushPicker.pictureRect(tile), "Change brush");
+                picker.paintClickHint(g, BrushPicker.pictureRect(tile), tr("brush.card.change"));
             int y = picker.paintName(g, tile, BrushPicker.nameTop(tile), nameLines());
             g.setFont(VALUE_FONT);
             g.setColor(picker.muted());

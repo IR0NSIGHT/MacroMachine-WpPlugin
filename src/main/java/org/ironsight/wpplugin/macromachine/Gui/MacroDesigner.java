@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.HelpDialog.getHelpButton;
 import static org.ironsight.wpplugin.macromachine.operations.ValueProviders.IMappingValue.getAllPointsForDiscreteIO;
 
@@ -25,14 +26,17 @@ import org.ironsight.wpplugin.macromachine.operations.ValueProviders.*;
 public class MacroDesigner extends JPanel
 {
     Consumer<Macro> onSubmit;
-    PickerFilterOption macroFilter = new PickerFilterOption<>("macros", "show macros") {
+    PickerFilterOption macroFilter = new PickerFilterOption<>(tr("macro.filter.macros"),
+            tr("macro.filter.macros.tooltip")) {
         @Override
         public boolean block(Object item) {
             return item instanceof Macro;
         }
     };
-    UUIDFilterOptions customActionsFilter = new UUIDFilterOptions("custom", "show user created actions");
-    UUIDFilterOptions defaultFilter = new UUIDFilterOptions("defaults", "show default actions");
+    UUIDFilterOptions customActionsFilter = new UUIDFilterOptions(tr("macro.filter.custom"),
+            tr("macro.filter.custom.tooltip"));
+    UUIDFilterOptions defaultFilter = new UUIDFilterOptions(tr("macro.filter.defaults"),
+            tr("macro.filter.defaults.tooltip"));
     private Macro macro;
 
     private Macro getMacro() {
@@ -207,51 +211,51 @@ public class MacroDesigner extends JPanel
 
         {
             JButton toggleActiveButton = new JButton();
-            toggleActiveButton.setText(row < 0 || getMacro().getActiveActions()[row] ? "disable" : "enable");
-            toggleActiveButton.setToolTipText("disabled items will be skipped when the macro is executed.");
+            toggleActiveButton.setText(
+                    row < 0 || getMacro().getActiveActions()[row] ? tr("macro.step.disable") : tr("macro.step.enable"));
+            toggleActiveButton.setToolTipText(tr("macro.step.toggle.tooltip"));
             toggleActiveButton.addActionListener(e -> onToggleEnableItem(row, toggleActiveButton));
             menu.add(toggleActiveButton);
         }
 
         {
-            JButton nestToMacroButton = new JButton("nest into macro");
-            nestToMacroButton.setToolTipText("move all selected items into a nested macro.");
+            JButton nestToMacroButton = new JButton(tr("macro.step.nest"));
+            nestToMacroButton.setToolTipText(tr("macro.step.nest.tooltip"));
             nestToMacroButton.addActionListener(l -> onMoveToNestedMacro(selectedRows));
             menu.add(nestToMacroButton);
         }
 
         {
-            JButton addButton = new JButton("Add");
-            addButton.setToolTipText("Add an existing action or macro.");
+            JButton addButton = new JButton(tr("common.add"));
+            addButton.setToolTipText(tr("macro.step.add.tooltip"));
             addButton.addActionListener(e -> onAddMapping());
             menu.add(addButton);
         }
 
         {
-            JButton removeButton = new JButton("Remove");
-            removeButton.setToolTipText(
-                    "Delete the selected item from this macro. Nested macros are only removed, not deleted.");
+            JButton removeButton = new JButton(tr("common.remove"));
+            removeButton.setToolTipText(tr("macro.step.remove.tooltip"));
             removeButton.addActionListener(e -> onDeleteMapping());
             menu.add(removeButton);
         }
 
         {
-            JButton editButton = new JButton("Edit");
-            editButton.setToolTipText("Open the designer for this item, autosaves current state");
+            JButton editButton = new JButton(tr("common.edit"));
+            editButton.setToolTipText(tr("macro.step.edit.tooltip"));
             editButton.addActionListener(e -> onEditItem());
             menu.add(editButton);
         }
 
         {
-            JButton moveUpButton = new JButton("Move Up");
-            moveUpButton.setToolTipText("Move up the selected action in the order of execution.");
+            JButton moveUpButton = new JButton(tr("macro.step.up"));
+            moveUpButton.setToolTipText(tr("macro.step.up.tooltip"));
             moveUpButton.addActionListener(e -> onMoveUpMapping());
             menu.add(moveUpButton);
         }
 
         {
-            JButton moveDownButton = new JButton("Move Down");
-            moveDownButton.setToolTipText("Move down the selected action in the order of execution.");
+            JButton moveDownButton = new JButton(tr("macro.step.down"));
+            moveDownButton.setToolTipText(tr("macro.step.down.tooltip"));
             moveDownButton.addActionListener(e -> onMoveDownMapping());
             menu.add(moveDownButton);
         }
@@ -261,7 +265,8 @@ public class MacroDesigner extends JPanel
 
     private void onMoveToNestedMacro(int[] selectedRows) {
         // ask user for macro name
-        String input = JOptionPane.showInputDialog(null, "New macro name:", "Input Needed", JOptionPane.PLAIN_MESSAGE);
+        String input = JOptionPane.showInputDialog(null, tr("macro.new.prompt"), tr("macro.new.title"),
+                JOptionPane.PLAIN_MESSAGE);
 
         if (input == null) {
             return;
@@ -327,7 +332,7 @@ public class MacroDesigner extends JPanel
         }
         Macro newMacro = macro.withUUIDs(macro.getExecutionUUIDs(), activeState);
         setMacro(newMacro, true);
-        button.setText(!isTargetRowActive ? "disable" : "enable");
+        button.setText(!isTargetRowActive ? tr("macro.step.disable") : tr("macro.step.enable"));
     }
 
     private void onSave() {
@@ -357,7 +362,7 @@ public class MacroDesigner extends JPanel
         this.setLayout(new BorderLayout());
         final Macro macro = getMacro();
 
-        name = new JTextField("Name goes here");
+        name = new JTextField(tr("macro.name.placeholder"));
         name.setEditable(true);
         name.setFont(LayerMappingTopPanel.header1Font);
         name.addFocusListener(new java.awt.event.FocusAdapter() {
@@ -367,7 +372,7 @@ public class MacroDesigner extends JPanel
             }
         });
 
-        description = new JTextArea("Description goes here");
+        description = new JTextArea(tr("macro.description.placeholder"));
         description.setEditable(true);
         description.setFont(LayerMappingTopPanel.header2Font);
         description.addFocusListener(new java.awt.event.FocusAdapter() {
@@ -443,18 +448,12 @@ public class MacroDesigner extends JPanel
 
         JPanel buttons = new JPanel(new FlowLayout());
 
-        JButton submitButton = new JButton("Save");
-        submitButton.setToolTipText("submit macro and save changes to global list.");
+        JButton submitButton = new JButton(tr("macro.save.button"));
+        submitButton.setToolTipText(tr("macro.save.tooltip"));
         submitButton.addActionListener(e -> onSave());
         buttons.add(submitButton);
 
-        buttons.add(getHelpButton("Macro Editor",
-                "In the macro editor, you define which actions are executed and in "
-                        + "which order. The top-most action is run first, then the next one and so on. All actions in a"
-                        + " macro " + "are always executed when the macro is executed.\n"
-                        + "A macro is a collection of actions, similar to a group of global operations. It has a name "
-                        + "and " + "description and can be reused in any project.\n"
-                        + "Use the save button to save your changes to the global list."));
+        buttons.add(getHelpButton(tr("macro.help.title"), tr("macro.help")));
         editorPanel.add(buttons, BorderLayout.SOUTH);
 
         // Create a JTabbedPane
@@ -464,7 +463,7 @@ public class MacroDesigner extends JPanel
         panel3.add(new JLabel("This is the content of Tab 3"));
 
         // Add tabs to the JTabbedPane
-        tabbedPane.addTab("Actions", editorPanel);
+        tabbedPane.addTab(tr("macro.tab.actions"), editorPanel);
 
         this.add(tabbedPane, BorderLayout.CENTER);
 
@@ -625,7 +624,7 @@ public class MacroDesigner extends JPanel
 
     private void prepareTableModel() {
         DefaultTableModel model = new DefaultTableModel();
-        Object[] columns = new Object[]{"Action"};
+        Object[] columns = new Object[]{tr("macro.column.action")};
         Object[][] data = new Object[0][];
         model.setDataVector(data, columns);
         table.setModel(model);

@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui.EditActions;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.Arrays;
 import java.util.function.Consumer;
@@ -127,7 +129,7 @@ public class InputOutputEditor extends LayerMappingPanel
     // Custom table model
     static class KeyValueTableModel extends AbstractTableModel
     {
-        private final String[] columnNames = {"Key", "Value"};
+        private final String[] columnNames = {tr("macro.io.key"), tr("macro.io.value")};
         String[] toolTips = new String[0];
         private Object[][] data = new Object[0][];
 

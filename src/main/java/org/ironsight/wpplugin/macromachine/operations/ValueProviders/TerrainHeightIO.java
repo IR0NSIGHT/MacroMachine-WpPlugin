@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
 
 import java.awt.*;
@@ -49,7 +50,7 @@ public class TerrainHeightIO implements IPositionValueGetter, IPositionValueSett
 
     @Override
     public String getName() {
-        return "Height";
+        return tr("io.height");
     }
 
     @Override
@@ -69,7 +70,7 @@ public class TerrainHeightIO implements IPositionValueGetter, IPositionValueSett
 
     @Override
     public String getDescription() {
-        return "get the height of a position in percent for 0 to 255.";
+        return tr("io.height.description");
     }
 
     @Override
@@ -132,7 +133,7 @@ public class TerrainHeightIO implements IPositionValueGetter, IPositionValueSett
     @Override
     public String valueToString(int value) {
         if (IGNORE_VALUE == value)
-            return "skip";
+            return tr("io.skipLower");
         return value + " H";
     }
 
@@ -171,12 +172,12 @@ public class TerrainHeightIO implements IPositionValueGetter, IPositionValueSett
 
     @Override
     public String[] getValueNames() {
-        return new String[]{"min", "max"};
+        return new String[]{tr("io.min"), tr("io.max")};
     }
 
     @Override
     public String[] getValueTooltips() {
-        return new String[]{"lowest value allowed", "highest value allowed"};
+        return new String[]{tr("io.height.min.tooltip"), tr("io.height.max.tooltip")};
     }
 
     @Override

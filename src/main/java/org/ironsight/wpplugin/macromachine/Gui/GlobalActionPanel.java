@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.MacroMachineWindow.createDialog;
 
 import java.awt.*;
@@ -136,7 +137,7 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
 
     public static void ErrorPopUpString(String message) {
         logMessage(message);
-        JOptionPane.showMessageDialog(null, message, "Error",
+        JOptionPane.showMessageDialog(null, message, tr("common.error"),
                 // Title of the dialog
                 JOptionPane.ERROR_MESSAGE
         // Type of message (error icon)
@@ -149,7 +150,7 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
         ex.printStackTrace(pw);
         String message = sw.toString();
         logMessage(message);
-        JOptionPane.showMessageDialog(null, message, "Error",
+        JOptionPane.showMessageDialog(null, message, tr("common.error"),
                 // Title of the dialog
                 JOptionPane.ERROR_MESSAGE
         // Type of message (error icon)
@@ -264,7 +265,7 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
         layout.show(editorPanel, MACRO_DESIGNER);
 
         this.tabbedPane = new JTabbedPane();
-        tabbedPane.addTab("Designer", editorPanel);
+        tabbedPane.addTab(tr("macro.tab.designer"), editorPanel);
         this.add(tabbedPane, BorderLayout.CENTER);
 
         JPanel logPanel = new JPanel(new BorderLayout());
@@ -276,7 +277,7 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
         logPanel.add(writeWindowScroll, BorderLayout.CENTER);
         writeWindowScroll.setPreferredSize(new Dimension(500, 600));
 
-        tabbedPane.add("log", logPanel);
+        tabbedPane.add(tr("macro.tab.log"), logPanel);
 
         tabbedPane.add("3d", new RendererKeyBindingsPanel());
 
@@ -285,24 +286,30 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
 
         this.add(macroTreePanel, BorderLayout.WEST);
 
-        JButton toggleTabbedPane = new JButton("expand/shrink");
+        JButton toggleTabbedPane = new JButton(tr("macro.window.toggle"));
         toggleTabbedPane.addActionListener(e -> {
             showLargeVersion(!showTabbedPane);
-            toggleTabbedPane.setText(!showTabbedPane ? "expand" : "shrink");
+            toggleTabbedPane.setText(!showTabbedPane ? tr("macro.window.expand") : tr("macro.window.shrink"));
         });
 
-        JButton alwaysOnTopButton = new JButton("on top");
+        JButton alwaysOnTopButton = new JButton(tr("macro.window.onTop"));
         alwaysOnTopButton.addActionListener(e -> {
             MacroMachineWindow window = MacroMachineWindow.getDialog();
             boolean target = !window.isStayOnTop();
-            alwaysOnTopButton.setText(!target ? "set: on top" : "set: not on top");
+            alwaysOnTopButton.setText(!target ? tr("macro.window.setOnTop") : tr("macro.window.setNotOnTop"));
             window.setStayOnTop(target);
         });
 
         JPanel topButtons = new JPanel(new FlowLayout());
         topButtons.add(alwaysOnTopButton);
         topButtons.add(toggleTabbedPane);
-        this.add(topButtons, BorderLayout.NORTH);
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(topButtons, BorderLayout.CENTER);
+        JPanel settings = new JPanel(new FlowLayout());
+        settings.add(SettingsButton.create(new JLabel().getForeground(),
+                () -> JOptionPane.showMessageDialog(this, tr("settings.restart"))));
+        top.add(settings, BorderLayout.EAST);
+        this.add(top, BorderLayout.NORTH);
 
         onUpdate();
     }
@@ -341,7 +348,7 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
 
     private void onSubmitMacro(Macro macro) {
         MacroContainer.getInstance().updateMapping(macro, e -> {
-            ErrorPopUpString("Unable to save macro: " + e);
+            ErrorPopUpString(tr("macro.error.save", e));
         });
     }
 

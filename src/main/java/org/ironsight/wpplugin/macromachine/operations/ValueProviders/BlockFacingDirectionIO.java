@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE;
 
 import java.awt.*;
@@ -81,12 +82,12 @@ public class BlockFacingDirectionIO implements IPositionValueGetter
 
     @Override
     public String getName() {
-        return "Slope Direction";
+        return tr("io.direction");
     }
 
     @Override
     public String getDescription() {
-        return "facing of a slope in 0 to 359° on the compass, 0 is north, 180 is south";
+        return tr("io.direction.description");
     }
 
     @Override

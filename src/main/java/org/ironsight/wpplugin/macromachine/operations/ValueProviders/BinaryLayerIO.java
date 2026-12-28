@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.Arrays;
 import java.util.Objects;
@@ -48,7 +50,7 @@ public class BinaryLayerIO implements IPositionValueSetter, IPositionValueGetter
 
     @Override
     public String getName() {
-        return layerName + (isCustom ? " custom layer" : " layer");
+        return tr(isCustom ? "io.customLayer" : "io.layer", layerName);
     }
 
     public void setValueAt(Dimension dim, int x, int y, int value) {
@@ -77,11 +79,11 @@ public class BinaryLayerIO implements IPositionValueSetter, IPositionValueGetter
 
     public String valueToString(int value) {
         if (value == IGNORE_VALUE)
-            return "Skip";
+            return tr("io.skip");
         if (value == 0) {
-            return "OFF";
+            return tr("io.off");
         } else {
-            return "ON";
+            return tr("io.on");
         }
     }
 
@@ -125,7 +127,7 @@ public class BinaryLayerIO implements IPositionValueSetter, IPositionValueGetter
 
     @Override
     public String getDescription() {
-        return "binary (ON or OFF) layer " + layerName;
+        return tr("io.binary.description", layerName);
     }
 
     @Override

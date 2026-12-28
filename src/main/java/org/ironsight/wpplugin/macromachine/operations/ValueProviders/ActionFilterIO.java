@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import org.ironsight.wpplugin.macromachine.operations.*;
 import org.pepsoft.worldpainter.Constants;
@@ -153,12 +155,12 @@ public class ActionFilterIO implements IPositionValueSetter, IPositionValueGette
 
     @Override
     public String getName() {
-        return "Action Filter";
+        return tr("io.filter");
     }
 
     @Override
     public String getDescription() {
-        return "only blocks that pass this filter will be used in following actions.";
+        return tr("io.filter.description");
     }
 
     @Override
@@ -199,8 +201,8 @@ public class ActionFilterIO implements IPositionValueSetter, IPositionValueGette
     @Override
     public String valueToString(int value) {
         if (value == IGNORE_VALUE)
-            return "Skip";
-        return value == PASS_VALUE ? "PASS (1)" : "BLOCK (0)";
+            return tr("io.skip");
+        return value == PASS_VALUE ? tr("io.filter.pass") : tr("io.filter.block");
     }
 
     @Override

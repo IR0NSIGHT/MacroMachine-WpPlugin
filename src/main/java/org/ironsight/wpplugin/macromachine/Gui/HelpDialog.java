@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.EditActions.LayerMappingTopPanel.header1Font;
 
 import java.awt.*;
@@ -22,7 +23,7 @@ public class HelpDialog extends JDialog
     }
 
     private HelpDialog(Frame owner, String title, String helpText, List<HelpItem> helpItems, boolean structuredHelp) {
-        super(owner, "Help", true); // Modal dialog
+        super(owner, tr("common.help"), true); // Modal dialog
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setLayout(new BorderLayout());
         setMinimumSize(new Dimension(420, 300));
@@ -60,7 +61,7 @@ public class HelpDialog extends JDialog
         }
         add(contentPanel, BorderLayout.CENTER);
 
-        JButton closeButton = new JButton("Close");
+        JButton closeButton = new JButton(tr("common.close"));
         closeButton.addActionListener(e -> dispose());
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.setBorder(new EmptyBorder(0, 20, 12, 20));
@@ -73,7 +74,7 @@ public class HelpDialog extends JDialog
     }
 
     private static JScrollPane createHelpTable(List<HelpItem> helpItems) {
-        String[] columns = {"Interaction", "Effect"};
+        String[] columns = {tr("help.interaction"), tr("help.effect")};
         Object[][] rows = helpItems.stream()
                 .map(item -> new Object[]{item.input(), item.description()})
                 .toArray(Object[][]::new);

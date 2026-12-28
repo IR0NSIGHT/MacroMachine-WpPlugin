@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.PathBuilder;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.number;
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static java.lang.Math.PI;
 import static org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathToolBackend.*;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE;
@@ -17,7 +19,6 @@ import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
-import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
 import java.beans.PropertyVetoException;
 import java.io.Serial;
 import java.io.Serializable;
@@ -25,7 +26,6 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.LinkedHashSet;
@@ -60,7 +60,8 @@ import org.pepsoft.worldpainter.painting.Paint;
 public class PathTool extends AbstractBrushOperation implements PaintOperation, UndoListener, KeyEventDispatcher
 {
     private enum TerrainMode {
-        DONT_CHANGE("Don't change terrain"), FLATTEN("Flatten terrain"), CARVE("Carve terrain");
+        DONT_CHANGE(tr("pathTool.terrain.keep")), FLATTEN(tr("pathTool.terrain.flatten")), CARVE(
+                tr("pathTool.terrain.carve"));
 
         private final String label;
 
@@ -75,8 +76,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     private enum WaterMode {
-        SET_WATER("Set water"), SET_WATER_RESPECT_EXISTING_WATERLEVEL(
-                "Set water, respect existing waterlevel"), DONT_SET_WATER("Don't set water");
+        SET_WATER(tr("pathTool.water.set")), SET_WATER_RESPECT_EXISTING_WATERLEVEL(
+                tr("pathTool.water.respect")), DONT_SET_WATER(tr("pathTool.water.keep"));
 
         private final String label;
 
@@ -90,46 +91,6 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         }
     }
 
-    public static final String HELP_TITLE = "Path Tool";
-    public static final String HELP_EXPLANATION = """
-            Use the Path Tool to connect clicked positions into a smooth path that is blended into existing terrain.
-            New nodes start with a radius of 8 blocks (change it in the radius editor); the path is previewed on the map before applying. Use presets to start
-            quickly, then fine-tune blending, slope and transition settings below.
-            """;
-    public static final List<HelpItem> HELP_ITEMS = List.of(
-            new HelpItem("Ctrl + left click (empty map)", "Add a node after the last selected node (or at the end)"),
-            new HelpItem("Double-tap Ctrl / Add button",
-                    "Add mode: left click on empty map adds nodes; Esc or double-tap to leave"),
-            new HelpItem("Left click / drag", "Select one, box select, or move selected nodes"),
-            new HelpItem("Ctrl + left click / drag",
-                    "Toggle node in selection, add box to selection, or move the group"),
-            new HelpItem("Node / Segment / Path menus (top left)",
-                    "Node: randomize position, randomize radius, snap to terrain, only downhill. Segment: subdivide. Path: new path, reverse direction, apply as road / river / paint (settings dialog), help. Preview, then Apply (Enter) or Cancel (Esc); type a number for the main value, Tab for the next"),
-            new HelpItem("Editor button (top left)", "Shows the current editor; click to pick another"),
-            new HelpItem("Click selected node", "Cycle radius, curve strength, height and transform handles"),
-            new HelpItem("Transform editor",
-                    "Box around the selection: drag the corner arrow to scale, the side / bottom arrows to stretch along the box, the top handle to rotate, the left handle to move (a group does not drag by its nodes; a single node does); drag the pivot (crosshair) to rotate / scale around another point, double-click it to put it back in the centre; typed numbers are degrees or the scale factor. A single node only gets the move handle"),
-            new HelpItem("Drag radius / tangent / height handle",
-                    "Scale radius of selected nodes / change curve strength / raise or lower selected nodes"),
-            new HelpItem("Shift while dragging", "Precise drag: nodes and handles move at 1/10 speed"),
-            new HelpItem("Type a number (nodes selected)",
-                    "Sets radius / height above ground / curve strength of the selected nodes; - negates, / inverts; Enter or left click applies, Esc or right click cancels"),
-            new HelpItem("New path", "Start over with six nodes across the middle of the view"),
-            new HelpItem("Reverse direction", "Reverse node order, e.g. so a river flows the other way"),
-            new HelpItem("Delete / Ctrl+A / Escape", "Delete selected / select all / clear selection or cancel drag"),
-            new HelpItem("Backspace", "Delete last point on current path"),
-            new HelpItem("Undo / redo", "Cancel any drag and clear selection before undo or redo"),
-            new HelpItem("Apply", "Commit previewed path to terrain / paint / water"),
-            new HelpItem("Overlays (top left)",
-                    "Toggle all overlays; the arrow lists each part with toggle / Only / All but buttons"),
-            new HelpItem("Only downhill", "Restrict path to horizontal or downhill movement"),
-            new HelpItem("Snap to terrain", "Force path to follow terrain height"),
-            new HelpItem("Set paint", "Paint the road with the chosen output (terrain, layer, ...) and value"),
-            new HelpItem("Set water", "Set the water level to the path height"),
-            new HelpItem("Flatten road / Carve river bed", "Level the ground under a road / dig a bed under a river"),
-            new HelpItem("Curve strength", "-1 to 2, 0 = straight lines"),
-            new HelpItem("Limit slope", "Max vertical blocks per 16 horizontal; 0 = unlimited"),
-            new HelpItem("Transition multiplier / profile", "Width scale and falloff shape of path edges"));
     // use flat list of floats to not create any serialization dependecies to custom
     // classes. use like a float buffer
     private static final AttributeKey<ArrayList<Float>> PATHHANDLES_KEY = new AttributeKey<>("PATHTOOL-PATHHANDLES",
@@ -274,8 +235,9 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     /**
      * The settings dialog's groups: River / Road, Paint path, Blend with terrain.
      */
-    private final JPanel optionsGroup = settingsGroup("River"), paintGroup = settingsGroup("Paint path"),
-            blendGroup = settingsGroup("Blend with terrain");
+    private final JPanel optionsGroup = settingsGroup(tr("pathTool.group.river")),
+            paintGroup = settingsGroup(tr("pathTool.group.paint")),
+            blendGroup = settingsGroup(tr("pathTool.group.blend"));
 
     private static JPanel settingsGroup(String title) {
         return org.ironsight.wpplugin.macromachine.Gui.DialogStyle.group(title);
@@ -310,18 +272,18 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     /** The unselected path in the (dark) profile strip. */
     static final Color STRIP_INACTIVE = org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.MAP_INACTIVE_ON_DARK;
     private static final int NODE_HIT_RADIUS = 18;
-    private final JToggleButton showLabel = hudButton("Label", "ShowLabel");
-    private final JToggleButton showRadius = hudButton("Radius", "ShowRadius");
-    private final JToggleButton showLine = hudButton("Line", "ShowLine");
-    private final JToggleButton showNodes = hudButton("Nodes", "ShowNodes");
-    private final JToggleButton showLayer = hudButton("Layer", "ShowLayer");
-    private final JToggleButton showDirection = hudButton("Direction", "ShowDirection");
-    private final JToggleButton showProfile = hudButton("Profile", "ShowProfile");
+    private final JToggleButton showLabel = hudButton(tr("pathTool.overlay.label"), "ShowLabel");
+    private final JToggleButton showRadius = hudButton(tr("pathTool.overlay.radius"), "ShowRadius");
+    private final JToggleButton showLine = hudButton(tr("pathTool.overlay.line"), "ShowLine");
+    private final JToggleButton showNodes = hudButton(tr("pathTool.overlay.nodes"), "ShowNodes");
+    private final JToggleButton showLayer = hudButton(tr("pathTool.overlay.layer"), "ShowLayer");
+    private final JToggleButton showDirection = hudButton(tr("pathTool.overlay.direction"), "ShowDirection");
+    private final JToggleButton showProfile = hudButton(tr("pathTool.overlay.profile"), "ShowProfile");
     /**
      * Master switch for all Path Tool overlays (Blender-style), shown in the
      * viewport.
      */
-    private final JToggleButton showOverlays = hudButton("Overlays", "ShowOverlays");
+    private final JToggleButton showOverlays = hudButton(tr("overlays.title"), "ShowOverlays");
     /**
      * Sticky add mode: plain left clicks on empty map add nodes. Toggled by
      * double-tapping Ctrl or the viewport "Add" button; off on every activation.
@@ -486,7 +448,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     private CrossSectionShape brushProfile;
     private float transitionMultiplier = 2;
     private JButton applyButton;
-    private final JLabel selectionStatus = new JLabel("0 nodes selected");
+    private final JLabel selectionStatus = new JLabel(tr("pathTool.selected.none"));
     private boolean cursorOverMap;
     private boolean controlsReady;
     private boolean previewQueued;
@@ -574,8 +536,10 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
      * through these (cf. Inkscape).
      */
     enum EditMode {
-        RADIUS("Radius", "Radius handles"), CURVE("Curve strength", "Curve strength handles"), HEIGHT("Height",
-                "Height handles"), TRANSFORM("Transform", "Transform: move, rotate and scale the selection");
+        RADIUS(tr("pathTool.editor.radius"), tr("pathTool.editor.radius.long")), CURVE(tr("pathTool.editor.curve"),
+                tr("pathTool.editor.curve.long")), HEIGHT(tr("pathTool.editor.height"),
+                        tr("pathTool.editor.height.long")), TRANSFORM(tr("pathTool.editor.transform"),
+                                tr("pathTool.editor.transform.long"));
 
         final String title;
         final String label;
@@ -721,7 +685,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     PathTool(Supplier<PathPreviewWorker> workerFactory) {
-        super("Path Tool", "Create smooth roads and rivers", "MacroMachine_RoadTool"); // ONE SHOT OP
+        super(tr("pathTool.name"), tr("pathTool.description"), "MacroMachine_RoadTool", "pathtool"); // ONE SHOT OP
         this.workerFactory = workerFactory;
         init();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this);
@@ -908,23 +872,23 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             case RADIUS -> {
                 float current = gesturePath.get(reference).w;
                 movedPath = edited ? radiusSetPath((float) numericInput.apply(current)) : null;
-                gestureHeader = header("Radius", formatValue(current));
+                gestureHeader = header(tr("pathTool.editor.radius"), formatValue(current));
             }
             case HEIGHT -> {
                 Float ground = groundAt(gesturePath.get(reference));
                 float current = ground == null ? 0 : Math.round((gesturePath.get(reference).z - ground) * 10) / 10f;
                 movedPath = edited ? heightSetPath((float) numericInput.apply(current)) : null;
-                gestureHeader = header("Height", PathEditHandles.signed(current));
+                gestureHeader = header(tr("pathTool.editor.height"), PathEditHandles.signed(current));
             }
             case CURVE -> {
                 dragStrength = edited ? clampStrength(numericInput.apply(handleStrength)) : null;
-                gestureHeader = header("Curve strength", String.format(Locale.ROOT, "%.2f", handleStrength));
+                gestureHeader = header(tr("pathTool.editor.curve"), number("%.2f", handleStrength));
             }
             case TRANSFORM -> {
                 // typing without a drag rotates around the pivot (degrees, counter-clockwise)
                 transformEditor.typedRotation(transformPivotWorld(), edited ? numericInput.apply(0) : 0, edited);
                 movedPath = transformEditor.op() == null ? null : transformedPath(transformViewNow());
-                gestureHeader = header("Rotate", "0\u00b0");
+                gestureHeader = header(tr("transform.rotate"), "0\u00b0");
             }
         }
         overlay.repaint();
@@ -980,14 +944,14 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     JPopupMenu nodeMenu() {
         var menu = new JPopupMenu();
         boolean any = !selectedNodes.isEmpty();
-        menu.add(operationItem("Randomize position...", "PathTool.Node.Randomize", any, "Select nodes first",
+        menu.add(operationItem(tr("pathTool.randomize.menu"), "PathTool.Node.Randomize", any, tr("pathTool.need.nodes"),
                 this::openRandomize));
-        menu.add(operationItem("Randomize radius...", "PathTool.Node.RandomizeRadius", any, "Select nodes first",
-                this::openRandomizeRadius));
-        menu.add(operationItem("Snap to terrain...", "PathTool.Node.Snap", any, "Select nodes first",
+        menu.add(operationItem(tr("pathTool.randomizeRadius.menu"), "PathTool.Node.RandomizeRadius", any,
+                tr("pathTool.need.nodes"), this::openRandomizeRadius));
+        menu.add(operationItem(tr("pathTool.snap.menu"), "PathTool.Node.Snap", any, tr("pathTool.need.nodes"),
                 this::openSnapToTerrain));
-        menu.add(operationItem("Only downhill...", "PathTool.Node.OnlyDownhill", any, "Select nodes first",
-                this::openOnlyDownhill));
+        menu.add(operationItem(tr("pathTool.downhill.menu"), "PathTool.Node.OnlyDownhill", any,
+                tr("pathTool.need.nodes"), this::openOnlyDownhill));
         return menu;
     }
 
@@ -998,8 +962,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     JPopupMenu segmentMenu() {
         var menu = new JPopupMenu();
         boolean any = !PathOperations.selectedSegments(getCurrentPath().size(), selectedNodes).isEmpty();
-        menu.add(operationItem("Subdivide...", "PathTool.Segment.Subdivide", any, "Select two neighbouring nodes first",
-                this::openSubdivide));
+        menu.add(operationItem(tr("pathTool.subdivide.menu"), "PathTool.Segment.Subdivide", any,
+                tr("pathTool.need.neighbours"), this::openSubdivide));
         return menu;
     }
 
@@ -1045,12 +1009,11 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         var selection = Set.copyOf(selectedNodes);
         float strength = handleStrength;
         var cuts = operationSpinner("PathTool.Subdivide.Cuts", new SpinnerNumberModel(1, 1, 32, 1));
-        openOperation("Subdivide",
-                "Adds evenly spaced nodes between neighbouring selected nodes; the path keeps its shape.",
-                operationForm("Number of cuts", cuts),
+        openOperation(tr("pathTool.subdivide"), tr("pathTool.subdivide.description"),
+                operationForm(tr("pathTool.subdivide.cuts"), cuts),
                 () -> PathOperations.subdivide(base, selection, ((Number) cuts.getValue()).intValue(), strength));
         cuts.addChangeListener(event -> refreshOperation());
-        typeableFields(new TypeableField("Number of cuts", cuts));
+        typeableFields(new TypeableField(tr("pathTool.subdivide.cuts"), cuts));
     }
 
     /**
@@ -1084,12 +1047,12 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         var selection = Set.copyOf(selectedNodes);
         var radius = operationSpinner("PathTool.Randomize.Radius", new SpinnerNumberModel(4.0, 0.0, 1000.0, 0.5));
         var seed = operationSpinner("PathTool.Randomize.Seed", new SpinnerNumberModel(1, 0, 99999, 1));
-        openOperation("Randomize position", "Moves each selected node to a random spot within the radius around it.",
-                operationForm("Radius (blocks)", radius, "Seed", seed),
+        openOperation(tr("pathTool.randomize"), tr("pathTool.randomize.description"),
+                operationForm(tr("pathTool.randomize.radius"), radius, tr("common.seed"), seed),
                 () -> keepHeightAboveGround(base, PathOperations.randomize(base, selection,
                         ((Number) radius.getValue()).doubleValue(), ((Number) seed.getValue()).longValue())));
         showOperationCircles(base, selection, new OperationCircle(radius, 1, "random"));
-        typeableFields(new TypeableField("Radius (blocks)", radius));
+        typeableFields(new TypeableField(tr("pathTool.randomize.radius"), radius));
         radius.addChangeListener(event -> refreshOperation());
         seed.addChangeListener(event -> refreshOperation());
     }
@@ -1108,8 +1071,9 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         var min = operationSpinner("PathTool.RandomizeRadius.Min", new SpinnerNumberModel(low, 1.0, 1000.0, 0.5));
         var max = operationSpinner("PathTool.RandomizeRadius.Max", new SpinnerNumberModel(high, 1.0, 1000.0, 0.5));
         var seed = operationSpinner("PathTool.RandomizeRadius.Seed", new SpinnerNumberModel(1, 0, 99999, 1));
-        openOperation("Randomize radius", "Gives each selected node a random radius between min and max.",
-                operationForm("Min radius (blocks)", min, "Max radius (blocks)", max, "Seed", seed),
+        openOperation(tr("pathTool.randomizeRadius"), tr("pathTool.randomizeRadius.description"),
+                operationForm(tr("pathTool.randomizeRadius.min"), min, tr("pathTool.randomizeRadius.max"), max,
+                        tr("common.seed"), seed),
                 () -> PathOperations.randomizeRadius(base, selection, ((Number) min.getValue()).doubleValue(),
                         ((Number) max.getValue()).doubleValue(), ((Number) seed.getValue()).longValue()));
         // min and max cannot cross: the value being changed stops at the other one
@@ -1125,7 +1089,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         });
         seed.addChangeListener(event -> refreshOperation());
         showOperationCircles(base, selection, new OperationCircle(min, -1, "min"), new OperationCircle(max, 1, "max"));
-        typeableFields(new TypeableField("Min radius (blocks)", min), new TypeableField("Max radius (blocks)", max));
+        typeableFields(new TypeableField(tr("pathTool.randomizeRadius.min"), min),
+                new TypeableField(tr("pathTool.randomizeRadius.max"), max));
     }
 
     /** Screen radius of a circle of {@code radius} blocks around a node. */
@@ -1176,16 +1141,15 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         var radius = operationSpinner("PathTool.Snap.Radius", new SpinnerNumberModel(8, 1, 64, 1));
         var target = new JComboBox<>(PathOperations.SnapTarget.values());
         target.setName("PathTool.Snap.Target");
-        openOperation("Snap to terrain",
-                "Moves each selected node to the lowest, highest or median terrain within the search radius around it.",
-                operationForm("Search radius (blocks)", radius, "Snap to", target),
+        openOperation(tr("pathTool.snap"), tr("pathTool.snap.description"),
+                operationForm(tr("pathTool.snap.radius"), radius, tr("pathTool.snap.target"), target),
                 () -> keepHeightAboveGround(base,
                         PathOperations.snapToTerrain(base, selection, ((Number) radius.getValue()).intValue(),
                                 (PathOperations.SnapTarget) target.getSelectedItem(), this::groundAt)));
         radius.addChangeListener(event -> refreshOperation());
         target.addActionListener(event -> refreshOperation());
         showOperationCircles(base, selection, new OperationCircle(radius, 1, "search"));
-        typeableFields(new TypeableField("Search radius (blocks)", radius));
+        typeableFields(new TypeableField(tr("pathTool.snap.radius"), radius));
     }
 
     /**
@@ -1221,8 +1185,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     void openOnlyDownhill() {
         var base = getCurrentPath();
         var selection = Set.copyOf(selectedNodes);
-        openOperation("Only downhill",
-                "Lowers selected nodes so the path never rises along its direction (node 1 to n).", new JPanel(),
+        openOperation(tr("pathTool.downhill"), tr("pathTool.downhill.description"), new JPanel(),
                 () -> PathOperations.onlyDownhill(base, selection));
     }
 
@@ -1268,7 +1231,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             groups.add(String.join("+", numbers));
         }
         boolean show = !groups.isEmpty();
-        String text = show ? "Merges nodes on the same block: " + String.join(", ", groups) : "";
+        String text = show ? tr("pathTool.merges", String.join(", ", groups)) : "";
         if (show == operationMergeNote.isVisible() && text.equals(operationMergeNote.getText()))
             return;
         operationMergeNote.setText(text);
@@ -1313,10 +1276,10 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
 
     private static String headerLabel(OperationCircle circle) {
         return switch (circle.label()) {
-            case "min" -> "Min radius (blocks)";
-            case "max" -> "Max radius (blocks)";
-            case "search" -> "Search radius (blocks)";
-            default -> "Randomize radius (blocks)";
+            case "min" -> tr("pathTool.randomizeRadius.min");
+            case "max" -> tr("pathTool.randomizeRadius.max");
+            case "search" -> tr("pathTool.snap.radius");
+            default -> tr("pathTool.randomize.header");
         };
     }
 
@@ -1412,7 +1375,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 for (int i = 0; i < Math.min(operationBase.size(), operationPreview.path().size()); i++)
                     if (!operationBase.get(i).equals(operationPreview.path().get(i)))
                         changed++;
-                return operationTitle + ": " + changed + (changed == 1 ? " node changes" : " nodes change");
+                return tr("pathTool.changes", operationTitle, changed);
             }
             var parts = new ArrayList<String>();
             for (TypeableField field : operationFields)
@@ -1420,11 +1383,11 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             return String.join("   ", parts);
         }
         if (editMode == EditMode.CURVE)
-            return editMode.title + ": " + String.format(Locale.ROOT, "%.2f", handleStrength);
+            return editMode.title + ": " + number("%.2f", handleStrength);
         if (editMode == EditMode.TRANSFORM)
             return selectedNodes.isEmpty()
-                    ? editMode.title + ": (select nodes)"
-                    : editMode.title + ": " + selectedNodes.size() + (selectedNodes.size() == 1 ? " node" : " nodes");
+                    ? tr("pathTool.header.none", editMode.title)
+                    : tr("pathTool.header.nodes", editMode.title, selectedNodes.size());
         var path = getCurrentPath();
         var values = new ArrayList<Float>();
         for (int i : selectedNodes) {
@@ -1439,7 +1402,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             }
         }
         if (values.isEmpty())
-            return editMode.title + ": (select nodes)";
+            return tr("pathTool.header.none", editMode.title);
         float low = values.stream().min(Float::compare).orElseThrow();
         float high = values.stream().max(Float::compare).orElseThrow();
         java.util.function.Function<Float, String> format = editMode == EditMode.HEIGHT
@@ -1459,7 +1422,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         String text = field.label() + ": "
                 + operationTyping.display(formatValue(((Number) operationTypingRevert).floatValue()));
         if (operationFields.size() > 1)
-            text += "   (Tab: " + operationFields.get((operationFieldIndex + 1) % operationFields.size()).label() + ")";
+            text = tr("pathTool.header.nextField", text,
+                    operationFields.get((operationFieldIndex + 1) % operationFields.size()).label());
         return text;
     }
 
@@ -1560,7 +1524,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         view.add(overlay);
         view.setComponentZOrder(overlay, 0);
         resizeOverlay();
-        overlay.showOverlayText("Path Tool");
+        overlay.showOverlayText(tr("pathTool.name"));
     }
 
     private void resizeOverlay() {
@@ -1574,7 +1538,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         setHovered(null); // restores the map's own cursor
         selectedNodes.clear();
         cursorOverMap = false;
-        selectionStatus.setText("0 nodes selected");
+        selectionStatus.setText(tr("pathTool.selected.none"));
         overlay.clearOverlayText();
         overlay.clearInfoText();
         if (overlayView == null)
@@ -1602,7 +1566,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             selectedNodes.clear();
             cancelGesture();
             cachedTiles.clear();
-            selectionStatus.setText("0 nodes selected");
+            selectionStatus.setText(tr("pathTool.selected.none"));
             schedulePreview();
         }
     }
@@ -1979,7 +1943,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         boolean editsGeometry = radiusHandleNode >= 0 || strengthHandleNode >= 0 || heightHandleNode >= 0
                 || randomizeHandleNode >= 0 || pressedNode >= 0 || transformEditor.dragging();
         if (editsGeometry && precise && !gesturePrecise)
-            overlay.showTransientInfoText("Precise drag", 1200);
+            overlay.showTransientInfoText(tr("common.preciseDrag"), 1200);
         gesturePrecise = precise;
         // typed numbers are absolute values; the mouse value is shown until typing
         if (randomizeHandleNode >= 0) {
@@ -2011,7 +1975,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 var mousePath = resizedPath(mouseScaleFactor());
                 float mouse = mousePath.get(radiusHandleNode).w;
                 movedPath = typing() ? radiusSetPath((float) numericInput.apply(mouse)) : mousePath;
-                gestureHeader = header("Radius", formatValue(mouse));
+                gestureHeader = header(tr("pathTool.editor.radius"), formatValue(mouse));
                 overlay.repaint();
             }
             return;
@@ -2023,7 +1987,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 if (delta != null && ground != null) {
                     float mouse = Math.round((gesturePath.get(heightHandleNode).z + delta - ground) * 10) / 10f;
                     movedPath = typing() ? heightSetPath((float) numericInput.apply(mouse)) : raisedPath(delta);
-                    gestureHeader = header("Height", PathEditHandles.signed(mouse));
+                    gestureHeader = header(tr("pathTool.editor.height"), PathEditHandles.signed(mouse));
                 }
                 overlay.repaint();
             }
@@ -2034,7 +1998,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             if (gestureDragged && tangent != null) {
                 float mouse = tangent.strengthAt(strengthHandleSide, gestureCursor);
                 dragStrength = typing() ? clampStrength(numericInput.apply(mouse)) : mouse;
-                gestureHeader = header("Curve strength", String.format(Locale.ROOT, "%.2f", mouse));
+                gestureHeader = header(tr("pathTool.editor.curve"), number("%.2f", mouse));
                 overlay.repaint();
             }
             return;
@@ -2070,7 +2034,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 var moved = movedPath;
                 // the box keeps its orientation, a placed pivot travels with a move
                 if (transformEditor.finish(selectionKey(), gestureDragged, applied))
-                    overlay.showTransientInfoText("Pivot reset to the centre", 1500);
+                    overlay.showTransientInfoText(tr("common.pivotReset"), 1500);
                 if (applied)
                     completeEdit(moved);
                 return;
@@ -2132,7 +2096,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         overlay.resetStripHeightZoom();
         overlay.updateModeButton();
         overlay.showTransientInfoText(editMode == EditMode.HEIGHT && snapToTerrain
-                ? editMode.label + " (ignored while 'snap to terrain' is on)"
+                ? tr("pathTool.editor.ignored", editMode.label)
                 : editMode.label, 2400);
         overlay.repaint();
     }
@@ -2148,7 +2112,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     private void selectionChanged() {
-        String text = selectedNodes.size() + " nodes selected";
+        String text = tr("pathTool.selected", selectedNodes.size());
         selectionStatus.setText(text);
         overlay.showTransientInfoText(text, 1800);
         overlay.repaint();
@@ -2457,15 +2421,15 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         private final DropdownButton modeButton = new DropdownButton("");
         private final JToggleButton overlaysButton = new JToggleButton(overlaysIcon());
         private final JButton overlaysMenuButton = new JButton(DROPDOWN_ARROW);
-        private final DropdownButton nodeMenuButton = new DropdownButton("Node");
-        private final DropdownButton segmentMenuButton = new DropdownButton("Segment");
-        private final DropdownButton pathMenuButton = new DropdownButton("Path");
-        private final JToggleButton addButton = new JToggleButton("Add", addIcon());
+        private final DropdownButton nodeMenuButton = new DropdownButton(tr("pathTool.menu.node"));
+        private final DropdownButton segmentMenuButton = new DropdownButton(tr("pathTool.menu.segment"));
+        private final DropdownButton pathMenuButton = new DropdownButton(tr("pathTool.menu.path"));
+        private final JToggleButton addButton = new JToggleButton(tr("common.add"), addIcon());
 
         PathOverlay() {
             super(MapToolOverlay.overlayIcon("/icons/waypoints.svg"));
             modeButton.setName("PathTool.EditorMode");
-            modeButton.setToolTipText("Editor for selected nodes (also: click a selected node to cycle)");
+            modeButton.setToolTipText(tr("pathTool.editor.tooltip"));
             modeButton.addActionListener(event -> {
                 if (modeButton.isShowing())
                     org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.popup(editorMenu())
@@ -2476,12 +2440,12 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             overlaysButton.setName("PathTool.OverlaysButton");
             overlaysButton.setModel(showOverlays.getModel());
             overlaysButton.setFocusable(false);
-            overlaysButton.setToolTipText("Show overlays (nodes, path line, radii, labels, handles, preview layer)");
+            overlaysButton.setToolTipText(tr("pathTool.overlays.tooltip"));
             add(overlaysButton);
             overlaysMenuButton.setName("PathTool.OverlaysMenu");
             overlaysMenuButton.setFocusable(false);
             overlaysMenuButton.setMargin(new Insets(2, 3, 2, 3));
-            overlaysMenuButton.setToolTipText("Choose which overlays to show");
+            overlaysMenuButton.setToolTipText(tr("overlays.choose"));
             overlaysMenuButton.addActionListener(event -> {
                 if (overlaysMenuButton.isShowing())
                     org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.popup(overlaysMenu())
@@ -2489,7 +2453,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             });
             add(overlaysMenuButton);
             nodeMenuButton.setName("PathTool.NodeMenu");
-            nodeMenuButton.setToolTipText("Operations on the selected nodes");
+            nodeMenuButton.setToolTipText(tr("pathTool.menu.node.tooltip"));
             nodeMenuButton.addActionListener(event -> {
                 if (nodeMenuButton.isShowing())
                     org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.popup(nodeMenu())
@@ -2497,7 +2461,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             });
             add(nodeMenuButton);
             segmentMenuButton.setName("PathTool.SegmentMenu");
-            segmentMenuButton.setToolTipText("Operations on segments between two selected nodes");
+            segmentMenuButton.setToolTipText(tr("pathTool.menu.segment.tooltip"));
             segmentMenuButton.addActionListener(event -> {
                 if (segmentMenuButton.isShowing())
                     org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.popup(segmentMenu())
@@ -2505,7 +2469,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             });
             add(segmentMenuButton);
             pathMenuButton.setName("PathTool.PathMenu");
-            pathMenuButton.setToolTipText("Build the path: apply as road or river, path settings");
+            pathMenuButton.setToolTipText(tr("pathTool.menu.path.tooltip"));
             pathMenuButton.addActionListener(event -> {
                 if (pathMenuButton.isShowing())
                     org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.popup(pathMenu())
@@ -2515,8 +2479,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             addButton.setName("PathTool.AddButton");
             addButton.setModel(addMode.getModel());
             addButton.setFocusable(false);
-            addButton.setToolTipText(
-                    "Add mode: left click on empty map adds a node (double-tap Ctrl). Ctrl+click always adds.");
+            addButton.setToolTipText(tr("pathTool.add.tooltip"));
             add(addButton);
             for (AbstractButton control : List.of(nodeMenuButton, segmentMenuButton, pathMenuButton, modeButton,
                     overlaysButton, overlaysMenuButton, addButton))
@@ -2540,7 +2503,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
          * It closes on a click outside or Escape.
          */
         JPopupMenu overlaysMenu() {
-            var menu = new JPopupMenu("Overlays");
+            var menu = new JPopupMenu(tr("overlays.title"));
             var rows = new JPanel(new GridBagLayout());
             rows.setOpaque(false);
             rows.setBorder(new EmptyBorder(4, 6, 4, 6));
@@ -2548,13 +2511,13 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             cell.insets = new Insets(2, 2, 2, 2);
             cell.fill = GridBagConstraints.HORIZONTAL;
 
-            var title = new JLabel("Overlays");
+            var title = new JLabel(tr("overlays.title"));
             title.setFont(title.getFont().deriveFont(Font.BOLD));
             cell.gridy = 0;
             cell.gridx = 0;
             cell.gridwidth = 2;
             rows.add(title, cell);
-            var all = overlayMenuButton("All", "PathTool.Overlays.All", "Show all overlays");
+            var all = overlayMenuButton(tr("overlays.all"), "PathTool.Overlays.All", tr("overlays.all.tooltip"));
             all.addActionListener(event -> showOverlayParts(part -> true));
             cell.gridx = 2;
             cell.gridwidth = 1;
@@ -2566,14 +2529,16 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 toggle.setModel(part.getModel());
                 toggle.setName(part.getName());
                 toggle.setFocusable(false);
-                toggle.setToolTipText("Show / hide " + overlayPartTitle(part).toLowerCase(Locale.ROOT));
+                toggle.setToolTipText(tr("overlays.toggle.tooltip", overlayPartTitle(part)));
                 cell.gridx = 0;
                 rows.add(toggle, cell);
-                var only = overlayMenuButton("Only", part.getName() + ".Only", "Show only this");
+                var only = overlayMenuButton(tr("overlays.only"), part.getName() + ".Only",
+                        tr("overlays.only.tooltip"));
                 only.addActionListener(event -> showOverlayParts(other -> other == part));
                 cell.gridx = 1;
                 rows.add(only, cell);
-                var allBut = overlayMenuButton("All but", part.getName() + ".AllBut", "Show all but this");
+                var allBut = overlayMenuButton(tr("overlays.allBut"), part.getName() + ".AllBut",
+                        tr("overlays.allBut.tooltip"));
                 allBut.addActionListener(event -> showOverlayParts(other -> other != part));
                 cell.gridx = 2;
                 rows.add(allBut, cell);
@@ -2593,7 +2558,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         void updateModeButton() {
             // the overlay is created during field initialisation, before editMode is set
             EditMode mode = editMode == null ? EditMode.RADIUS : editMode;
-            modeButton.setContent("Editor: " + mode.title, editModeIcon(mode));
+            modeButton.setContent(tr("common.editor", mode.title), editModeIcon(mode));
             layoutModeButton();
         }
 
@@ -2636,6 +2601,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             // nothing else re-validates them, leaving truncated text)
             for (DropdownButton dropdown : List.of(nodeMenuButton, segmentMenuButton, pathMenuButton, modeButton))
                 dropdown.validate();
+            layoutOverlayText();
             repaint();
         }
 
@@ -2666,7 +2632,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             if (operationPanelContains(x, y))
                 return true;
             for (Component control : List.of(nodeMenuButton, segmentMenuButton, pathMenuButton, modeButton,
-                    overlaysButton, overlaysMenuButton, addButton))
+                    overlaysButton, overlaysMenuButton, addButton, gearButton))
                 if (control.isVisible() && control.getBounds().contains(x, y))
                     return true;
             return false;
@@ -2765,7 +2731,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         private double stripLength = 1, stripLeft, stripRight = 1, stripTop, stripBottom = 1, stripLowest,
                 stripRange = 1;
         private boolean stripHeightView;
-        private final JButton resetZoomButton = new JButton("Reset zoom");
+        private final JButton resetZoomButton = new JButton(tr("pathTool.strip.resetZoom"));
 
         boolean stripZoomed() {
             return zoomFrom > 0 || zoomTo < 1 || zoomCentre != null;
@@ -3394,10 +3360,10 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             g.setFont(org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.font(Font.BOLD, 13f));
             g.setColor(org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.TEXT_MUTED);
             g.drawString(switch (editMode) {
-                case RADIUS -> "Radius along the path";
-                case HEIGHT -> "Height along the path (terrain, water, path)";
-                case CURVE -> String.format(Locale.ROOT, "Path (curve strength %.2f)", displayedStrength());
-                case TRANSFORM -> "Path";
+                case RADIUS -> tr("pathTool.strip.radius");
+                case HEIGHT -> tr("pathTool.strip.height");
+                case CURVE -> number(tr("pathTool.strip.curve"), displayedStrength());
+                case TRANSFORM -> tr("pathTool.menu.path");
             }, strip.x + 10, strip.y + 15);
             g.setFont(previous);
             Shape oldClip = g.getClip();
@@ -3607,7 +3573,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                         strokeHandle(g,
                                 new Line2D.Double(center.x + circle.side() * radius, center.y, handle.x, handle.y), 1f);
                     paintSquareHandle(g, handle, isHovered(HitKind.OPERATION_RADIUS, i, c));
-                    String text = circle.label() + " " + formatValue(circle.value());
+                    String text = tr("pathTool.circle." + circle.label()) + " " + formatValue(circle.value());
                     if (circle.side() > 0)
                         paintHandleLabel(g, text, handle);
                     else
@@ -3716,7 +3682,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     strokeHandle(g, new Line2D.Double(back, forward), 1.5f);
                     paintRoundHandle(g, back, isHovered(HitKind.STRENGTH, i, -1));
                     paintRoundHandle(g, forward, isHovered(HitKind.STRENGTH, i, 1));
-                    paintHandleLabel(g, String.format(Locale.ROOT, "%.2f", strength), forward);
+                    paintHandleLabel(g, number("%.2f", strength), forward);
                 }
             }
         }
@@ -3862,9 +3828,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     static String formatValue(float value) {
-        return value == Math.rint(value)
-                ? Integer.toString(Math.round(value))
-                : String.format(Locale.ROOT, "%.1f", value);
+        return value == Math.rint(value) ? Integer.toString(Math.round(value)) : number("%.1f", value);
     }
 
     /** A handle line or ring: handle colour, no outline. */
@@ -3928,8 +3892,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
      * A height relative to the ground and the one that makes, as "+50 (abs 118)".
      */
     public static String heightLabel(float ground, float relative) {
-        return PathEditHandles.signed(Math.round(relative * 10) / 10f) + " (abs "
-                + formatValue(Math.round((ground + relative) * 10) / 10f) + ")";
+        return tr("pathTool.height.label", PathEditHandles.signed(Math.round(relative * 10) / 10f),
+                formatValue(Math.round((ground + relative) * 10) / 10f));
     }
 
     /**
@@ -3951,7 +3915,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         strokeHandle(g, new Line2D.Double(x + gap, y, axis.x + 14, y), 1.5f);
         var handle = new Point2D.Double(axis.x, y - rise);
         // ground label on the opposite side of the line from the handle
-        paintHandleLabel(g, "ground " + formatValue(Math.round(ground)),
+        paintHandleLabel(g, tr("pathTool.height.ground", formatValue(Math.round(ground))),
                 new Point2D.Double(axis.x, handle.y <= y ? y + 20 : y - 2));
         strokeHandle(g, new Line2D.Double(axis, handle), 1.5f);
         paintSquareHandle(g, handle, hovered);
@@ -4083,13 +4047,11 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     private JToggleButton addModeSwitch() {
-        var toggle = new JToggleButton("Add", false);
+        var toggle = new JToggleButton(tr("common.add"), false);
         toggle.setName("PathTool.AddMode");
         toggle.getModel().addItemListener(event -> {
             updateCursor();
-            overlay.showTransientInfoText(toggle.isSelected()
-                    ? "Add mode: left click adds nodes (double-tap Ctrl or Esc to leave)"
-                    : "Add mode off", 2400);
+            overlay.showTransientInfoText(toggle.isSelected() ? tr("pathTool.add.on") : tr("common.add.off"), 2400);
             overlay.repaint();
         });
         return toggle;
@@ -4133,14 +4095,14 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     private static String overlayPartTitle(JToggleButton part) {
-        return switch (part.getText()) {
-            case "Label" -> "Node labels";
-            case "Radius" -> "Radius circles";
-            case "Line" -> "Path line";
-            case "Direction" -> "Flow direction (arrows)";
-            case "Profile" -> "Path profile (bottom)";
-            case "Nodes" -> "Nodes";
-            case "Layer" -> "Preview layer (yellow)";
+        return switch (part.getName()) {
+            case "PathTool.ShowLabel" -> tr("pathTool.overlay.label.long");
+            case "PathTool.ShowRadius" -> tr("pathTool.overlay.radius.long");
+            case "PathTool.ShowLine" -> tr("pathTool.overlay.line.long");
+            case "PathTool.ShowDirection" -> tr("pathTool.overlay.direction.long");
+            case "PathTool.ShowProfile" -> tr("pathTool.overlay.profile.long");
+            case "PathTool.ShowNodes" -> tr("pathTool.overlay.nodes");
+            case "PathTool.ShowLayer" -> tr("pathTool.overlay.layer.long");
             default -> part.getText();
         };
     }
@@ -4225,9 +4187,9 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         showLayer.getModel().addItemListener(event -> refreshPreview());
         showOverlays.getModel().addItemListener(event -> refreshPreview());
         {
-            applyButton = new JButton("Apply");
+            applyButton = new JButton(tr("common.apply"));
             applyButton.setName("PathTool.Apply");
-            applyButton.setToolTipText("apply the path to the map.");
+            applyButton.setToolTipText(tr("pathTool.apply.tooltip"));
             applyButton.addActionListener((e) -> {
                 var dim = getDimension();
                 if (dim == null)
@@ -4248,7 +4210,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                         dim.setEventsInhibited(false);
                 }
                 refreshPreview();
-                overlay.showTransientInfoText("Path applied", 1800);
+                overlay.showTransientInfoText(tr("pathTool.applied"), 1800);
             });
             // not a settings row: the dialog keeps it bottom right (see
             // openPathSettings)
@@ -4256,8 +4218,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
 
         {
             onlyDownCheckbox = new JCheckBox("onlyDownCheckbox");
-            onlyDownCheckbox.setToolTipText(
-                    "The path never rises: every position is at most as high as the one before it, so the river flows downhill or level");
+            onlyDownCheckbox.setToolTipText(tr("pathTool.settings.downhill.tooltip"));
             onlyDownCheckbox.addActionListener(l -> {
                 this.onlyDown = onlyDownCheckbox.isSelected();
                 settingChanged();
@@ -4272,9 +4233,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             pathSettingsPanel.add(onlyDownRow);
         }
         {
-            minCheckbox = new JCheckBox("Snap to terrain");
-            minCheckbox.setToolTipText(
-                    "Every position in the path follows the terrain height, even if the path would float below or above the terrain");
+            minCheckbox = new JCheckBox(tr("pathTool.snap"));
+            minCheckbox.setToolTipText(tr("pathTool.settings.snap.tooltip"));
             minCheckbox.addActionListener(l -> {
                 this.snapToTerrain = minCheckbox.isSelected();
                 settingChanged();
@@ -4283,8 +4243,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             pathSettingsPanel.add(minCheckbox);
         }
         {
-            roadPaintRow = new OutputPaintRow("Set paint",
-                    "Paints the road (inside the path radius) with the chosen output and value", this::refreshOutputs);
+            roadPaintRow = new OutputPaintRow(tr("pathTool.settings.paint"), tr("pathTool.settings.paint.tooltip"),
+                    this::refreshOutputs);
             roadPaintRow.set(OutputPaint.PATH);
             roadPaintRow.onChange(() -> {
                 usePaint = roadPaintRow.get().enabled();
@@ -4294,8 +4254,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             pathSettingsPanel.add(roadPaintRow);
         }
         {
-            setWaterCheckbox = new JCheckBox("Set water", waterMode != WaterMode.DONT_SET_WATER);
-            setWaterCheckbox.setToolTipText("Sets the water level to the path height inside the path radius");
+            setWaterCheckbox = new JCheckBox(tr("pathTool.settings.water"), waterMode != WaterMode.DONT_SET_WATER);
+            setWaterCheckbox.setToolTipText(tr("pathTool.settings.water.tooltip"));
             setWaterCheckbox.addActionListener(l -> {
                 waterMode = setWaterCheckbox.isSelected() ? WaterMode.SET_WATER : WaterMode.DONT_SET_WATER;
                 settingChanged();
@@ -4303,18 +4263,16 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             pathSettingsPanel.add(setWaterCheckbox);
         }
         {
-            flattenRoadCheckbox = new JCheckBox("Flatten road", terrainMode == TerrainMode.FLATTEN);
-            flattenRoadCheckbox.setToolTipText(
-                    "The ground under the road is set to the road height and blends into the terrain around it");
+            flattenRoadCheckbox = new JCheckBox(tr("pathTool.settings.flatten"), terrainMode == TerrainMode.FLATTEN);
+            flattenRoadCheckbox.setToolTipText(tr("pathTool.settings.flatten.tooltip"));
             flattenRoadCheckbox.addActionListener(l -> {
                 terrainMode = flattenRoadCheckbox.isSelected() ? TerrainMode.FLATTEN : TerrainMode.DONT_CHANGE;
                 settingChanged();
             });
             pathSettingsPanel.add(flattenRoadCheckbox);
 
-            carveRiverCheckbox = new JCheckBox("Carve river bed", terrainMode == TerrainMode.CARVE);
-            carveRiverCheckbox.setToolTipText(
-                    "Digs a bed below the water: one block deep at the banks, deeper towards the middle, blending into the terrain around it");
+            carveRiverCheckbox = new JCheckBox(tr("pathTool.settings.carve"), terrainMode == TerrainMode.CARVE);
+            carveRiverCheckbox.setToolTipText(tr("pathTool.settings.carve.tooltip"));
             carveRiverCheckbox.addActionListener(l -> {
                 terrainMode = carveRiverCheckbox.isSelected() ? TerrainMode.CARVE : TerrainMode.DONT_CHANGE;
                 refreshCrossSection();
@@ -4322,21 +4280,19 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             });
             pathSettingsPanel.add(carveRiverCheckbox);
 
-            riverbedPaintRow = new OutputPaintRow("Paint riverbed with",
-                    "Paints the riverbed (inside the path radius) with the chosen output and value",
-                    this::refreshOutputs);
+            riverbedPaintRow = new OutputPaintRow(tr("pathTool.settings.riverbed"),
+                    tr("pathTool.settings.riverbed.tooltip"), this::refreshOutputs);
             riverbedPaintRow.set(OutputPaint.RIVERBED);
             riverbedPaintRow.onChange(this::settingChanged);
             pathSettingsPanel.add(riverbedPaintRow);
-            riverTransitionPaintRow = new OutputPaintRow("Paint transition with",
-                    "Paints the banks (the blend around the riverbed) with the chosen output and value",
-                    this::refreshOutputs);
+            riverTransitionPaintRow = new OutputPaintRow(tr("pathTool.settings.banks"),
+                    tr("pathTool.settings.banks.tooltip"), this::refreshOutputs);
             riverTransitionPaintRow.set(OutputPaint.RIVER_TRANSITION);
             riverTransitionPaintRow.onChange(this::settingChanged);
             pathSettingsPanel.add(riverTransitionPaintRow);
 
-            pathPaintRow = new OutputPaintRow("Paint with",
-                    "Paints the path (inside its radius) with this output and value", this::refreshOutputs);
+            pathPaintRow = new OutputPaintRow(tr("pathTool.settings.paintWith"),
+                    tr("pathTool.settings.paintWith.tooltip"), this::refreshOutputs);
             pathPaintRow.labelOnly(); // Apply as paint always paints
             pathPaintRow.set(OutputPaint.PATH);
             pathPaintRow.onChange(this::settingChanged);
@@ -4344,8 +4300,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         }
         {
             handleFactorSpinner = new JSpinner(new SpinnerNumberModel(handleStrength, -1d, 2d, 0.1d));
-            handleFactorSpinner.setToolTipText(
-                    "Controls how curve the path is. 0 = straight lines, 1 = normal curves, 2 = exaggerated curves, -1 = cursive");
+            handleFactorSpinner.setToolTipText(tr("pathTool.settings.curve.tooltip"));
             handleFactorSpinner.addChangeListener(l -> {
                 handleStrength = ((Number) handleFactorSpinner.getValue()).floatValue();
                 storeCurveStrength();
@@ -4357,8 +4312,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         }
         {
             limitSlopeSpinner = new JSpinner(new SpinnerNumberModel(0d, 0d, 100d, 1d));
-            limitSlopeSpinner.setToolTipText(
-                    "Limits the allowed slope to x block vertical per 16 blocks horizontal. 0 to disable.");
+            limitSlopeSpinner.setToolTipText(tr("pathTool.settings.slope.tooltip"));
             limitSlopeSpinner.addChangeListener(l -> {
                 slopeLimit = ((Number) limitSlopeSpinner.getValue()).floatValue();
                 if (slopePreview != null)
@@ -4367,7 +4321,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             });
             slopeLimit = ((Number) limitSlopeSpinner.getValue()).floatValue();
             JPanel panel = new JPanel();
-            panel.add(new JLabel("Limit slope to x/16 blocks"));
+            panel.add(new JLabel(tr("pathTool.settings.slope")));
             panel.add(limitSlopeSpinner);
             pathSettingsPanel.add(panel);
             roadOnlyRows.add(panel);
@@ -4381,14 +4335,13 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                         Math.max(0, Math.round(centreRow + (x - centreColumn) * slopeLimit / 16f)));
                 return y == hypotenuseRow;
             });
-            slopePreview.setToolTipText("Shows the maximum allowed slope; 0 means unlimited");
+            slopePreview.setToolTipText(tr("pathTool.settings.slopePreview.tooltip"));
             pathSettingsPanel.add(slopePreview);
             roadOnlyRows.add(slopePreview);
         }
         {
             transitionMultiSpinner = new JSpinner(new SpinnerNumberModel(1d, 0d, 100d, .25d));
-            transitionMultiSpinner.setToolTipText(
-                    "<html>How far beyond the path the terrain blends into it, in path radii.<br>0 = a hard edge, 1 = the blend reaches one path radius beyond the edge, 5 = five radii.</html>");
+            transitionMultiSpinner.setToolTipText(tr("pathTool.settings.transition.tooltip"));
             transitionMultiSpinner.addChangeListener(l -> {
                 transitionMultiplier = ((Number) transitionMultiSpinner.getValue()).floatValue() + 1;
                 refreshCrossSection();
@@ -4396,7 +4349,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             });
             transitionMultiSpinner.setValue(1d);
             JPanel panel = new JPanel();
-            var label = new JLabel("Transition multiplier");
+            var label = new JLabel(tr("pathTool.settings.transition"));
             label.setToolTipText(transitionMultiSpinner.getToolTipText());
             panel.add(label);
             panel.add(transitionMultiSpinner);
@@ -4411,13 +4364,13 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         }
         {
             DefaultComboBoxModel<CrossSectionShape> model = new DefaultComboBoxModel<>();
-            model.addElement(new CrossSectionShape("Square Root", "") {
+            model.addElement(new CrossSectionShape(tr("pathTool.profile.squareRoot"), "") {
                 @Override
                 public float getStrengthAt(float t) {
                     return (float) Math.sqrt(t);
                 }
             });
-            model.addElement(new CrossSectionShape("Logarithmic", "") {
+            model.addElement(new CrossSectionShape(tr("pathTool.profile.logarithmic"), "") {
                 final float log_2 = (float) Math.log(2);
 
                 @Override
@@ -4425,25 +4378,25 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     return (float) (Math.log(t + 1) / log_2);
                 }
             });
-            model.addElement(new CrossSectionShape("Triangle", "") {
+            model.addElement(new CrossSectionShape(tr("pathTool.profile.triangle"), "") {
                 @Override
                 public float getStrengthAt(float t) {
                     return t;
                 }
             });
-            model.addElement(new CrossSectionShape("Sinus", "") {
+            model.addElement(new CrossSectionShape(tr("pathTool.profile.sinus"), "") {
                 @Override
                 public float getStrengthAt(float t) {
                     return (float) (Math.sin((t - 0.5f) * PI) / 2f + 0.5f);
                 }
             });
-            model.addElement(new CrossSectionShape("Quadratic", "") {
+            model.addElement(new CrossSectionShape(tr("pathTool.profile.quadratic"), "") {
                 @Override
                 public float getStrengthAt(float t) {
                     return t * t;
                 }
             });
-            model.addElement(new CrossSectionShape("Cubic", "") {
+            model.addElement(new CrossSectionShape(tr("pathTool.profile.cubic"), "") {
                 @Override
                 public float getStrengthAt(float t) {
                     return t * t * t;
@@ -4459,10 +4412,9 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             });
             profilesDropdown.setSelectedItem(model.getElementAt(3));
             this.brushProfile = (CrossSectionShape) profilesDropdown.getSelectedItem();
-            profilesDropdown.setToolTipText(
-                    "<html>The shape of the blend from the path edge out into the terrain:<br>Triangle: an even slope<br>Sinus: a smooth S-curve, soft at both ends<br>Square Root / Logarithmic: stays near the path height, then drops steeply at the outer end<br>Quadratic / Cubic: drops steeply right at the path, then runs out flat into the terrain</html>");
+            profilesDropdown.setToolTipText(tr("pathTool.settings.profile.tooltip"));
             JPanel panel = new JPanel();
-            var label = new JLabel("Transition profile");
+            var label = new JLabel(tr("pathTool.settings.profile"));
             label.setToolTipText(profilesDropdown.getToolTipText());
             panel.add(label);
             panel.add(profilesDropdown);
@@ -4626,7 +4578,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     private void updateCheckboxTexts() {
-        onlyDownCheckbox.setText("Only downhill");
+        onlyDownCheckbox.setText(tr("pathTool.downhill"));
     }
 
     @Override
@@ -4692,14 +4644,11 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         setWaterCheckbox.setVisible(kind == SettingsKind.RIVER);
         riverbedPaintRow.setVisible(kind == SettingsKind.RIVER);
         riverTransitionPaintRow.setVisible(kind == SettingsKind.RIVER);
-        crossSectionView.setToolTipText(kind == SettingsKind.RIVER
-                ? "Cross section of the river and its transition, one square a block: the terrain blends down to"
-                        + " the river, carved out and filled with water on its sand bed. Left: the highest and lowest height."
-                : "Cross section of the road and its transition across a hillside, one square a block: the road"
-                        + " lies level and the terrain blends into it. Left: the highest and lowest height.");
+        crossSectionView.setToolTipText(
+                kind == SettingsKind.RIVER ? tr("pathTool.crossSection.river") : tr("pathTool.crossSection.road"));
         refreshCrossSection();
         ((javax.swing.border.TitledBorder) optionsGroup.getBorder())
-                .setTitle(kind == SettingsKind.RIVER ? "River" : "Road");
+                .setTitle(kind == SettingsKind.RIVER ? tr("pathTool.group.river") : tr("pathTool.group.road"));
         for (var group : settingsGroups())
             group.setVisible(java.util.Arrays.stream(group.getComponents()).anyMatch(Component::isVisible));
         boolean created = pathSettingsDialog == null;
@@ -4720,14 +4669,14 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             JPanel footer = new JPanel(new BorderLayout());
             JPanel footerLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
             JPanel footerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-            JButton reset = new JButton("Reset");
+            JButton reset = new JButton(tr("common.reset"));
             reset.setName("PathTool.Reset");
-            reset.setToolTipText("Back to this dialog's default settings");
+            reset.setToolTipText(tr("pathTool.settings.reset.tooltip"));
             reset.addActionListener(event -> resetPathSettings());
             footerLeft.add(reset);
-            JButton close = new JButton("Close");
+            JButton close = new JButton(tr("common.close"));
             close.setName("PathTool.Close");
-            close.setToolTipText("Close without applying; the settings stay as they are");
+            close.setToolTipText(tr("pathTool.settings.close.tooltip"));
             close.addActionListener(event -> closePathSettings());
             footerRight.add(close);
             footerRight.add(applyButton);
@@ -4777,20 +4726,19 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     JPopupMenu pathMenu() {
         var menu = new JPopupMenu();
         boolean any = getCurrentPath().size() >= 2;
-        menu.add(operationItem("New path", "PathTool.NewPath", true, null, this::resetPath));
-        menu.add(operationItem("Reverse direction", "PathTool.ReversePath", any, "Place at least two nodes first",
+        menu.add(operationItem(tr("pathTool.new"), "PathTool.NewPath", true, null, this::resetPath));
+        menu.add(operationItem(tr("pathTool.reverse"), "PathTool.ReversePath", any, tr("pathTool.need.path"),
                 this::reversePath));
         menu.addSeparator();
-        menu.add(operationItem("Apply as road...", "PathTool.Path.ApplyRoad", any, "Place at least two nodes first",
-                () -> openPathSettings("Apply as road", SettingsKind.ROAD)));
-        menu.add(operationItem("Apply as river...", "PathTool.Path.ApplyRiver", any, "Place at least two nodes first",
-                () -> openPathSettings("Apply as river", SettingsKind.RIVER)));
-        menu.add(operationItem("Apply as paint...", "PathTool.Path.ApplyPaint", any, "Place at least two nodes first",
-                () -> openPathSettings("Apply as paint", SettingsKind.PAINT)));
+        menu.add(operationItem(tr("pathTool.road.menu"), "PathTool.Path.ApplyRoad", any, tr("pathTool.need.path"),
+                () -> openPathSettings(tr("pathTool.road"), SettingsKind.ROAD)));
+        menu.add(operationItem(tr("pathTool.river.menu"), "PathTool.Path.ApplyRiver", any, tr("pathTool.need.path"),
+                () -> openPathSettings(tr("pathTool.river"), SettingsKind.RIVER)));
+        menu.add(operationItem(tr("pathTool.paint.menu"), "PathTool.Path.ApplyPaint", any, tr("pathTool.need.path"),
+                () -> openPathSettings(tr("pathTool.paint"), SettingsKind.PAINT)));
         menu.addSeparator();
-        menu.add(operationItem("Help...", "PathTool.Help", true, null,
-                () -> new org.ironsight.wpplugin.macromachine.Gui.HelpDialog(null, HELP_TITLE, HELP_EXPLANATION,
-                        HELP_ITEMS).setVisible(true)));
+        menu.add(operationItem(tr("common.helpMenu"), "PathTool.Help", true, null,
+                () -> org.ironsight.wpplugin.macromachine.Gui.HelpCatalog.ROAD.createDialog(null).setVisible(true)));
         return menu;
     }
 
@@ -4853,15 +4801,11 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         int rising = firstRisingNode(nodes);
         if (rising < 0) {
             downhillStatus.setIcon(LucideIcons.icon("check", 16, STATUS_OK));
-            downhillStatus.setToolTipText(
-                    "The nodes already run only downhill (or level): " + "'Only downhill' changes nothing.");
+            downhillStatus.setToolTipText(tr("pathTool.downhill.ok"));
         } else {
             float rise = nodes.get(rising).z - nodes.get(rising - 1).z;
             downhillStatus.setIcon(LucideIcons.icon("x", 16, STATUS_BAD));
-            downhillStatus.setToolTipText(String.format(Locale.ROOT,
-                    "Node %d is %s higher than node %d: the nodes run uphill there. "
-                            + "'Only downhill' lowers the river so it never flows uphill.",
-                    rising + 1, rise == Math.round(rise) ? Math.round(rise) + " blocks" : rise + " blocks", rising));
+            downhillStatus.setToolTipText(tr("pathTool.downhill.rising", rising + 1, formatValue(rise), rising));
         }
     }
 
@@ -4923,7 +4867,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         selectedNodes.clear();
         selectedNodes.addAll(remapped);
         completeEdit(path);
-        overlay.showTransientInfoText("Path direction reversed", 1800);
+        overlay.showTransientInfoText(tr("pathTool.reversed"), 1800);
     }
 
     private void resetPath() {
@@ -4932,7 +4876,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         cachedTiles.clear();
         startPath();
         selectionChanged();
-        overlay.showTransientInfoText("New path", 1800);
+        overlay.showTransientInfoText(tr("pathTool.new"), 1800);
     }
 
     private static ArrayList<Point4f> copyPath(List<Point4f> path) {

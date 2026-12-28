@@ -18,6 +18,7 @@ import javax.swing.JTextField;
 import javax.swing.JSpinner;
 import javax.swing.JToggleButton;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
+import org.ironsight.wpplugin.macromachine.Gui.SettingsButton;
 import org.ironsight.wpplugin.macromachine.operations.PreviewOperation;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.TestDimension;
 import org.junit.jupiter.api.Test;
@@ -3256,7 +3257,9 @@ class PathToolSelectionTest
                     // the overlay only captures the mouse over the button
                     var overlay = button.getParent();
                     assertTrue(overlay.contains(button.getX() + 2, button.getY() + 2));
-                    assertFalse(overlay.contains(60, 60));
+                    var gear = findComponent(view, javax.swing.JButton.class, SettingsButton.NAME);
+                    assertTrue(overlay.contains(gear.getX() + 2, gear.getY() + 2));
+                    assertFalse(overlay.contains(2, 60));
 
                     var menu = tool.editorMenu();
                     assertEquals(PathTool.EditMode.values().length, menu.getComponentCount());

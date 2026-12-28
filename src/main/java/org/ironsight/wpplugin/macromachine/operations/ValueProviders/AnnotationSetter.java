@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.Arrays;
 import org.ironsight.wpplugin.macromachine.Gui.GlobalActionPanel;
@@ -89,9 +91,9 @@ public class AnnotationSetter implements IPositionValueGetter, IPositionValueSet
     @Override
     public String valueToString(int value) {
         if (value == IGNORE_VALUE)
-            return "Skip";
+            return tr("io.skip");
         if (value == ANNOTATION_ABSENT)
-            return "No annotation";
+            return tr("io.annotation.none");
         try {
             String name = Annotations.getColourName(value);
             return name;

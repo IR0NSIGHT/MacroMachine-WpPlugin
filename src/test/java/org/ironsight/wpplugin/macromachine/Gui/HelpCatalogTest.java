@@ -5,10 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.ironsight.wpplugin.macromachine.Layers.CityBuilder.CityEditToolOperation;
-import org.ironsight.wpplugin.macromachine.Layers.HeightBrush.HeightBrush;
-import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool;
-import org.ironsight.wpplugin.macromachine.Layers.WaterBrush.WaterBrush;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 public class HelpCatalogTest
@@ -38,31 +36,11 @@ public class HelpCatalogTest
     }
 
     @Test
-    void cityHelpStaysInSyncWithCityTool() {
-        assertEquals(CityEditToolOperation.HELP_TITLE, HelpCatalog.CITY.getTitle());
-        assertEquals(CityEditToolOperation.HELP_ITEMS, HelpCatalog.CITY.getHelpItems(),
-                "HelpCatalog CITY drifted from CityEditToolOperation.HELP_ITEMS — update both");
-    }
-
-    @Test
-    void roadHelpStaysInSyncWithPathTool() {
-        assertEquals(PathTool.HELP_TITLE, HelpCatalog.ROAD.getTitle());
-        assertEquals(PathTool.HELP_ITEMS, HelpCatalog.ROAD.getHelpItems(),
-                "HelpCatalog ROAD drifted from PathTool.HELP_ITEMS — update both");
-    }
-
-    @Test
-    void waterHelpStaysInSyncWithWaterBrush() {
-        assertEquals(WaterBrush.HELP_TITLE, HelpCatalog.WATER.getTitle());
-        assertEquals(WaterBrush.HELP_ITEMS, HelpCatalog.WATER.getHelpItems(),
-                "HelpCatalog WATER drifted from WaterBrush.HELP_ITEMS — update both");
-    }
-
-    @Test
-    void heightHelpStaysInSyncWithHeightBrush() {
-        assertEquals(HeightBrush.HELP_TITLE, HelpCatalog.HEIGHT.getTitle());
-        assertEquals(HeightBrush.HELP_ITEMS, HelpCatalog.HEIGHT.getHelpItems(),
-                "HelpCatalog HEIGHT drifted from HeightBrush.HELP_ITEMS — update both");
+    void toolHelpHasAllItsRows() {
+        assertEquals(List.of(18, 26, 18, 19),
+                Stream.of(HelpCatalog.CITY, HelpCatalog.ROAD, HelpCatalog.WATER, HelpCatalog.HEIGHT)
+                        .map(help -> help.getHelpItems().size())
+                        .toList());
     }
 
     @Test
@@ -71,6 +49,5 @@ public class HelpCatalogTest
         // null
         assertNotNull(HelpCatalog.THREE_D.getHelpItems());
         assertFalse(HelpCatalog.THREE_D.getHelpItems().isEmpty());
-        assertEquals(RendererKeyBindingsPanel.HELP_TITLE, HelpCatalog.THREE_D.getTitle());
     }
 }

@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import org.ironsight.wpplugin.macromachine.Gui.EditActions.MappingPointValue;
 
 /**
@@ -16,8 +18,9 @@ import org.ironsight.wpplugin.macromachine.Gui.EditActions.MappingPointValue;
  * user: Colors, ActionFilter (true/false) etc.
  */
 public enum ActionType {
-    INCREMENT("increments"), DECREMENT("subtracts"), MULTIPLY("multiplies"), DIVIDE("divides"), SET("sets"), LIMIT_TO(
-            "limits"), AT_LEAST("sets minimum");
+    INCREMENT(tr("macro.type.increment")), DECREMENT(tr("macro.type.decrement")), MULTIPLY(
+            tr("macro.type.multiply")), DIVIDE(tr("macro.type.divide")), SET(
+                    tr("macro.type.set")), LIMIT_TO(tr("macro.type.limit")), AT_LEAST(tr("macro.type.atLeast"));
 
     public final String displayName;
 
@@ -31,50 +34,16 @@ public enum ActionType {
 
     public String getExplanationFor(MappingPointValue mpv) {
         int numericValue = mpv.numericValue;
-        String valueS = "'" + mpv.mappingValue.valueToString(mpv.numericValue) + "'";
+        String signed = (numericValue >= 0 ? "+" : "") + numericValue;
         String setterGetter = mpv.mappingValue.getName();
-
-        StringBuilder sb = new StringBuilder();
-
-        switch (this) {
-            case AT_LEAST -> {
-                sb.append(setterGetter).append(" is set to be at least ").append(numericValue);
-            }
-
-            case MULTIPLY -> {
-                sb.append(setterGetter).append(" is multiplied by ").append(numericValue);
-            }
-
-            case DIVIDE -> {
-                sb.append(setterGetter).append(" is divided by ").append(numericValue);
-            }
-
-            case INCREMENT -> {
-                sb.append(setterGetter)
-                        .append(" is increased by ")
-                        .append(mpv.numericValue >= 0 ? "+" : "")
-                        .append(numericValue);
-            }
-
-            case DECREMENT -> {
-                sb.append(setterGetter)
-                        .append(" is decreased by ")
-                        .append(mpv.numericValue >= 0 ? "+" : "")
-                        .append(numericValue);
-            }
-
-            case LIMIT_TO -> {
-                sb.append(setterGetter).append(" is limited to ").append(numericValue);
-            }
-
-            case SET -> {
-                sb.append(setterGetter).append(" is set to ").append(valueS);
-            }
-
-            default -> {
-            }
-        }
-
-        return sb.toString();
+        return switch (this) {
+            case AT_LEAST -> tr("macro.explain.atLeast", setterGetter, numericValue);
+            case MULTIPLY -> tr("macro.explain.multiply", setterGetter, numericValue);
+            case DIVIDE -> tr("macro.explain.divide", setterGetter, numericValue);
+            case INCREMENT -> tr("macro.explain.increment", setterGetter, signed);
+            case DECREMENT -> tr("macro.explain.decrement", setterGetter, signed);
+            case LIMIT_TO -> tr("macro.explain.limit", setterGetter, numericValue);
+            case SET -> tr("macro.explain.set", setterGetter, mpv.mappingValue.valueToString(numericValue));
+        };
     }
 }

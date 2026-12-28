@@ -10,11 +10,14 @@ import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
 import java.util.stream.Collectors;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
+import org.ironsight.wpplugin.macromachine.i18n.Texts;
 import org.pepsoft.worldpainter.WorldPainterView;
 
 /**
@@ -188,6 +191,25 @@ final class Targets
     }
 
     // ---- names ----
+
+    /**
+     * WorldPainter's buttons of our tools have no name, only a tooltip with the
+     * tool's name and description: the one of the plugin's language instead of the
+     * recorded English one.
+     */
+    static Step translated(Step step) {
+        var english = ResourceBundle.getBundle("i18n.texts", Locale.ROOT);
+        for (String tool : List.of("heightBrush", "waterBrush", "pathTool", "cityTool", "preview", "macro")) {
+            String name = tool + ".name", description = tool + ".description";
+            String recorded = " " + plain(english.getString(name) + ": " + english.getString(description));
+            if (step.target().endsWith(recorded))
+                return new Step(step.at(), step.action(),
+                        step.target().substring(0, step.target().length() - recorded.length() + 1)
+                                + plain(Texts.tr(name) + ": " + Texts.tr(description)),
+                        step.x(), step.y(), step.value());
+        }
+        return step;
+    }
 
     /**
      * A control's name, else its kind and what it says or its tooltip, else its

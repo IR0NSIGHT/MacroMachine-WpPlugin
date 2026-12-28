@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Layers.CityBuilder;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static java.lang.String.format;
 import static org.pepsoft.util.swing.MessageUtils.*;
 import static org.pepsoft.worldpainter.ExceptionHandler.doWithoutExceptionReporting;
@@ -236,7 +237,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
 
     private void addFilesOrDirectory() {
         JFileChooser fileChooser = createFileChooser();
-        fileChooser.setDialogTitle("Select File(s) or Directory");
+        fileChooser.setDialogTitle(tr("cityLayer.selectFiles"));
         fileChooser.setMultiSelectionEnabled(true);
         fileChooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
         CustomObjectManager.UniversalFileFilter fileFilter = CustomObjectManager.getInstance().getFileFilter();
@@ -263,13 +264,11 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
                         }
                         File[] files = selectedFile.listFiles((FilenameFilter) fileFilter);
                         if (files == null) {
-                            beepAndShowError(this, selectedFile.getName() + " is not a directory or it cannot be read.",
-                                    "Not A Valid Directory");
+                            beepAndShowError(this, tr("cityLayer.notDirectory", selectedFile.getName()),
+                                    tr("cityLayer.notDirectory.title"));
                         } else if (files.length == 0) {
-                            beepAndShowError(this,
-                                    "Directory " + selectedFile.getName()
-                                            + " does not contain any supported custom object files.",
-                                    "No Custom Object Files");
+                            beepAndShowError(this, tr("cityLayer.noObjects", selectedFile.getName()),
+                                    tr("cityLayer.noObjects.title"));
                         } else {
                             for (File file : files) {
                                 addFile(checkForNameOnlyMaterials, nameOnlyMaterialsNames, file);
@@ -292,21 +291,13 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
                 }
                 settingsChanged();
                 if (checkForNameOnlyMaterials && (!nameOnlyMaterialsNames.isEmpty())) {
-                    String message;
-                    if (nameOnlyMaterialsNames.size() > 4) {
-                        message = format("One or more added objects contain block types that are\n"
-                                + "incompatible with the current map format (%s):\n" + "%s and %d more\n"
-                                + "You will not be able to export this world in this format if you use this layer.",
-                                platform.displayName,
-                                String.join(", ", new ArrayList<>(nameOnlyMaterialsNames).subList(0, 3)),
-                                nameOnlyMaterialsNames.size() - 3);
-                    } else {
-                        message = format("One or more added objects contain block types that are\n"
-                                + "incompatible with the current map format (%s):\n" + "%s\n"
-                                + "You will not be able to export this world in this format if you use this layer.",
-                                platform.displayName, String.join(", ", nameOnlyMaterialsNames));
-                    }
-                    beepAndShowWarning(this, message, "Map Format Not Compatible");
+                    String names = nameOnlyMaterialsNames.size() > 4
+                            ? tr("cityLayer.andMore",
+                                    String.join(", ", new ArrayList<>(nameOnlyMaterialsNames).subList(0, 3)),
+                                    nameOnlyMaterialsNames.size() - 3)
+                            : String.join(", ", nameOnlyMaterialsNames);
+                    beepAndShowWarning(this, tr("cityLayer.incompatible", platform.displayName, names),
+                            tr("cityLayer.incompatible.title"));
                 }
             }
         }
@@ -379,7 +370,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
     }
 
     private void replaceObjectFile(int row) {
-        File selectedFile = showFileDialog(createFileDialog("Replace with other schematic file"));
+        File selectedFile = showFileDialog(createFileDialog(tr("cityLayer.replaceFile")));
         if (selectedFile == null)
             return;
 
@@ -392,14 +383,12 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
             settingsChanged();
         } catch (IllegalArgumentException e) {
             logger.error("IllegalArgumentException while trying to load custom object " + selectedFile, e);
-            JOptionPane.showMessageDialog(this,
-                    e.getMessage() + " while loading " + selectedFile.getName() + "; it was not added",
-                    "Illegal Argument", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, tr("cityLayer.illegalArgument", e.getMessage(), selectedFile.getName()),
+                    tr("cityLayer.illegalArgument.title"), JOptionPane.ERROR_MESSAGE);
         } catch (IOException e) {
             logger.error("I/O error while trying to load custom object " + selectedFile, e);
-            JOptionPane.showMessageDialog(this,
-                    "I/O error while loading " + selectedFile.getName() + "; it was not added", "I/O Error",
-                    JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, tr("cityLayer.ioError", selectedFile.getName()),
+                    tr("cityLayer.ioError.title"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -421,18 +410,17 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
             listModel.addElement(object);
         } catch (IllegalArgumentException e) {
             logger.error("IllegalArgumentException while trying to load custom object " + file, e);
-            JOptionPane.showMessageDialog(this,
-                    e.getMessage() + " while loading " + file.getName() + "; it was not added", "Illegal Argument",
-                    JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, tr("cityLayer.illegalArgument", e.getMessage(), file.getName()),
+                    tr("cityLayer.illegalArgument.title"), JOptionPane.ERROR_MESSAGE);
         } catch (IOException e) {
             logger.error("I/O error while trying to load custom object " + file, e);
-            JOptionPane.showMessageDialog(this, "I/O error while loading " + file.getName() + "; it was not added",
-                    "I/O Error", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, tr("cityLayer.ioError", file.getName()), tr("cityLayer.ioError.title"),
+                    JOptionPane.ERROR_MESSAGE);
         }
     }
 
     private void replaceObjectsFromFolder(int[] rows) {
-        File selectedFile = showFileDialog(createFileDialog("Select a file in the folder to scan"));
+        File selectedFile = showFileDialog(createFileDialog(tr("cityLayer.scanFolder")));
         if (selectedFile == null)
             return;
 
@@ -440,8 +428,8 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
         CustomObjectManager.UniversalFileFilter fileFilter = CustomObjectManager.getInstance().getFileFilter();
         File[] files = folder == null ? null : folder.listFiles((FilenameFilter) fileFilter);
         if (files == null) {
-            JOptionPane.showMessageDialog(this, "The selected folder could not be read.", "Folder Error",
-                    JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, tr("cityLayer.folderUnreadable"),
+                    tr("cityLayer.folderUnreadable.title"), JOptionPane.ERROR_MESSAGE);
             return;
         }
 
@@ -458,7 +446,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
             WPObject oldObject = listModel.getElementAt(row);
             File oldFile = oldObject.getAttribute(ATTRIBUTE_FILE);
             if (oldFile == null) {
-                missing.append(oldObject.getName()).append(" (no source filename)\n");
+                missing.append(oldObject.getName()).append(tr("cityLayer.missing.noSource"));
                 continue;
             }
 
@@ -476,10 +464,10 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
                 replaced++;
             } catch (IllegalArgumentException e) {
                 logger.error("IllegalArgumentException while trying to load custom object " + replacementFile, e);
-                errors.append(replacementFile.getName()).append(" (illegal argument)\n");
+                errors.append(replacementFile.getName()).append(tr("cityLayer.error.illegal"));
             } catch (IOException e) {
                 logger.error("I/O error while trying to load custom object " + replacementFile, e);
-                errors.append(replacementFile.getName()).append(" (I/O error)\n");
+                errors.append(replacementFile.getName()).append(tr("cityLayer.error.io"));
             }
         }
 
@@ -487,15 +475,15 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
             settingsChanged();
         if (missing.length() > 0 || errors.length() > 0) {
             StringBuilder message = new StringBuilder();
-            message.append(replaced).append(" of ").append(rows.length).append(" schematics replaced.\n");
+            message.append(tr("cityLayer.batch.count", replaced, rows.length)).append('\n');
             if (missing.length() > 0)
-                message.append("\nNo matching file found for:\n").append(missing);
+                message.append(tr("cityLayer.batch.missing")).append(missing);
             if (errors.length() > 0)
-                message.append("\nFiles that could not be loaded:\n").append(errors);
-            JOptionPane.showMessageDialog(this, message, "Batch Replacement Results",
+                message.append(tr("cityLayer.batch.errors")).append(errors);
+            JOptionPane.showMessageDialog(this, message, tr("cityLayer.batch.title"),
                     replaced == 0 ? JOptionPane.ERROR_MESSAGE : JOptionPane.WARNING_MESSAGE);
         } else {
-            showInfo(this, replaced + " schematics successfully replaced", "Success");
+            showInfo(this, tr("cityLayer.batch.done", replaced), tr("common.success"));
         }
     }
 
@@ -562,20 +550,11 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
      */
     private static boolean askToRemove(CityLayerEditor editor, int housesDeleted) {
         String houses = housesDeleted == 0
-                ? "No houses on the map use the removed schematics or the ones listed below them."
-                : "<b>" + housesDeleted + (housesDeleted == 1 ? " house" : " houses")
-                        + " on the map will be deleted</b>: those of the removed schematics, and those of every"
-                        + " schematic listed below them (houses remember their schematic by its position in the"
-                        + " list, and removing one moves all below it up).";
-        String message = "<html><body style='width: 420px'>"
-                + "<p><b>Removing schematics clears the undo history of this map.</b></p>"
-                + "<p>When you then press OK in the layer settings:</p>" + "<ul>" + "<li>" + houses + "</li>"
-                + "<li><b>You can no longer undo anything you did on this map before</b>: not only City Layer"
-                + " edits, but all painting (terrain, height, other layers). This cannot be taken back.</li>" + "</ul>"
-                + "<p>Choose Cancel to keep the schematics. Cancel in the layer settings also takes back the"
-                + " removal.</p>" + "</body></html>";
-        Object[] options = {"Remove and clear undo history", "Cancel"};
-        int answer = JOptionPane.showOptionDialog(editor, message, "Remove schematics: undo history will be cleared",
+                ? tr("cityLayer.remove.noHouses")
+                : tr("cityLayer.remove.houses", housesDeleted);
+        String message = tr("cityLayer.remove.message", houses);
+        Object[] options = {tr("cityLayer.remove.confirm"), tr("common.cancel")};
+        int answer = JOptionPane.showOptionDialog(editor, message, tr("cityLayer.remove.title"),
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]);
         return answer == 0;
     }
@@ -624,29 +603,29 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
         }
         if ((noFiles.length() > 0) || (notFound.length() > 0) || (errors.length() > 0)) {
             StringBuilder message = new StringBuilder();
-            message.append("Not all files could be reloaded!\n");
+            message.append(tr("cityLayer.reload.failed"));
             if (noFiles.length() > 0) {
-                message.append("\nThe following objects came from an old layer and have no filename stored:\n");
+                message.append(tr("cityLayer.reload.noFiles"));
                 message.append(noFiles);
             }
             if (notFound.length() > 0) {
-                message.append("\nThe following files were missing or not accessible:\n");
+                message.append(tr("cityLayer.reload.missing"));
                 message.append(notFound);
             }
             if (errors.length() > 0) {
-                message.append("\nThe following files experienced I/O errors while loading:\n");
+                message.append(tr("cityLayer.reload.errors"));
                 message.append(errors);
             }
-            JOptionPane.showMessageDialog(this, message, "Not All Files Reloaded", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this, message, tr("cityLayer.reload.title"), JOptionPane.ERROR_MESSAGE);
         } else {
-            showInfo(this, indices.length + " objects successfully reloaded", "Success");
+            showInfo(this, tr("cityLayer.reload.done", indices.length), tr("common.success"));
         }
     }
 
     private void editObjects() {
         JOptionPane.showMessageDialog(this, // parent component (can be null)
-                "Editing schematics will also apply to your already painted schematics!", // message
-                "Warning", // title of popup
+                tr("cityLayer.edit.warning"), // message
+                tr("common.warning"), // title of popup
                 JOptionPane.WARNING_MESSAGE // icon type
         );
         List<WPObject> selectedObjects = new ArrayList<>(listObjects.getSelectedIndices().length);
@@ -689,7 +668,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
 
         buttonReloadAll.setIcon(new javax.swing.ImageIcon(
                 getClass().getResource("/org/pepsoft/worldpainter/icons/arrow_rotate_clockwise.png"))); // NOI18N
-        buttonReloadAll.setToolTipText("Reload all or selected objects from disk");
+        buttonReloadAll.setToolTipText(tr("cityLayer.reload.tooltip"));
         buttonReloadAll.setEnabled(false);
         buttonReloadAll.setMargin(new java.awt.Insets(2, 2, 2, 2));
         buttonReloadAll.addActionListener(this::buttonReloadAllActionPerformed);
@@ -698,7 +677,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
 
         buttonEdit.setIcon(
                 new javax.swing.ImageIcon(getClass().getResource("/org/pepsoft/worldpainter/icons/brick_edit.png"))); // NOI18N
-        buttonEdit.setToolTipText("Edit selected object(s) options");
+        buttonEdit.setToolTipText(tr("cityLayer.edit.tooltip"));
         buttonEdit.setEnabled(false);
         buttonEdit.setMargin(new java.awt.Insets(2, 2, 2, 2));
         buttonEdit.addActionListener(this::buttonEditActionPerformed);
@@ -722,13 +701,13 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
         });
         jScrollPane1.setViewportView(listObjects);
 
-        jLabel1.setText("Define your custom object layer on this screen. Make sure all objects have a proper offset.");
+        jLabel1.setText(tr("cityLayer.intro"));
 
-        jLabelName.setText("Name:");
+        jLabelName.setText(tr("cityLayer.name"));
 
         fieldName.setColumns(15);
 
-        jLabelPaint.setText("Paint:");
+        jLabelPaint.setText(tr("cityLayer.paint"));
 
         javax.swing.GroupLayout jPanel2Layout = new javax.swing.GroupLayout(jPanel2);
         jPanel2.setLayout(jPanel2Layout);
@@ -757,17 +736,17 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
                                         javax.swing.GroupLayout.DEFAULT_SIZE,
                                         javax.swing.GroupLayout.PREFERRED_SIZE))));
 
-        jLabelObejcts.setText("Object(s):");
+        jLabelObejcts.setText(tr("cityLayer.objects"));
 
         buttonAddFile.setIcon(
                 new javax.swing.ImageIcon(getClass().getResource("/org/pepsoft/worldpainter/icons/brick_add.png"))); // NOI18N
-        buttonAddFile.setToolTipText("Add one or more objects");
+        buttonAddFile.setToolTipText(tr("cityLayer.add.tooltip"));
         buttonAddFile.setMargin(new java.awt.Insets(2, 2, 2, 2));
         buttonAddFile.addActionListener(this::buttonAddFileActionPerformed);
 
         buttonRemoveFile.setIcon(
                 new javax.swing.ImageIcon(getClass().getResource("/org/pepsoft/worldpainter/icons/brick_delete.png"))); // NOI18N
-        buttonRemoveFile.setToolTipText("Remove selected object(s)");
+        buttonRemoveFile.setToolTipText(tr("cityLayer.remove.tooltip"));
         buttonRemoveFile.setEnabled(false);
         buttonRemoveFile.setMargin(new java.awt.Insets(2, 2, 2, 2));
         buttonRemoveFile.addActionListener(this::buttonRemoveFileActionPerformed);
@@ -858,9 +837,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
             listObjects.setSelectedIndex(row);
         int[] selectedRows = listObjects.getSelectedIndices();
         JPopupMenu popupMenu = new JPopupMenu();
-        String label = selectedRows.length == 1
-                ? "Replace with other schematic file"
-                : "Replace selected schematics from folder";
+        String label = selectedRows.length == 1 ? tr("cityLayer.replaceFile") : tr("cityLayer.replaceFolder");
         JMenuItem replaceItem = new JMenuItem(label);
         replaceItem.addActionListener(event -> replaceSelectedObjects(selectedRows));
         popupMenu.add(replaceItem);

@@ -169,6 +169,28 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
+                <configuration>
+                    <systemPropertyVariables>
+                        <macromachine.language>en</macromachine.language>
+                    </systemPropertyVariables>
+                </configuration>
+                <executions>
+                    <!-- the language is fixed when the JVM starts -->
+                    <execution>
+                        <id>german</id>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>**/*GermanCheck.java</include>
+                            </includes>
+                            <systemPropertyVariables>
+                                <macromachine.language>de</macromachine.language>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -221,6 +243,7 @@
                         <configuration>
                             <executable>java</executable>
                             <arguments>
+                                <argument>-Dmacromachine.language=en</argument>
                                 <argument>-classpath</argument>
                                 <classpath />
                                 <argument>org.ironsight.wpplugin.macromachine.Gui.HelpDialogScreenshot</argument>

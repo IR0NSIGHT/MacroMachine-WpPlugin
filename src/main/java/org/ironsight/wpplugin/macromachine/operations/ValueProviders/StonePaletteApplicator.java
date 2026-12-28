@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.Arrays;
 import org.ironsight.wpplugin.macromachine.operations.ProviderType;
@@ -52,12 +54,12 @@ public class StonePaletteApplicator implements IPositionValueSetter
 
     @Override
     public String getName() {
-        return "Stone Palette";
+        return tr("io.stone");
     }
 
     @Override
     public String getDescription() {
-        return "a palette of most common stones";
+        return tr("io.stone.description");
     }
 
     @Override
@@ -118,9 +120,9 @@ public class StonePaletteApplicator implements IPositionValueSetter
     @Override
     public String valueToString(int value) {
         if (value == IGNORE_VALUE)
-            return "Skip";
+            return tr("io.skip");
         if (value < 0 || value > materials.length)
-            return "INVALID";
+            return tr("io.invalid");
         return materials[value].getName();
     }
 

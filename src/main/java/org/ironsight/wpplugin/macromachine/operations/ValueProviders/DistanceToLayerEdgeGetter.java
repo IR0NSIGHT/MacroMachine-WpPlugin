@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
 
@@ -88,10 +89,10 @@ public class DistanceToLayerEdgeGetter implements IPositionValueGetter, ILimited
     @Override
     public String valueToString(int value) {
         if (value == 0)
-            return searchInwards ? "outside" : "inside";
+            return searchInwards ? tr("io.distance.outside") : tr("io.distance.inside");
         if (value == getMaxValue())
-            return searchInwards ? "inside" : "outside";
-        return value + "m from edge";
+            return searchInwards ? tr("io.distance.inside") : tr("io.distance.outside");
+        return tr("io.distance.value", value);
     }
 
     @Override
@@ -128,13 +129,12 @@ public class DistanceToLayerEdgeGetter implements IPositionValueGetter, ILimited
 
     @Override
     public String getName() {
-        return "distance to " + layerName;
+        return tr("io.distance", layerName);
     }
 
     @Override
     public String getDescription() {
-        return "distance to edge of " + layerName + " with distance 0 to " + getMaxValue() + " where 0 is right at the "
-                + "edge. possibly very slow operation depending on how many blocks it has to check.";
+        return tr("io.distance.description", layerName, getMaxValue());
     }
 
     @Override
@@ -216,13 +216,12 @@ public class DistanceToLayerEdgeGetter implements IPositionValueGetter, ILimited
 
     @Override
     public String[] getValueNames() {
-        return new String[]{"search inwards", "max distance"};
+        return new String[]{tr("io.distance.inwards"), tr("io.distance.max")};
     }
 
     @Override
     public String[] getValueTooltips() {
-        return new String[]{"1 = search inwards of macroselection, 0 = search outwards of macroselection",
-                "max distance to calculate. smaller values improve performance"};
+        return new String[]{tr("io.distance.inwards.tooltip"), tr("io.distance.max.tooltip")};
     }
 
     @Override

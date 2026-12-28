@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.geom.Path2D;
 import java.util.List;
@@ -25,7 +27,7 @@ final class BrushPicker extends GridPicker
 {
     /** Large enough to tell mountains apart. */
     static final int TILE_WIDTH = 225;
-    private static final String ALL_FOLDERS = "All folders";
+    private static final String ALL_FOLDERS = tr("brush.picker.allFolders");
     private static final Font FOLDER_FONT = OverlayStyle.font(Font.PLAIN, 12f);
 
     /**
@@ -50,11 +52,11 @@ final class BrushPicker extends GridPicker
     private static State state = new State(null, "", 0, false);
 
     private final JSlider heightSlider = new JSlider(-200, 200, peak);
-    private final JLabel heightLabel = new JLabel("Height"), heightValue = new JLabel();
+    private final JLabel heightLabel = new JLabel(tr("brush.picker.height")), heightValue = new JLabel();
     /** In steps, so that arrow keys and the handle go from one to the next. */
     private final JSlider rotationSlider = new JSlider(-180 / ROTATION_STEP, 180 / ROTATION_STEP,
             rotation / ROTATION_STEP);
-    private final JLabel rotationLabel = new JLabel("Rotation"), rotationValue = new JLabel();
+    private final JLabel rotationLabel = new JLabel(tr("brush.picker.rotation")), rotationValue = new JLabel();
     private final Supplier<Brush> current;
     private final Runnable close;
     private final PathTool.DropdownButton folderButton = new PathTool.DropdownButton(ALL_FOLDERS);
@@ -64,28 +66,25 @@ final class BrushPicker extends GridPicker
     private String folder;
 
     BrushPicker(String name, Supplier<Brush> current, Runnable close) {
-        super(name, "Search brushes", TILE_WIDTH);
+        super(name, tr("brush.picker.search"), TILE_WIDTH);
         this.current = current;
         this.close = close;
         folderButton.setName(name + ".Folder");
-        folderButton.setToolTipText("Show the brushes of one folder");
+        folderButton.setToolTipText(tr("brush.picker.folder.tooltip"));
         OverlayStyle.button(folderButton);
         folderButton.addActionListener(
                 event -> OverlayStyle.popup(folderMenu()).show(folderButton, 0, folderButton.getHeight()));
         searchRow.add(folderButton);
         heightSlider.setName(name + ".Height");
         rotationSlider.setName(name + ".Rotation");
-        addSlider(heightLabel, heightSlider, heightValue, "-200%",
-                "<html>Only changes how the brushes look here, not how they paint.<br>"
-                        + "100% draws them 100 blocks high, with a line every 10 blocks; below 0 as a hole.</html>");
-        addSlider(rotationLabel, rotationSlider, rotationValue, "-180°",
-                "<html>Only turns the brushes in this grid, not how they paint.<br>"
-                        + "WorldPainter's own rotation turns the brush you paint with.</html>");
-        heightValue.setText(peak + "%");
+        addSlider(heightLabel, heightSlider, heightValue, tr("common.percent", -200),
+                tr("brush.picker.height.tooltip"));
+        addSlider(rotationLabel, rotationSlider, rotationValue, "-180°", tr("brush.picker.rotation.tooltip"));
+        heightValue.setText(tr("common.percent", peak));
         rotationValue.setText(rotation + "°");
         heightSlider.addChangeListener(event -> {
             int height = Math.round(heightSlider.getValue() / 10f) * 10;
-            heightValue.setText(height + "%");
+            heightValue.setText(tr("common.percent", height));
             if (height == peak)
                 return;
             peak = height;
@@ -191,17 +190,17 @@ final class BrushPicker extends GridPicker
 
     @Override
     protected String title() {
-        return "Choose a brush";
+        return tr("brush.picker.title");
     }
 
     @Override
     protected String hint() {
-        return "For this and WorldPainter's other brush tools · click to select, double-click or Choose to use · Esc closes";
+        return tr("brush.picker.hint");
     }
 
     @Override
     protected String nothingFound() {
-        return "No brush matches the search and folder";
+        return tr("brush.picker.nothing");
     }
 
     @Override
@@ -274,7 +273,7 @@ final class BrushPicker extends GridPicker
         if (picture == null) {
             g.setFont(FOLDER_FONT);
             g.setColor(muted());
-            String text = "loading";
+            String text = tr("brush.picker.loading");
             g.drawString(text, area.x + (area.width - g.getFontMetrics().stringWidth(text)) / 2,
                     area.y + area.height / 2);
             return;

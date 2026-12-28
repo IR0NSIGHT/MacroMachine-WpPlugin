@@ -1,6 +1,9 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import jakarta.annotation.Nullable;
+import org.ironsight.wpplugin.macromachine.Gui.SettingsButton;
 import org.ironsight.wpplugin.macromachine.threeDRendering.CubeArrayRenderer;
 import org.ironsight.wpplugin.macromachine.threeDRendering.CubeArrayRenderer.RenderOutcome;
 import org.ironsight.wpplugin.macromachine.threeDRendering.Export3DViewHelper;
@@ -35,13 +38,13 @@ public class PreviewOperation extends AbstractBrushOperation
     static final String ID = "org.demo.wpplugin.3D_preview_Operation";
 
     /** Human-readable short name of the operation. */
-    static final String NAME = "3D Preview";
+    static final String NAME = tr("preview.name");
 
     /**
      * Human-readable description of the operation. This is used e.g. in the tooltip
      * of the operation selection button.
      */
-    static final String DESCRIPTION = "Show terrain, height and waterheight in a 3d preview";
+    static final String DESCRIPTION = tr("preview.description");
 
     private TileChangedListener listener = new TileChangedListener(this);
     Set<Point> lastTileCoords;
@@ -64,7 +67,7 @@ public class PreviewOperation extends AbstractBrushOperation
 
     PreviewOperation(Function<Supplier<? extends WPObject>, CompletableFuture<RenderOutcome>> renderer,
             SelectionExporter exporter, Supplier<CompletableFuture<RenderOutcome>> opener) {
-        super(NAME, DESCRIPTION, ID);
+        super(NAME, DESCRIPTION, ID, "3dpreview");
         this.renderer = renderer;
         this.exporter = exporter;
         this.opener = opener;
@@ -72,7 +75,13 @@ public class PreviewOperation extends AbstractBrushOperation
         optionsPanel.setLayout(new BoxLayout(optionsPanel, BoxLayout.Y_AXIS));
         JLabel title = new JLabel(NAME);
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
-        optionsPanel.add(title);
+        JPanel heading = new JPanel(new BorderLayout());
+        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        heading.add(title, BorderLayout.CENTER);
+        heading.add(SettingsButton.create(title.getForeground(),
+                () -> JOptionPane.showMessageDialog(optionsPanel, tr("settings.restart"))), BorderLayout.EAST);
+        heading.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, heading.getPreferredSize().height));
+        optionsPanel.add(heading);
         JTextArea desc = new JTextArea(DESCRIPTION);
         desc.setEditable(false);
         desc.setWrapStyleWord(true);
@@ -80,20 +89,19 @@ public class PreviewOperation extends AbstractBrushOperation
         desc.setAlignmentX(Component.LEFT_ALIGNMENT);
         optionsPanel.add(desc);
         optionsPanel.add(Box.createVerticalStrut(8));
-        rerenderButton = new JButton("Rerender");
+        rerenderButton = new JButton(tr("preview.rerender"));
         rerenderButton.setEnabled(false);
         rerenderButton.setAlignmentX(Component.LEFT_ALIGNMENT);
         rerenderButton.addActionListener(this::rerenderLastSelection);
         optionsPanel.add(rerenderButton);
         optionsPanel.add(Box.createVerticalStrut(4));
-        statusLabel = new JLabel("Idle");
+        statusLabel = new JLabel(tr("preview.idle"));
         statusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         optionsPanel.add(statusLabel);
         optionsPanel.add(Box.createVerticalStrut(2));
         optionsPanel.add(Box.createVerticalStrut(4));
-        autoUpdateCheckbox = new JCheckBox("Auto Update");
-        autoUpdateCheckbox
-                .setToolTipText("Automatically update the 3d Preview, every time you edit the map. Can be slow.");
+        autoUpdateCheckbox = new JCheckBox(tr("preview.autoUpdate"));
+        autoUpdateCheckbox.setToolTipText(tr("preview.autoUpdate.tooltip"));
         autoUpdateCheckbox.setAlignmentX(Component.LEFT_ALIGNMENT);
         optionsPanel.add(autoUpdateCheckbox);
         optionsPanel.add(Box.createVerticalStrut(8));
@@ -117,7 +125,7 @@ public class PreviewOperation extends AbstractBrushOperation
     protected void activate() throws PropertyVetoException {
         super.activate();
         long request = ++latestRequest;
-        statusLabel.setText("Opening preview...");
+        statusLabel.setText(tr("preview.opening"));
         statusLabel.setToolTipText(null);
         try {
             opener.get()
@@ -139,7 +147,7 @@ public class PreviewOperation extends AbstractBrushOperation
             }
         }
         if (tiles.isEmpty()) {
-            statusLabel.setText("Idle");
+            statusLabel.setText(tr("preview.idle"));
             return;
         }
         requestRender(tiles, lastDim, useFullExport);
@@ -157,10 +165,10 @@ public class PreviewOperation extends AbstractBrushOperation
                 clonedTiles.add(tile.transform(CoordinateTransform.NOOP));
         }
         if (clonedTiles.isEmpty()) {
-            statusLabel.setText("Idle");
+            statusLabel.setText(tr("preview.idle"));
             return;
         }
-        statusLabel.setText("Preparing preview...");
+        statusLabel.setText(tr("preview.preparing"));
         statusLabel.setToolTipText(null);
         renderer.apply(() -> exporter.export(clonedTiles, referenceDimension, fullExport))
                 .whenComplete((outcome, error) -> SwingUtilities.invokeLater(() -> finishRender(request, error)));
@@ -169,7 +177,7 @@ public class PreviewOperation extends AbstractBrushOperation
     void finishRender(long request, Throwable error) {
         if (request != latestRequest)
             return;
-        statusLabel.setText(error == null ? "Idle" : "Preview failed");
+        statusLabel.setText(error == null ? tr("preview.idle") : tr("preview.failed"));
         if (error != null) {
             statusLabel.setToolTipText(error.getMessage());
             System.getLogger(PreviewOperation.class.getName())

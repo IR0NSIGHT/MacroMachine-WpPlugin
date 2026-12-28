@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.BorderLayout;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -8,34 +10,28 @@ import javax.swing.JEditorPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
+import org.ironsight.wpplugin.macromachine.i18n.Texts;
 
 public class RendererKeyBindingsPanel extends JPanel
 {
-    public static final String HELP_TITLE = "3D Preview";
-    public static final String HELP_EXPLANATION = """
-            Use the 3D Preview to inspect schematics and terrain as voxel cubes in a standalone window.
-            The preview hot-swaps data when a new selection is rendered and keeps the camera position.
-            Keys below control the 3D view once the window is open.
-            """;
-
     public static List<HelpItem> getHelpItems() {
         try {
             List<Binding> bindings = loadBindings();
             if (bindings.isEmpty()) {
-                return List.of(new HelpItem("No bindings", "No keybindings available"));
+                return List.of(new HelpItem("", tr("preview.key.none")));
             }
             List<HelpItem> items = new ArrayList<>(bindings.size());
             for (Binding b : bindings) {
                 String effect = b.description != null && !b.description.isBlank()
                         ? b.description
-                        : formatEnumName(b.enumName);
-                items.add(new HelpItem(b.keyName, effect));
+                        : actionName(b.enumName);
+                items.add(new HelpItem(keyName(b.keyName), effect));
             }
             return List.copyOf(items);
         } catch (ClassNotFoundException e) {
-            return List.of(new HelpItem("No CubeArray", "CubeArray dependency not found on classpath"));
+            return List.of(new HelpItem("", tr("preview.key.missing")));
         } catch (Exception e) {
-            return List.of(new HelpItem("Error", "Failed to load keybindings: " + e.getMessage()));
+            return List.of(new HelpItem("", tr("preview.key.failed", e.getMessage())));
         }
     }
 
@@ -60,33 +56,59 @@ public class RendererKeyBindingsPanel extends JPanel
                 .append("th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }")
                 .append("th { background-color: #f0f0f0; }")
                 .append("</style></head><body>");
-        sb.append("<h2>3D Renderer Keybindings</h2>");
-        sb.append("<table><tr><th>Action</th><th>Key</th></tr>");
+        sb.append("<h2>").append(tr("preview.key.title")).append("</h2>");
+        sb.append("<table><tr><th>")
+                .append(tr("preview.key.action"))
+                .append("</th><th>")
+                .append(tr("preview.key.key"))
+                .append("</th></tr>");
 
         try {
             List<Binding> bindings = loadBindings();
             if (bindings.isEmpty()) {
-                sb.append("<tr><td colspan='2'>No keybindings available</td></tr>");
+                sb.append(messageRow(tr("preview.key.none")));
             } else {
                 for (Binding b : bindings) {
-                    String actionLabel = formatEnumName(b.enumName);
+                    String actionLabel = actionName(b.enumName);
                     sb.append("<tr><td>")
                             .append(escapeHtml(actionLabel))
                             .append("</td><td>")
-                            .append(escapeHtml(b.keyName))
+                            .append(escapeHtml(keyName(b.keyName)))
                             .append("</td></tr>");
                 }
             }
         } catch (ClassNotFoundException e) {
-            sb.append("<tr><td colspan='2'>CubeArray dependency not found on classpath</td></tr>");
+            sb.append(messageRow(tr("preview.key.missing")));
         } catch (Exception e) {
-            sb.append("<tr><td colspan='2'>Failed to load keybindings: ")
-                    .append(escapeHtml(e.getMessage()))
-                    .append("</td></tr>");
+            sb.append(messageRow(tr("preview.key.failed", e.getMessage())));
         }
 
         sb.append("</table></body></html>");
         return sb.toString();
+    }
+
+    private static String messageRow(String message) {
+        return "<tr><td colspan='2'>" + escapeHtml(message) + "</td></tr>";
+    }
+
+    /**
+     * CubeArray names its actions in code only; ones we do not know stay English.
+     */
+    private static String actionName(String enumName) {
+        String position = "CAM_FIX_POS_";
+        if (enumName.startsWith(position))
+            return tr("preview.key.CAM_FIX_POS", enumName.substring(position.length()));
+        String key = "preview.key." + enumName;
+        return Texts.has(key) ? tr(key) : formatEnumName(enumName);
+    }
+
+    /** "Left Ctrl", "Numpad 3", "Q". */
+    private static String keyName(String name) {
+        String numpad = "Numpad ";
+        if (name.startsWith(numpad))
+            return tr("preview.input.Numpad", name.substring(numpad.length()));
+        String key = "preview.input." + name.replace(' ', '_');
+        return Texts.has(key) ? tr(key) : name;
     }
 
     private static String formatEnumName(String enumName) {
@@ -94,7 +116,7 @@ public class RendererKeyBindingsPanel extends JPanel
         return spaced.substring(0, 1).toUpperCase() + spaced.substring(1);
     }
 
-    private String escapeHtml(String text) {
+    private static String escapeHtml(String text) {
         if (text == null)
             return "";
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");

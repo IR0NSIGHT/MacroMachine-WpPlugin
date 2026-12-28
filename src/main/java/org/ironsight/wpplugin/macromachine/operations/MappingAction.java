@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import static org.ironsight.wpplugin.macromachine.operations.ProviderType.*;
 
 import java.util.*;
@@ -190,7 +192,7 @@ public class MappingAction implements SaveableAction
     }
 
     private String filterActionSummary() {
-        StringBuilder summary = new StringBuilder();
+        String summary;
         int block = 0;
         int pass = 0;
         for (int inputValue : input.getAllInputValues())
@@ -200,11 +202,11 @@ public class MappingAction implements SaveableAction
                 block++;
         int compareValue;
         if (pass < block) {
-            summary.append("Filter for ").append(input.getName());
+            summary = "macro.summary.filterFor";
             compareValue = ActionFilterIO.PASS_VALUE;
         } else {
             compareValue = ActionFilterIO.BLOCK_VALUE;
-            summary.append("Filter except ").append(input.getName());
+            summary = "macro.summary.filterExcept";
         }
         var valuesString = "";
         if (input.isDiscrete())
@@ -241,24 +243,23 @@ public class MappingAction implements SaveableAction
             }
             valuesString = String.join(", ", ranges);;
         }
-        summary.append(": ").append(valuesString);
-        return summary.toString();
+        return tr(summary, input.getName(), valuesString);
     }
 
     private String alwaysActionSummary() {
         switch (actionType) {
             case SET -> {
-                return "Set " + output.getName() + " to " + output.valueToString(map(input.getMinValue()));
+                return tr("macro.summary.set", output.getName(), output.valueToString(map(input.getMinValue())));
             }
             case LIMIT_TO -> {
-                return "Limit " + output.getName() + " to " + output.valueToString(map(input.getMinValue()));
+                return tr("macro.summary.limit", output.getName(), output.valueToString(map(input.getMinValue())));
             }
             case AT_LEAST -> {
-                return "Set " + output.getName() + " to at least " + output.valueToString(map(input.getMinValue()));
+                return tr("macro.summary.atLeast", output.getName(), output.valueToString(map(input.getMinValue())));
             }
             case INCREMENT, DECREMENT, MULTIPLY, DIVIDE -> {
-                return actionType.displayName + " " + output.getName() + " by "
-                        + output.valueToString(map(input.getMinValue()));
+                return tr("macro.summary.by." + actionType.name(), output.getName(),
+                        output.valueToString(map(input.getMinValue())));
             }
             default -> {
                 return "ERROR";

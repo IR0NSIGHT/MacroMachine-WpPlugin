@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
 
 import java.awt.*;
@@ -73,12 +74,12 @@ public class WaterDepthProvider implements IPositionValueSetter, IPositionValueG
 
     @Override
     public String getName() {
-        return "Water Depth";
+        return tr("io.waterDepth");
     }
 
     @Override
     public String getDescription() {
-        return "depth of water. if used as output, it only changes terrain height, not water level!";
+        return tr("io.waterDepth.description");
     }
 
     @Override
@@ -104,10 +105,10 @@ public class WaterDepthProvider implements IPositionValueSetter, IPositionValueG
     @Override
     public String valueToString(int value) {
         if (isIgnoreValue(value))
-            return "Skip";
+            return tr("io.skip");
         if (value == 0)
-            return "Land (0)";
-        return String.format("%d deep", value);
+            return tr("io.waterDepth.land");
+        return String.format(tr("io.waterDepth.value"), value);
     }
 
     @Override
