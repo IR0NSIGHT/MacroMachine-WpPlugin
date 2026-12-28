@@ -50,10 +50,7 @@ public class MacroContainer extends AbstractOperationContainer<Macro>
 
     @Override
     protected Macro getNewAction(UUID uuid) {
-        return new Macro(
-                "New Mapping Macro", "this macro is a collection of Mappings, each applied in order " + "to"
-                        + " the map to achieve " + "complex, reusable, one-click operations.",
-                new UUID[0], uuid, new boolean[0]);
+        return new Macro(tr("macro.new.name"), tr("macro.new.description"), new UUID[0], uuid, new boolean[0]);
     }
 
     @Override

@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import javax.swing.JOptionPane;
+import org.ironsight.wpplugin.macromachine.Gui.Dialogs;
 import org.pepsoft.util.ProgressReceiver;
 import org.pepsoft.util.swing.ProgressDialog;
 import org.pepsoft.util.swing.ProgressTask;
@@ -59,7 +60,7 @@ final class TrimBrushes
         if (found == null)
             return Set.of();
         if (found.trims.isEmpty()) {
-            JOptionPane.showMessageDialog(owner,
+            Dialogs.message(owner,
                     found.images == 0
                             ? tr("brush.trim.noBrushes", folder)
                             : tr("brush.trim.nothing", found.images) + failures(found.failed, "brush.trim.unreadable"),
@@ -71,7 +72,7 @@ final class TrimBrushes
         var trimmed = new HashSet<Path>(); // also what was done before the user cancelled
         Done done = task(owner, tr("brush.trim.trimming"),
                 progress -> trim(found.trims, folder, backup, trimmed, progress));
-        JOptionPane.showMessageDialog(owner,
+        Dialogs.message(owner,
                 tr(done == null ? "brush.trim.cancelled" : "brush.trim.done", trimmed.size(), found.images)
                         + (done == null ? "" : failures(done.failed, "brush.trim.unchanged"))
                         + (trimmed.isEmpty() ? "" : "\n" + tr("brush.trim.originals", backup)),

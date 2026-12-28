@@ -665,13 +665,13 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     }
 
     /**
-     * Width and height of the brush as it is shown, along its own sides, as "1.000
+     * Width and height of the brush as it is shown, along its own sides, as "1,000
      * × 640 m". A block is a metre.
      */
     public final String sizeText() {
         PlacedBrush.Node node = shownNode(0, 0);
         double size = 2 * node.radius() + 1;
-        return String.format(Locale.GERMANY, "%,d × %,d m", Math.round(size * Math.abs(node.scaleX())),
+        return number("%,d × %,d m", Math.round(size * Math.abs(node.scaleX())),
                 Math.round(size * Math.abs(node.scaleY())));
     }
 

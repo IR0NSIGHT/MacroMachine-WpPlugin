@@ -21,6 +21,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
+import org.ironsight.wpplugin.macromachine.Gui.Dialogs;
 import org.pepsoft.worldpainter.ColourScheme;
 import org.pepsoft.worldpainter.Configuration;
 import org.pepsoft.worldpainter.DefaultPlugin;
@@ -87,9 +88,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
 
     @Override
     public CityLayer createLayer() {
-        CityLayer cityLayer = new CityLayer("My City Layer",
-                "Custom (e.g. bo2, bo3, nbt, schem and/or schematic) objects");
-        return cityLayer;
+        return new CityLayer(tr("cityLayer.new.name"), tr("cityLayer.new.description"));
     }
 
     @Override
@@ -304,7 +303,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
     }
 
     private JFileChooser createFileChooser() {
-        JFileChooser fileChooser = new JFileChooser();
+        JFileChooser fileChooser = Dialogs.fileChooser();
 
         String lastDir = prefs.get(LAST_DIR_KEY, null);
         File rememberedDir = lastDir == null ? null : new File(lastDir);
@@ -383,12 +382,12 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
             settingsChanged();
         } catch (IllegalArgumentException e) {
             logger.error("IllegalArgumentException while trying to load custom object " + selectedFile, e);
-            JOptionPane.showMessageDialog(this, tr("cityLayer.illegalArgument", e.getMessage(), selectedFile.getName()),
+            Dialogs.message(this, tr("cityLayer.illegalArgument", e.getMessage(), selectedFile.getName()),
                     tr("cityLayer.illegalArgument.title"), JOptionPane.ERROR_MESSAGE);
         } catch (IOException e) {
             logger.error("I/O error while trying to load custom object " + selectedFile, e);
-            JOptionPane.showMessageDialog(this, tr("cityLayer.ioError", selectedFile.getName()),
-                    tr("cityLayer.ioError.title"), JOptionPane.ERROR_MESSAGE);
+            Dialogs.message(this, tr("cityLayer.ioError", selectedFile.getName()), tr("cityLayer.ioError.title"),
+                    JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -410,11 +409,11 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
             listModel.addElement(object);
         } catch (IllegalArgumentException e) {
             logger.error("IllegalArgumentException while trying to load custom object " + file, e);
-            JOptionPane.showMessageDialog(this, tr("cityLayer.illegalArgument", e.getMessage(), file.getName()),
+            Dialogs.message(this, tr("cityLayer.illegalArgument", e.getMessage(), file.getName()),
                     tr("cityLayer.illegalArgument.title"), JOptionPane.ERROR_MESSAGE);
         } catch (IOException e) {
             logger.error("I/O error while trying to load custom object " + file, e);
-            JOptionPane.showMessageDialog(this, tr("cityLayer.ioError", file.getName()), tr("cityLayer.ioError.title"),
+            Dialogs.message(this, tr("cityLayer.ioError", file.getName()), tr("cityLayer.ioError.title"),
                     JOptionPane.ERROR_MESSAGE);
         }
     }
@@ -428,8 +427,8 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
         CustomObjectManager.UniversalFileFilter fileFilter = CustomObjectManager.getInstance().getFileFilter();
         File[] files = folder == null ? null : folder.listFiles((FilenameFilter) fileFilter);
         if (files == null) {
-            JOptionPane.showMessageDialog(this, tr("cityLayer.folderUnreadable"),
-                    tr("cityLayer.folderUnreadable.title"), JOptionPane.ERROR_MESSAGE);
+            Dialogs.message(this, tr("cityLayer.folderUnreadable"), tr("cityLayer.folderUnreadable.title"),
+                    JOptionPane.ERROR_MESSAGE);
             return;
         }
 
@@ -480,7 +479,7 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
                 message.append(tr("cityLayer.batch.missing")).append(missing);
             if (errors.length() > 0)
                 message.append(tr("cityLayer.batch.errors")).append(errors);
-            JOptionPane.showMessageDialog(this, message, tr("cityLayer.batch.title"),
+            Dialogs.message(this, message, tr("cityLayer.batch.title"),
                     replaced == 0 ? JOptionPane.ERROR_MESSAGE : JOptionPane.WARNING_MESSAGE);
         } else {
             showInfo(this, tr("cityLayer.batch.done", replaced), tr("common.success"));
@@ -616,14 +615,14 @@ public class CityLayerEditor extends AbstractLayerEditor<CityLayer> implements L
                 message.append(tr("cityLayer.reload.errors"));
                 message.append(errors);
             }
-            JOptionPane.showMessageDialog(this, message, tr("cityLayer.reload.title"), JOptionPane.ERROR_MESSAGE);
+            Dialogs.message(this, message, tr("cityLayer.reload.title"), JOptionPane.ERROR_MESSAGE);
         } else {
             showInfo(this, tr("cityLayer.reload.done", indices.length), tr("common.success"));
         }
     }
 
     private void editObjects() {
-        JOptionPane.showMessageDialog(this, // parent component (can be null)
+        Dialogs.message(this, // parent component (can be null)
                 tr("cityLayer.edit.warning"), // message
                 tr("common.warning"), // title of popup
                 JOptionPane.WARNING_MESSAGE // icon type

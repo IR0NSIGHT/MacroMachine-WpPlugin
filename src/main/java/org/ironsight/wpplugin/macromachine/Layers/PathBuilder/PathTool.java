@@ -4217,7 +4217,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         }
 
         {
-            onlyDownCheckbox = new JCheckBox("onlyDownCheckbox");
+            onlyDownCheckbox = new JCheckBox();
             onlyDownCheckbox.setToolTipText(tr("pathTool.settings.downhill.tooltip"));
             onlyDownCheckbox.addActionListener(l -> {
                 this.onlyDown = onlyDownCheckbox.isSelected();

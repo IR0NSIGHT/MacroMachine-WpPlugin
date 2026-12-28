@@ -12,7 +12,11 @@ import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.RoundRectangle2D;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.ParseException;
 import java.util.Arrays;
+import java.util.Locale;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonModel;
@@ -26,6 +30,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.plaf.basic.BasicCheckBoxMenuItemUI;
@@ -34,7 +39,10 @@ import javax.swing.plaf.basic.BasicPopupMenuSeparatorUI;
 import javax.swing.plaf.basic.BasicRadioButtonMenuItemUI;
 import javax.swing.plaf.basic.BasicSliderUI;
 import javax.swing.plaf.basic.BasicSpinnerUI;
+import javax.swing.text.DefaultFormatterFactory;
+import javax.swing.text.NumberFormatter;
 import org.ironsight.wpplugin.macromachine.i18n.Fonts;
+import org.ironsight.wpplugin.macromachine.i18n.Texts;
 
 /**
  * Look of the map tool overlays, after the MacroMachine website: charcoal
@@ -409,8 +417,40 @@ public final class OverlayStyle
         item.setBorder(new EmptyBorder(6, 10, 6, 14));
     }
 
+    /**
+     * A field that shows the decimal separator of the language and reads both a
+     * point and a comma as one. Swing's own takes "4,5" for 45.
+     */
+    private static void readDecimals(JSpinner spinner, SpinnerNumberModel model) {
+        char separator = Texts.decimalSeparator();
+        var symbols = new DecimalFormatSymbols(Locale.ROOT); // its minus is the one on the keyboard
+        symbols.setDecimalSeparator(separator);
+        var formatter = new NumberFormatter(new DecimalFormat("0.###", symbols)) {
+            @Override
+            public Object stringToValue(String text) throws ParseException {
+                return super.stringToValue(text.replace('.', separator).replace(',', separator));
+            }
+
+            @Override
+            public Comparable<?> getMinimum() {
+                return model.getMinimum();
+            }
+
+            @Override
+            public Comparable<?> getMaximum() {
+                return model.getMaximum();
+            }
+        };
+        formatter.setValueClass(model.getValue().getClass());
+        var editor = new JSpinner.NumberEditor(spinner);
+        editor.getTextField().setFormatterFactory(new DefaultFormatterFactory(formatter));
+        spinner.setEditor(editor);
+    }
+
     /** Spinner in a surface: dark field, light text, quiet arrows. */
     public static JSpinner spinner(JSpinner spinner) {
+        if (spinner.getModel() instanceof SpinnerNumberModel model)
+            readDecimals(spinner, model);
         spinner.setUI(new BasicSpinnerUI() {
             @Override
             protected Component createNextButton() {

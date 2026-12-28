@@ -570,7 +570,7 @@ public class MacroTreePanel extends JPanel
     }
 
     private void onExportMacroPressed() {
-        JFileChooser fileChooser = new JFileChooser();
+        JFileChooser fileChooser = Dialogs.fileChooser();
         fileChooser.setDialogTitle(tr("macro.tree.chooseFolder"));
         fileChooser.setCurrentDirectory(new File(MacroMachineWindow.getDialog().getLastDirectoryPicked()));
         fileChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY); // Only allow directory selection
@@ -594,7 +594,7 @@ public class MacroTreePanel extends JPanel
     }
 
     private void onImportMacroPressed() {
-        JFileChooser fileChooser = new JFileChooser();
+        JFileChooser fileChooser = Dialogs.fileChooser();
         fileChooser.setDialogTitle(tr("macro.tree.chooseFile"));
         fileChooser.setCurrentDirectory(new File(MacroMachineWindow.getDialog().getLastDirectoryPicked()));
         fileChooser.setFileFilter(new FileNameExtensionFilter(tr("macro.tree.fileFilter"), "macro"));

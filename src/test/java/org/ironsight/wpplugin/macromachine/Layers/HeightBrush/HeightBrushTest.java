@@ -1193,7 +1193,7 @@ class HeightBrushTest
         mouse(MouseEvent.MOUSE_RELEASED, at.x + 45, at.y);
         press(KeyEvent.VK_ESCAPE);
         SwingUtilities.invokeAndWait(() -> brush.setRadius(500));
-        assertEquals("1.001 × 1.001 m", brush.sizeText(), "of the one a click places");
+        assertEquals("1,001 × 1,001 m", brush.sizeText(), "of the one a click places");
     }
 
     @Test

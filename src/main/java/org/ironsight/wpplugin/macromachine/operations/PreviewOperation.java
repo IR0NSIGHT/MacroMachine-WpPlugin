@@ -3,6 +3,7 @@ package org.ironsight.wpplugin.macromachine.operations;
 import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 
 import jakarta.annotation.Nullable;
+import org.ironsight.wpplugin.macromachine.Gui.Dialogs;
 import org.ironsight.wpplugin.macromachine.Gui.SettingsButton;
 import org.ironsight.wpplugin.macromachine.threeDRendering.CubeArrayRenderer;
 import org.ironsight.wpplugin.macromachine.threeDRendering.CubeArrayRenderer.RenderOutcome;
@@ -78,8 +79,8 @@ public class PreviewOperation extends AbstractBrushOperation
         JPanel heading = new JPanel(new BorderLayout());
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
         heading.add(title, BorderLayout.CENTER);
-        heading.add(SettingsButton.create(title.getForeground(),
-                () -> JOptionPane.showMessageDialog(optionsPanel, tr("settings.restart"))), BorderLayout.EAST);
+        heading.add(SettingsButton.create(title.getForeground(), () -> Dialogs.message(optionsPanel,
+                tr("settings.restart"), tr("settings.language"), JOptionPane.INFORMATION_MESSAGE)), BorderLayout.EAST);
         heading.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, heading.getPreferredSize().height));
         optionsPanel.add(heading);
         JTextArea desc = new JTextArea(DESCRIPTION);
@@ -201,8 +202,7 @@ public class PreviewOperation extends AbstractBrushOperation
 
     // HIGHLIGHT AREA
     public static final Layer annotationLayer = new AnnotationLayer("macroMachine_3dpreview_annotationlayer",
-            "3d " + "Preview", "Shows " + "what the 3d preview is currently " + "rendering", Layer.DataSize.BIT, false,
-            65, '\0');
+            "3d Preview", tr("layer.preview.description"), Layer.DataSize.BIT, false, 65, '\0');
 
     /**
      * Perform the operation. For single shot operations this is invoked once per

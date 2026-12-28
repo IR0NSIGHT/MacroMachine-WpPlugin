@@ -11,7 +11,8 @@ import org.pepsoft.worldpainter.Dimension;
 
 public class BlockFacingDirectionIO implements IPositionValueGetter
 {
-    private final String[] directionNames = new String[]{"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    /** From north, clockwise. */
+    private static final String[] DIRECTION_NAMES = tr("io.direction.points").split(" ");
 
     /**
      * Calculates the slope's facing direction (0-360 degrees) at (x, y).
@@ -131,7 +132,7 @@ public class BlockFacingDirectionIO implements IPositionValueGetter
         int point = Math.round(value / 45f) % 8;
         assert point >= 0;
         assert point < 8;
-        return value + "° " + directionNames[point];
+        return value + "° " + DIRECTION_NAMES[point];
     }
 
     @Override

@@ -121,7 +121,7 @@ public class RangeTableEditor extends LayerMappingPanel
         return tr("macro.explain.between", inputStart.mappingValue.getName(),
                 inputStart.mappingValue.valueToString(inputStart.numericValue),
                 inputStart.mappingValue.valueToString(inputEnd.numericValue),
-                nothing ? tr("macro.explain.nothing") : actionType.getExplanationFor(output) + ".");
+                nothing ? tr("macro.explain.nothing") : actionType.getExplanationFor(output) + tr("macro.explain.end"));
     }
 
     private String getToolTipForRow(int row) {

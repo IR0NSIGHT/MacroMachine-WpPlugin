@@ -77,7 +77,7 @@ public class MappingTextTable extends JPanel
                 && setter.isIgnoreValue(output.numericValue);
         return tr("macro.explain.where", input.mappingValue.getName(),
                 input.mappingValue.valueToString(input.numericValue),
-                nothing ? tr("macro.explain.nothing") : actionType.getExplanationFor(output) + ".");
+                nothing ? tr("macro.explain.nothing") : actionType.getExplanationFor(output) + tr("macro.explain.end"));
     }
 
     public MappingTextTable(MappingActionValueTableModel model, BlockingSelectionModel selectionModel) {

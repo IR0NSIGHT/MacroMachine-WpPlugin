@@ -149,7 +149,7 @@ public class MappingAction implements SaveableAction
 
     public static MappingAction getNewEmptyAction(UUID id) {
         return new MappingAction(new TerrainHeightIO(-64, 319), new AnnotationSetter(), new MappingPoint[0],
-                ActionType.SET, "create new action", "new description", id);
+                ActionType.SET, tr("macro.action.new.name"), tr("macro.action.new.description"), id);
     }
 
     public static MappingAction getNewEmptyAction() {
@@ -273,7 +273,7 @@ public class MappingAction implements SaveableAction
         } else if (input.getProviderType().equals(ALWAYS)) {
             return alwaysActionSummary();
         } else {
-            return input.getName() + " " + actionType.displayName + " " + output.getName();
+            return tr("macro.summary.from." + actionType.name(), input.getName(), output.getName());
         }
     }
 

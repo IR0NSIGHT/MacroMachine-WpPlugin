@@ -157,7 +157,7 @@ public class BreakpointButtonPanel extends JPanel implements DebugUserInterface
     @Override
     public void OnReachedBreakpoint(int idx) {
         SwingUtilities.invokeLater(() -> {
-            stepperButton.setToolTipText(tr("macro.continueWith", breakpoints.get(idx)));
+            stepperButton.setToolTipText(tr("macro.continueWith", breakpoints.get(idx).getName()));
             stepperButton.setEnabled(true);
             globalProgressBar.setValue(idx);
         });

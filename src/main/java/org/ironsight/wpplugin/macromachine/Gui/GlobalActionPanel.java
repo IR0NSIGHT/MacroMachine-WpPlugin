@@ -91,7 +91,7 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
         MappingActionContainer layers = MappingActionContainer.getInstance();
 
         ContainerIO.importFile(layers, macros, saveFile, new ImportExportPolicy(),
-                s -> ErrorPopUpString("Can not load from savefile:\n" + saveFile.getPath() + "\n" + s), ioProvider);
+                s -> ErrorPopUpString(tr("macro.error.load", saveFile.getPath(), s)), ioProvider);
 
         SaveAllWorker fileWriter = new SaveAllWorker(MacroContainer.getInstance(), MappingActionContainer.getInstance(),
                 saveFile);
@@ -137,7 +137,7 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
 
     public static void ErrorPopUpString(String message) {
         logMessage(message);
-        JOptionPane.showMessageDialog(null, message, tr("common.error"),
+        Dialogs.message(null, message, tr("common.error"),
                 // Title of the dialog
                 JOptionPane.ERROR_MESSAGE
         // Type of message (error icon)
@@ -150,7 +150,7 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
         ex.printStackTrace(pw);
         String message = sw.toString();
         logMessage(message);
-        JOptionPane.showMessageDialog(null, message, tr("common.error"),
+        Dialogs.message(null, message, tr("common.error"),
                 // Title of the dialog
                 JOptionPane.ERROR_MESSAGE
         // Type of message (error icon)
@@ -306,8 +306,8 @@ public class GlobalActionPanel extends JPanel implements ISelectItemCallback
         JPanel top = new JPanel(new BorderLayout());
         top.add(topButtons, BorderLayout.CENTER);
         JPanel settings = new JPanel(new FlowLayout());
-        settings.add(SettingsButton.create(new JLabel().getForeground(),
-                () -> JOptionPane.showMessageDialog(this, tr("settings.restart"))));
+        settings.add(SettingsButton.create(new JLabel().getForeground(), () -> Dialogs.message(this,
+                tr("settings.restart"), tr("settings.language"), JOptionPane.INFORMATION_MESSAGE)));
         top.add(settings, BorderLayout.EAST);
         this.add(top, BorderLayout.NORTH);
 

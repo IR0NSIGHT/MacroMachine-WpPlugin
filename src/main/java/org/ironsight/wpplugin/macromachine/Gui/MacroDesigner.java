@@ -70,87 +70,73 @@ public class MacroDesigner extends JPanel
         items.add(MappingAction.getNewEmptyAction());
         items.add(new MappingAction(new AlwaysIO(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.PASS_VALUE)}, ActionType.SET, "Filter: Reset",
-                "Default filter: allow all blocks", null));
+                tr("macro.default.allowAll"), null));
         items.add(new MappingAction(new WaterDepthProvider(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.BLOCK_VALUE),
                         new MappingPoint(1, ActionFilterIO.PASS_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Only On Water",
-                "Default filter: block all blocks that are not below waterlevel", null));
+                ActionType.LIMIT_TO, "Filter: Only On Water", tr("macro.default.onWater"), null));
         items.add(new MappingAction(new WaterDepthProvider(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.PASS_VALUE),
                         new MappingPoint(1, ActionFilterIO.BLOCK_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Only On Land",
-                "Default filter: block all blocks that are not above waterlevel", null));
+                ActionType.LIMIT_TO, "Filter: Only On Land", tr("macro.default.onLand"), null));
         items.add(new MappingAction(new TerrainHeightIO(-64, 319), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(73, ActionFilterIO.PASS_VALUE),
                         new MappingPoint(319, ActionFilterIO.BLOCK_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Below height",
-                "Default filter: block all blocks that are above this level", null));
+                ActionType.LIMIT_TO, "Filter: Below height", tr("macro.default.belowHeight"), null));
         items.add(new MappingAction(new TerrainHeightIO(-64, 319), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(73, ActionFilterIO.BLOCK_VALUE),
                         new MappingPoint(319, ActionFilterIO.PASS_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Above height", "Default filter: block all blocks that below this level",
-                null));
+                ActionType.LIMIT_TO, "Filter: Above height", tr("macro.default.aboveHeight"), null));
         items.add(new MappingAction(new SlopeProvider(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(45, ActionFilterIO.BLOCK_VALUE),
                         new MappingPoint(90, ActionFilterIO.PASS_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Above degrees",
-                "Default filter: block all blocks that are flatter than this angle", null));
+                ActionType.LIMIT_TO, "Filter: Above degrees", tr("macro.default.aboveDegrees"), null));
         items.add(new MappingAction(new SlopeProvider(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(45, ActionFilterIO.PASS_VALUE),
                         new MappingPoint(90, ActionFilterIO.BLOCK_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Below degrees",
-                "Default filter: block all blocks that are steeper than this angle", null));
+                ActionType.LIMIT_TO, "Filter: Below degrees", tr("macro.default.belowDegrees"), null));
         MappingPoint[] allBiomesBlocked = getAllPointsForDiscreteIO(new VanillaBiomeProvider(),
                 ActionFilterIO.BLOCK_VALUE);
         allBiomesBlocked[1] = new MappingPoint(1 /* plains */, ActionFilterIO.PASS_VALUE);
         items.add(new MappingAction(new VanillaBiomeProvider(), ActionFilterIO.instance, allBiomesBlocked,
-                ActionType.LIMIT_TO, "Filter: Only on biome",
-                "Default filter: block all blocks that are not this biome type", null));
+                ActionType.LIMIT_TO, "Filter: Only on biome", tr("macro.default.onlyBiome"), null));
         MappingPoint[] allBiomesPass = getAllPointsForDiscreteIO(new VanillaBiomeProvider(), ActionFilterIO.PASS_VALUE);
         allBiomesBlocked[1] = new MappingPoint(1 /* plains */, ActionFilterIO.BLOCK_VALUE);
         items.add(new MappingAction(new VanillaBiomeProvider(), ActionFilterIO.instance, allBiomesPass,
-                ActionType.LIMIT_TO, "Filter: Except on biome",
-                "Default filter: block all blocks that are this biome type", null));
+                ActionType.LIMIT_TO, "Filter: Except on biome", tr("macro.default.exceptBiome"), null));
         {
             MappingPoint[] allTerrainsPass = getAllPointsForDiscreteIO(new TerrainProvider(),
                     ActionFilterIO.BLOCK_VALUE);
             allTerrainsPass[0] = new MappingPoint(0 /* grass */, ActionFilterIO.PASS_VALUE);
             items.add(new MappingAction(new TerrainProvider(), ActionFilterIO.instance, allTerrainsPass,
-                    ActionType.LIMIT_TO, "Filter: Only on terrain",
-                    "Default filter: block all blocks that are this terrain type", null));
+                    ActionType.LIMIT_TO, "Filter: Only on terrain", tr("macro.default.onlyTerrain"), null));
         }
         {
             MappingPoint[] allTerrains = getAllPointsForDiscreteIO(new TerrainProvider(), ActionFilterIO.PASS_VALUE);
             allTerrains[0] = new MappingPoint(0 /* grass */, ActionFilterIO.BLOCK_VALUE);
             items.add(new MappingAction(new TerrainProvider(), ActionFilterIO.instance, allTerrains,
-                    ActionType.LIMIT_TO, "Filter: Except on terrain",
-                    "Default filter: block all blocks that are not this terrain type", null));
+                    ActionType.LIMIT_TO, "Filter: Except on terrain", tr("macro.default.exceptTerrain"), null));
         }
         items.add(new MappingAction(new SelectionIO(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.BLOCK_VALUE),
                         new MappingPoint(1, ActionFilterIO.PASS_VALUE),},
-                ActionType.LIMIT_TO, "Filter: Inside Selection",
-                "Default filter: block all blocks that are not in selection.", null));
+                ActionType.LIMIT_TO, "Filter: Inside Selection", tr("macro.default.insideSelection"), null));
 
         items.add(new MappingAction(new SelectionIO(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.PASS_VALUE),
                         new MappingPoint(1, ActionFilterIO.BLOCK_VALUE),},
-                ActionType.LIMIT_TO, "Filter: Outside Selection",
-                "Default filter: block all blocks that are  in selection.", null));
+                ActionType.LIMIT_TO, "Filter: Outside Selection", tr("macro.default.outsideSelection"), null));
         items.add(new MappingAction(new AlwaysIO(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.PASS_VALUE),}, ActionType.SET,
-                "Filter: Reset, allow all", "Default filter: block nothing.", null));
+                "Filter: Reset, allow all", tr("macro.default.allowAll"), null));
 
         MappingPoint[] allAnnotationsBlock = getAllPointsForDiscreteIO(new AnnotationSetter(),
                 ActionFilterIO.BLOCK_VALUE);
         allAnnotationsBlock[9] = new MappingPoint(9 /* cyan */, ActionFilterIO.PASS_VALUE);
         items.add(new MappingAction(new AnnotationSetter(), ActionFilterIO.instance, allAnnotationsBlock,
-                ActionType.LIMIT_TO, "Filter: Only On Annotations Cyan",
-                "Default filter: block all blocks that are not cyan annotated.", null));
+                ActionType.LIMIT_TO, "Filter: Only On Annotations Cyan", tr("macro.default.onlyCyan"), null));
         items.add(new MappingAction(new AlwaysIO(), new TerrainProvider(), new MappingPoint[]{new MappingPoint(0, 0)},
-                ActionType.SET, "Apply: Grass", "Default action: apply grass to all blocks that have passed the filter",
-                null));
+                ActionType.SET, "Apply: Grass", tr("macro.default.grass"), null));
         return items;
     }
 
@@ -265,8 +251,7 @@ public class MacroDesigner extends JPanel
 
     private void onMoveToNestedMacro(int[] selectedRows) {
         // ask user for macro name
-        String input = JOptionPane.showInputDialog(null, tr("macro.new.prompt"), tr("macro.new.title"),
-                JOptionPane.PLAIN_MESSAGE);
+        String input = Dialogs.input(null, tr("macro.new.prompt"), tr("macro.new.title"));
 
         if (input == null) {
             return;
