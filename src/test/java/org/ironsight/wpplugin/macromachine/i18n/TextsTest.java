@@ -16,6 +16,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 class TextsTest
 {
@@ -44,7 +46,12 @@ class TextsTest
         }
     }
 
+    /**
+     * {@link Fonts} names fonts that come with Windows; the CI's Linux has none for
+     * Chinese or Hindi.
+     */
     @Test
+    @EnabledOnOs(OS.WINDOWS)
     void everyLanguageHasAFont() {
         for (Locale language : TRANSLATED) {
             var texts = Texts.bundle(language);
