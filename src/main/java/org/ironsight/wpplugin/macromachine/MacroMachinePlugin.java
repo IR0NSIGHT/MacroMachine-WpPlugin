@@ -20,6 +20,7 @@ import org.pepsoft.worldpainter.WorldPainterView;
 import org.pepsoft.worldpainter.layers.CustomLayer;
 import org.pepsoft.worldpainter.layers.Layer;
 import org.pepsoft.worldpainter.layers.LayerEditor;
+import org.ironsight.wpplugin.macromachine.i18n.Fonts;
 import org.pepsoft.worldpainter.operations.Operation;
 import org.pepsoft.worldpainter.plugins.*;
 
@@ -104,6 +105,7 @@ public class MacroMachinePlugin extends AbstractPlugin
     @Override
     public List<Operation> getOperations() {
         if (OPERATIONS == null) {
+            Fonts.install(); // before WorldPainter shows the tools' tooltips
             OPERATIONS = new ArrayList<>();
             OPERATIONS.add(new MacroDialogOperation());
             OPERATIONS.add(new PreviewOperation());

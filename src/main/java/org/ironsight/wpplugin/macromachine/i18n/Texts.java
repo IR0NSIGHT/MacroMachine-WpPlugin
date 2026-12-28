@@ -18,12 +18,29 @@ public final class Texts
     /** What the user can choose; a new language needs an entry here. */
     public enum Language {
         /** The operating system's language, or English if there are no texts for it. */
-        AUTO(null), ENGLISH(Locale.ENGLISH), GERMAN(Locale.GERMAN);
+        AUTO(null, null), ENGLISH("en", "English"), GERMAN("de", "Deutsch"), SPANISH("es", "Español"), FRENCH("fr",
+                "Français"), PORTUGUESE("pt", "Português (Brasil)"), ITALIAN("it", "Italiano"), POLISH("pl",
+                        "Polski"), RUSSIAN("ru", "Русский"), CHINESE("zh",
+                                "简体中文"), JAPANESE("ja", "日本語"), KOREAN("ko", "한국어"), HINDI("hi", "हिन्दी"),
+        /** With the digits of the keyboard and of WorldPainter. */
+        ARABIC("ar-u-nu-latn", "العربية");
 
-        private final Locale locale;
+        final Locale locale;
+        private final String title;
 
-        Language(Locale locale) {
-            this.locale = locale;
+        Language(String code, String title) {
+            this.locale = code == null ? null : Locale.forLanguageTag(code);
+            this.title = title;
+        }
+
+        /** Null for {@link #AUTO}. */
+        public Locale locale() {
+            return locale;
+        }
+
+        /** Its own name, the same in every language. */
+        public String title() {
+            return this == AUTO ? tr("settings.language.AUTO") : title;
         }
     }
 
@@ -47,7 +64,7 @@ public final class Texts
         for (Language language : Language.values())
             if (language.locale != null && language.locale.getLanguage().equals(code))
                 return language.locale;
-        return Locale.ENGLISH;
+        return Language.ENGLISH.locale;
     }
 
     static ResourceBundle bundle(Locale language) {

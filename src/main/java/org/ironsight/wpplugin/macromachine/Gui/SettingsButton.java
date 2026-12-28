@@ -3,6 +3,7 @@ package org.ironsight.wpplugin.macromachine.Gui;
 import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 
 import java.awt.Color;
+import java.awt.Font;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -10,6 +11,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.border.EmptyBorder;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.LucideIcons;
+import org.ironsight.wpplugin.macromachine.i18n.Fonts;
 import org.ironsight.wpplugin.macromachine.i18n.Texts;
 
 /**
@@ -33,7 +35,7 @@ public final class SettingsButton
         button.setToolTipText(tr("settings.tooltip"));
         button.setFocusable(false);
         button.addActionListener(event -> {
-            var menu = OverlayStyle.popup(menu(languageChanged));
+            var menu = menu(languageChanged);
             menu.show(button, button.getWidth() - menu.getPreferredSize().width, button.getHeight());
         });
         return button;
@@ -46,7 +48,16 @@ public final class SettingsButton
         menu.add(heading);
         var group = new ButtonGroup();
         for (Texts.Language language : Texts.Language.values()) {
-            var item = new JRadioButtonMenuItem(tr("settings.language." + language.name()), language == Texts.choice());
+            var item = new JRadioButtonMenuItem(language.title(), language == Texts.choice()) {
+                /** Each language in its own letters. */
+                @Override
+                public void setFont(Font font) {
+                    super.setFont(font == null || language.locale() == null
+                            ? font
+                            : Fonts.showing(language.title(), language.locale(), font.getFamily(), font.getStyle(),
+                                    font.getSize()));
+                }
+            };
             item.setName(NAME + ".Language." + language.name());
             item.addActionListener(event -> {
                 Texts.choose(language);
@@ -55,6 +66,6 @@ public final class SettingsButton
             group.add(item);
             menu.add(item);
         }
-        return menu;
+        return OverlayStyle.popup(menu);
     }
 }

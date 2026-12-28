@@ -4,6 +4,7 @@ import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.EditActions.MappingActionValueTableModel.INPUT_COLUMN_IDX;
 import static org.ironsight.wpplugin.macromachine.Gui.EditActions.MappingActionValueTableModel.OUTPUT_COLUMN_IDX;
 
+import org.ironsight.wpplugin.macromachine.i18n.Fonts;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
@@ -302,7 +303,7 @@ public class MappingTextTable extends JPanel
         numberTable.setRowSorter(sorter);
         setRowFilter(isFilterHideAutomaticValues);
 
-        Font font = new Font("Arial", Font.PLAIN, 24);
+        Font font = Fonts.of("Arial", Font.PLAIN, 24);
         numberTable.setFont(font);
         MappingPointCellRenderer cellRenderer = new MappingPointCellRenderer();
         numberTable.setDefaultRenderer(MappingPointValue.class, cellRenderer);

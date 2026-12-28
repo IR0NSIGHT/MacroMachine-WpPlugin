@@ -12,17 +12,18 @@ import org.ironsight.wpplugin.macromachine.operations.MappingPoint;
 import org.ironsight.wpplugin.macromachine.operations.ProviderType;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.ActionFilterIO;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.IPositionValueGetter;
+import org.ironsight.wpplugin.macromachine.i18n.Fonts;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.IPositionValueSetter;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.InputOutputProvider;
 
 public class LayerMappingTopPanel extends LayerMappingPanel
 {
     private static final String defaultFont = "Segoe UI Emoji";
-    public static final Font header1Font = new Font(defaultFont, Font.PLAIN, 14);
-    public static final Font header2Font = new Font(defaultFont, Font.PLAIN, 14);
-    public static final Font macroFont = new Font(defaultFont, Font.PLAIN, 14);
-    public static final Font actionFont = new Font(defaultFont, Font.PLAIN, 14);
-    public static final Font ioFont = new Font(defaultFont, Font.PLAIN, 14);
+    public static final Font header1Font = Fonts.of(defaultFont, Font.PLAIN, 14);
+    public static final Font header2Font = Fonts.of(defaultFont, Font.PLAIN, 14);
+    public static final Font macroFont = Fonts.of(defaultFont, Font.PLAIN, 14);
+    public static final Font actionFont = Fonts.of(defaultFont, Font.PLAIN, 14);
+    public static final Font ioFont = Fonts.of(defaultFont, Font.PLAIN, 14);
 
     boolean isInit;
     private JTextField description;

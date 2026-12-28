@@ -8,6 +8,7 @@ import java.util.List;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.text.DefaultCaret;
+import org.ironsight.wpplugin.macromachine.i18n.Texts;
 
 public class HelpDialog extends JDialog
 {
@@ -69,6 +70,8 @@ public class HelpDialog extends JDialog
         add(buttonPanel, BorderLayout.SOUTH);
         getRootPane().setDefaultButton(closeButton);
 
+        // whole sentences: Arabic ones with English words need their own direction
+        applyComponentOrientation(ComponentOrientation.getOrientation(Texts.language()));
         setSize(structuredHelp ? new Dimension(620, 500) : new Dimension(500, 360));
         setLocationRelativeTo(owner);
     }

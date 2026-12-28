@@ -34,6 +34,7 @@ import javax.swing.plaf.basic.BasicPopupMenuSeparatorUI;
 import javax.swing.plaf.basic.BasicRadioButtonMenuItemUI;
 import javax.swing.plaf.basic.BasicSliderUI;
 import javax.swing.plaf.basic.BasicSpinnerUI;
+import org.ironsight.wpplugin.macromachine.i18n.Fonts;
 
 /**
  * Look of the map tool overlays, after the MacroMachine website: charcoal
@@ -121,7 +122,7 @@ public final class OverlayStyle
             String family = installed.contains("Inter")
                     ? "Inter"
                     : installed.contains("Segoe UI") ? "Segoe UI" : Font.DIALOG;
-            baseFont = new Font(family, Font.PLAIN, 12);
+            baseFont = Fonts.of(family, Font.PLAIN, 12);
         }
         return baseFont.deriveFont(style, size);
     }

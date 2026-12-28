@@ -3,6 +3,7 @@ package org.ironsight.wpplugin.macromachine.i18n;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Font;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,20 +14,47 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class TextsTest
 {
     private static final Pattern ARGUMENT = Pattern.compile("\\{(\\d+)");
+    private static final Pattern PRINTF = Pattern.compile("%[\\d.]*[a-z]"),
+            TAG = Pattern.compile("</?(?:html|body|div|p|br|b|ul|li)\\b[^>]*>");
+    /** All but English, which every other is compared with. */
+    private static final List<Locale> TRANSLATED = Stream.of(Texts.Language.values())
+            .map(language -> language.locale)
+            .filter(locale -> locale != null && !locale.equals(Locale.ENGLISH))
+            .toList();
 
     @Test
     void everyLanguageHasEveryTextWithTheSameArguments() {
         var english = Texts.bundle(Locale.ENGLISH);
-        var german = Texts.bundle(Locale.GERMAN);
-        // a bundle falls back to English for missing keys: compare the files
-        assertEquals(keys("texts"), keys("texts_de"));
-        for (String key : english.keySet())
-            assertEquals(arguments(english.getString(key)), arguments(german.getString(key)), key);
+        for (Locale language : TRANSLATED) {
+            // a bundle falls back to English for missing keys: compare the files
+            assertEquals(keys("texts"), keys("texts_" + language.getLanguage()), language.toString());
+            var texts = Texts.bundle(language);
+            for (String key : english.keySet()) {
+                String text = texts.getString(key);
+                assertEquals(arguments(english.getString(key)), arguments(text), language + " " + key);
+                assertEquals(matches(PRINTF, english.getString(key)), matches(PRINTF, text), language + " " + key);
+                assertEquals(matches(TAG, english.getString(key)), matches(TAG, text), language + " " + key);
+            }
+        }
+    }
+
+    @Test
+    void everyLanguageHasAFont() {
+        for (Locale language : TRANSLATED) {
+            var texts = Texts.bundle(language);
+            Font font = Fonts.showing(texts.getString("heightBrush.description"), language, "Segoe UI", Font.PLAIN, 12);
+            for (String key : texts.keySet()) {
+                String text = texts.getString(key).replace("\n", "");
+                int missing = font.canDisplayUpTo(text);
+                assertEquals(-1, missing, () -> language + " " + key + ": " + text.substring(missing));
+            }
+        }
     }
 
     @Test
@@ -54,7 +82,7 @@ class TextsTest
         // WorldPainter keeps the tools by name
         var tools = List.of("heightBrush.name", "waterBrush.name", "pathTool.name", "cityTool.name", "preview.name",
                 "macro.name");
-        for (Locale language : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+        for (Locale language : TRANSLATED) {
             var names = tools.stream().map(Texts.bundle(language)::getString).collect(Collectors.toSet());
             assertEquals(tools.size(), names.size(), language + ": " + names);
         }
@@ -63,7 +91,8 @@ class TextsTest
     @Test
     void theChoiceWinsOverTheOperatingSystem() {
         assertEquals(Locale.GERMAN, Texts.resolve(null, Texts.Language.AUTO, "de"));
-        assertEquals(Locale.ENGLISH, Texts.resolve(null, Texts.Language.AUTO, "fr"), "no French texts");
+        assertEquals(Locale.ENGLISH, Texts.resolve(null, Texts.Language.AUTO, "tlh"), "no Klingon texts");
+        assertEquals(Texts.Language.ARABIC.locale, Texts.resolve(null, Texts.Language.AUTO, "ar"));
         assertEquals(Locale.ENGLISH, Texts.resolve(null, Texts.Language.ENGLISH, "de"));
         assertEquals(Locale.GERMAN, Texts.resolve(null, Texts.Language.GERMAN, "en"));
         assertEquals(Locale.ENGLISH, Texts.resolve("en", Texts.Language.GERMAN, "de"), "tests and demos");
@@ -91,7 +120,7 @@ class TextsTest
     /** Patterns lose their arguments silently behind a single apostrophe. */
     @Test
     void textsWithArgumentsShowThem() {
-        for (Locale language : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+        for (Locale language : TRANSLATED) {
             var texts = Texts.bundle(language);
             for (String key : texts.keySet()) {
                 var arguments = arguments(texts.getString(key));
@@ -106,6 +135,10 @@ class TextsTest
                         assertTrue(shown.contains(String.valueOf(values[i])), language + " " + key + ": " + shown);
             }
         }
+    }
+
+    private static List<String> matches(Pattern pattern, String text) {
+        return pattern.matcher(text).results().map(match -> match.group()).sorted().toList();
     }
 
     private static Set<String> arguments(String text) {
