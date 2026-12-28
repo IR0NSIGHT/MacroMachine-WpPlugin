@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.Arrays;
 import java.util.Objects;
@@ -134,10 +136,10 @@ public class NibbleLayerSetter implements IPositionValueSetter, IPositionValueGe
     @Override
     public String valueToString(int value) {
         if (value == IGNORE_VALUE)
-            return "Skip";
+            return tr("io.skip");
         if (value == 0)
-            return "Absent";
-        return String.format("%.0f%%", 1 + 99f * (value - 1) / 14f);
+            return tr("io.absent");
+        return tr("common.percent", String.format("%.0f", 1 + 99f * (value - 1) / 14f));
         // 1, 8, 15, 22, 29, 36, 43, 51, 58, 65, 72, 79, 86, 93, 100 (worldpainter 14
         // step intensities)
     }
@@ -167,12 +169,12 @@ public class NibbleLayerSetter implements IPositionValueSetter, IPositionValueGe
 
     @Override
     public String getName() {
-        return layerName + (isCustom ? " custom layer" : " layer");
+        return tr(isCustom ? "io.customLayer" : "io.layer", layerName);
     }
 
     @Override
     public String getDescription() {
-        return "layer " + layerName + " with outputValues 0 to 15, where 0 is absent, 15 is full";
+        return tr("io.nibble.description", layerName);
     }
 
     @Override

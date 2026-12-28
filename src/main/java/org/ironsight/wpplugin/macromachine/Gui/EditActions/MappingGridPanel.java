@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui.EditActions;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
@@ -102,7 +104,7 @@ public class MappingGridPanel extends LayerMappingPanel implements MouseListener
         this.add(grid, BorderLayout.CENTER);
 
         JPanel buttons = new JPanel(new BorderLayout());
-        JCheckBox cursorCheckbox = new JCheckBox("cursor");
+        JCheckBox cursorCheckbox = new JCheckBox(tr("macro.grid.cursor"));
         cursorCheckbox.setSelected(showCursor);
         // buttons.add(cursorCheckbox, BorderLayout.WEST);
         cursorCheckbox.addActionListener(e -> {

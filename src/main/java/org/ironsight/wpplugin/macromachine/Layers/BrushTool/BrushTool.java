@@ -1,5 +1,9 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.number;
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+import org.ironsight.wpplugin.macromachine.i18n.Texts;
+
 import java.awt.*;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
@@ -106,7 +110,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     /** Auto before typing the target: Escape restores it with the target. */
     private boolean typingAuto;
 
-    private final PathTool.DropdownButton settingsButton = new PathTool.DropdownButton("Tool");
+    private final String key;
+    private final PathTool.DropdownButton settingsButton = new PathTool.DropdownButton(tr("brush.tool"));
     private final PathTool.DropdownButton modeButton;
     /** The tool's own dropdowns, between the mode and its value. */
     private final List<PathTool.DropdownButton> dropdowns = new ArrayList<>();
@@ -115,14 +120,15 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
      * as in the other map tools.
      */
     private final JButton valueButton = new JButton();
-    private final JToggleButton autoButton = new JToggleButton("Auto");
+    private final JToggleButton autoButton = new JToggleButton(tr("brush.auto"));
     /** Shows the brush's lines at the mouse. */
-    private final JToggleButton contourButton = new JToggleButton("Contour",
+    private final JToggleButton contourButton = new JToggleButton(tr("brush.contour"),
             LucideIcons.icon("eye", 16, OverlayStyle.TEXT), true);
     /** How a placed brush ({@link #placed}) changes the terrain. */
     private final JButton mergeButton = new JButton();
     /** For a placed brush: shown while there is one. */
-    private final JButton removeButton = new JButton("Cancel"), applyButton = new JButton("Apply");
+    private final JButton removeButton = new JButton(tr("common.cancel")),
+            applyButton = new JButton(tr("common.apply"));
     /** The handle of the placed brush under the mouse, or null. */
     private TransformBoxEditor.Hit hoveredHandle;
     private boolean hoveredGauge, hoveredNode;
@@ -178,7 +184,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             switch (placed.finishDrag()) {
                 case NEXT_EDITOR -> selectEditor(placed.editor());
                 case ANCHOR_RESET -> {
-                    showMessage("Anchor back at the node");
+                    showMessage(tr("brush.anchorReset"));
                     placedChanged(true);
                 }
                 case OTHER -> placedChanged(true);
@@ -217,18 +223,26 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     };
 
     /**
+     * @param key
+     *            in front of the names of its Swing components and, in lower case,
+     *            its icon file; the same in every language: "WaterBrush"
+     * @param name
+     *            for the user
      * @param wholeBlocks
      *            whether the flatten target is a whole block
      * @param overlayIcon
      *            resource path of the SVG next to the tool's name on the map
      */
-    protected BrushTool(String name, String description, String statisticsKey, M firstMode, boolean wholeBlocks,
-            String overlayIcon) {
-        super(name, description, 100, statisticsKey);
+    protected BrushTool(String key, String name, String description, String statisticsKey, M firstMode,
+            boolean wholeBlocks, String overlayIcon) {
+        // without an icon name WorldPainter looks for a file named like the tool, in
+        // the user's language
+        super(name, description, 100, statisticsKey, key.toLowerCase(Locale.ROOT));
+        this.key = key;
         this.mode = firstMode;
         this.wholeBlocks = wholeBlocks;
-        targetNumber = new TypedNumber("target", "Flatten target", "Y ", wholeBlocks, this::target,
-                height -> setTarget((float) height));
+        targetNumber = new TypedNumber(tr("brush.target.noun"), tr("brush.target.label"), "Y ", wholeBlocks,
+                this::target, height -> setTarget((float) height));
         modeButton = new PathTool.DropdownButton(modeText());
         overlay = new HudOverlay(overlayIcon);
         picker = new BrushPicker(componentName("BrushPicker"), this::getBrush, this::closePicker);
@@ -240,10 +254,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         overlay.add(picker);
 
         settingsButton.setName(componentName("ToolSettings"));
-        settingsButton.setToolTipText("The tool's settings, trim brushes, help");
+        settingsButton.setToolTipText(tr("brush.tool.tooltip"));
         opens(settingsButton, this::settingsMenu);
         modeButton.setName(componentName("ModeMenu"));
-        modeButton.setToolTipText("What the brush does (Tab cycles the modes)");
+        modeButton.setToolTipText(tr("brush.mode.tooltip"));
         opens(modeButton, this::modeMenu);
         autoButton.setName(componentName("AutoTarget"));
         autoButton.setSelected(true); // on at first: a Flatten stroke levels to where it starts
@@ -251,27 +265,25 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         valueButton.setName(componentName("Target"));
         valueButton.addActionListener(event -> typeValue());
         contourButton.setName(componentName("Contour"));
-        contourButton.setToolTipText("The brush's contour lines at the mouse, where it will paint (C)");
+        contourButton.setToolTipText(tr("brush.contour.tooltip"));
         contourButton.addActionListener(event -> setContour(contourButton.isSelected()));
         for (AbstractButton button : List.of(settingsButton, modeButton, contourButton, valueButton, autoButton))
             addToHud(button);
         enlarge(modeButton);
         mergeButton.setName(componentName("Merge"));
-        mergeButton.setToolTipText("<html>Click to switch how it changes the terrain:<br>"
-                + "Raise from bottom: it rises from the ground at its anchor, lower hills disappear in it, as in Mountain.<br>"
-                + "Add to terrain: its height is added to the terrain, hills stay on it, as in Raise/Lower.</html>");
+        mergeButton.setToolTipText(tr("brush.merge.tooltip"));
         mergeButton.addActionListener(event -> {
             setAddsToTerrain(!addsToTerrain());
             overlay.refresh();
         });
         removeButton.setName(componentName("RemovePlaced"));
-        removeButton.setToolTipText("Remove it: the terrain is as before (Esc)");
+        removeButton.setToolTipText(tr("brush.placed.remove.tooltip"));
         removeButton.addActionListener(event -> removePlaced());
         applyButton.setName(componentName("ApplyPlaced"));
-        applyButton.setToolTipText("Keep it, as one undo step (Enter)");
+        applyButton.setToolTipText(tr("brush.placed.apply.tooltip"));
         applyButton.addActionListener(event -> applyPlacedNow());
         editorButton.setName(componentName("Editor"));
-        editorButton.setToolTipText("What the node's handles change (also: click the node for the next one)");
+        editorButton.setToolTipText(tr("brush.editor.tooltip"));
         opens(editorButton, this::editorMenu);
         for (JButton button : List.of(mergeButton, editorButton, removeButton, applyButton))
             addToHud(button);
@@ -352,11 +364,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     /** The value button's text and tooltip for {@link #modeNumber}. */
     protected String valueText() {
-        return "Target: " + targetText();
+        return tr("brush.target.value", targetText());
     }
 
     protected String valueTooltip() {
-        return "The height Flatten pulls to: click or type a number over the map, or Ctrl + left click the map to pick it";
+        return tr("brush.target.tooltip");
     }
 
     /** Adds a dropdown to the toolbar, right of the mode. */
@@ -394,7 +406,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     /** Names of Swing components start with the tool: "WaterBrush.ModeMenu". */
     protected final String componentName(String part) {
-        return getName().replace(" ", "") + "." + part;
+        return key + "." + part;
     }
 
     /** Whether the brush's contour lines follow the mouse. */
@@ -473,7 +485,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         else if (isInside(placed, world))
             placed.startDrag(move, view, world);
         else
-            showMessage("Apply or cancel it before placing another");
+            showMessage(tr("brush.placed.pending"));
         overlay.repaint();
     }
 
@@ -626,7 +638,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     private void applyPlacedNow() {
         if (OTHERS_AT_WORK.get() > 0) {
-            showMessage("A macro is running: apply it afterwards");
+            showMessage(tr("brush.macroRunning"));
             return;
         }
         keepTypedValue();
@@ -653,13 +665,13 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     }
 
     /**
-     * Width and height of the brush as it is shown, along its own sides, as "1.000
+     * Width and height of the brush as it is shown, along its own sides, as "1,000
      * × 640 m". A block is a metre.
      */
     public final String sizeText() {
         PlacedBrush.Node node = shownNode(0, 0);
         double size = 2 * node.radius() + 1;
-        return String.format(Locale.GERMANY, "%,d × %,d m", Math.round(size * Math.abs(node.scaleX())),
+        return number("%,d × %,d m", Math.round(size * Math.abs(node.scaleX())),
                 Math.round(size * Math.abs(node.scaleY())));
     }
 
@@ -674,9 +686,8 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             return null;
         double detail = picture.imageSize / (2 * shownRadius() + 1);
         return sizeWarning() == null
-                ? String.format(Locale.ROOT, "Detail: %.1f pixels per block", detail)
-                : String.format(Locale.ROOT, "Detail: %.2f pixels per block", Math.min(detail, 0.99)); // never
-                                                                                                       // 1.00
+                ? number(tr("brush.detail.one"), detail)
+                : number(tr("brush.detail.two"), Math.min(detail, 0.99)); // never 1.00
     }
 
     // ---- the flatten target ----
@@ -689,7 +700,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     protected final void pickTarget(Dimension dimension, int x, int y) {
         float terrain = wholeBlocks ? dimension.getIntHeightAt(x, y) : dimension.getHeightAt(x, y);
         if (!Positions.isWet(dimension, x, y)) {
-            pick(terrain, "terrain");
+            pick(terrain, tr("brush.pick.terrain"));
             return;
         }
         int surface = dimension.getWaterLevelAt(x, y);
@@ -700,10 +711,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         SwingUtilities.invokeLater(() -> {
             interrupt(); // the menu takes the mouse release: end the press here
             var menu = new JPopupMenu();
-            menu.add(item("Terrain: Y " + digits(terrain), componentName("PickTerrain"), true, null,
-                    () -> pick(terrain, "terrain")));
-            menu.add(item("Water surface: Y " + surface, componentName("PickSurface"), true, null,
-                    () -> pick(surface, "water surface")));
+            menu.add(item(tr("brush.pick.terrainAt", digits(terrain)), componentName("PickTerrain"), true, null,
+                    () -> pick(terrain, tr("brush.pick.terrain"))));
+            menu.add(item(tr("brush.pick.waterAt", surface), componentName("PickSurface"), true, null,
+                    () -> pick(surface, tr("brush.pick.water"))));
             if (view.isShowing())
                 OverlayStyle.popup(menu).show(view, at.x, at.y);
         });
@@ -716,7 +727,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     public final void pick(float height, String what) {
         setTarget(height);
         setAutoTarget(false);
-        showMessage("Flatten target: " + targetText() + " (" + what + ")");
+        showMessage(tr("brush.target.picked", targetText(), what));
     }
 
     public final void setAutoTarget(boolean auto) {
@@ -745,7 +756,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
 
     /** At most two decimals, none for a whole number: "70", "70.3". */
     protected static String digits(double value) {
-        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+        return BigDecimal.valueOf(value)
+                .setScale(2, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+                .toPlainString()
+                .replace('.', Texts.decimalSeparator());
     }
 
     // ---- settings ----
@@ -774,7 +789,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     }
 
     private String modeText() {
-        return "Mode: " + mode.title();
+        return tr("brush.mode.value", mode.title());
     }
 
     /** Shows the mode's value again after it changed; its width may change. */
@@ -817,7 +832,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         closeOperation();
         keepTypedValue();
         if (!picker.open(library)) {
-            showMessage("WorldPainter's brushes are not available");
+            showMessage(tr("brush.unavailable"));
             return;
         }
         picker.setBounds(0, 0, overlay.getWidth(), overlay.getHeight());
@@ -850,18 +865,15 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (!trimmed.isEmpty())
                 brushImagesChanged(trimmed);
         };
-        var effect = OverlayStyle.label(
-                new JLabel("<html><div style='width:240px'>A trimmed brush paints larger at the "
-                        + "same radius. Its shape stays: a brush longer than wide keeps some empty edge.</div></html>"),
-                true);
+        var effect = OverlayStyle.label(new JLabel(tr("brush.trim.effect")), true);
         effect.setFont(OverlayStyle.font(Font.PLAIN, 13f));
-        var warning = new JLabel("<html><div style='width:240px'>This changes the image files in WorldPainter's folder "
-                + "\"brushes\". The originals are copied to \"brush backups\" beside it first.</div></html>");
+        var warning = new JLabel(tr("brush.trim.warning"));
         warning.setForeground(OverlayStyle.WARNING);
         warning.setFont(OverlayStyle.font(Font.PLAIN, 13f));
-        openOperation(OperationPanel.create(componentName("TrimBrushes"), "Trim brushes",
-                "Cuts the empty edges off all your custom brushes (PNG), so that a brush fills its radius.", effect,
-                warning, this::closeOperation, "Run", run), null, run);
+        openOperation(
+                OperationPanel.create(componentName("TrimBrushes"), tr("brush.trim.title"),
+                        tr("brush.trim.description"), effect, warning, this::closeOperation, tr("brush.trim.run"), run),
+                null, run);
     }
 
     /** Paints and shows the brushes as their image files are now. */
@@ -923,11 +935,11 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         var menu = new JPopupMenu();
         addSettings(menu);
         menu.addSeparator();
-        JMenuItem trim = item("Trim brushes...", componentName("TrimBrushes"), true, null, this::openTrimBrushes);
-        trim.setToolTipText("Cuts the empty edges off your custom brushes' image files, so a brush fills its radius");
+        JMenuItem trim = item(tr("brush.trim.menu"), componentName("TrimBrushes"), true, null, this::openTrimBrushes);
+        trim.setToolTipText(tr("brush.trim.tooltip"));
         menu.add(trim);
         menu.addSeparator();
-        menu.add(item("Help...", componentName("Help"), true, null, this::showHelp));
+        menu.add(item(tr("common.helpMenu"), componentName("Help"), true, null, this::showHelp));
         return menu;
     }
 
@@ -1070,7 +1082,7 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             }
         if (code == KeyEvent.VK_ESCAPE && !event.isShiftDown() && placed() != null && placed().repeats()) {
             placed().forget();
-            showMessage("Brush size and rotation");
+            showMessage(tr("brush.sizeReset"));
             overlay.repaint();
             return true;
         }
@@ -1186,20 +1198,22 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
     public final List<String> explanation() {
         if (typing != null) {
             String keep = typedNumber == panelNumber
-                    ? "Enter: apply"
-                    : "Enter or a stroke: keep the " + typedNumber.noun();
+                    ? tr("brush.hint.enter")
+                    : tr("brush.hint.keep", typedNumber.noun());
             String before = typedNumber.text(typingRevert);
             return List.of(keep,
-                    "Esc: restore " + (typedNumber.unit().isEmpty() ? typedNumber.noun() + " " : "") + before);
+                    typedNumber.unit().isEmpty()
+                            ? tr("brush.hint.restoreNoun", typedNumber.noun(), before)
+                            : tr("brush.hint.restore", before));
         }
         if (operationPanel != null)
             return panelNumber == null
-                    ? List.of("Enter: run · Esc: cancel")
-                    : List.of("Type a number: " + panelNumber.noun(), "Enter: apply · Esc: cancel");
+                    ? List.of(tr("brush.hint.run"))
+                    : List.of(tr("brush.hint.type", panelNumber.noun()), tr("brush.hint.applyCancel"));
         var lines = new ArrayList<>(modeExplanation());
         if (modeNumber() != null)
-            lines.add("Type a number: " + modeNumber().noun() + (picksNumber() ? " · Ctrl + left click: pick it" : ""));
-        lines.add("Tab: " + nextMode().title() + " · C: " + (contour() ? "hide" : "show") + " contour");
+            lines.add(tr(picksNumber() ? "brush.hint.typeOrPick" : "brush.hint.type", modeNumber().noun()));
+        lines.add(tr(contour() ? "brush.hint.hideContour" : "brush.hint.showContour", nextMode().title()));
         return lines;
     }
 
@@ -1465,12 +1479,12 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             valueButton.setVisible(modeNumber() != null);
             autoButton.setVisible(mode.flattens());
             mergeButton.setVisible(placed() != null);
-            contourButton.setText(placed() == null ? "Contour" : null); // room for the placed brush's buttons
-            mergeButton.setText(addsToTerrain() ? "Add to terrain" : "Raise from bottom");
+            contourButton.setText(placed() == null ? tr("brush.contour") : null); // room for the placed brush's buttons
+            mergeButton.setText(addsToTerrain() ? tr("brush.merge.add") : tr("brush.merge.raise"));
             for (JButton button : List.of(editorButton, removeButton, applyButton))
                 button.setVisible(hasPlaced());
             if (hasPlaced())
-                editorButton.setContent("Editor: " + placed().editor().shortTitle,
+                editorButton.setContent(tr("common.editor", placed().editor().shortTitle),
                         LucideIcons.icon(placed().editor().icon, 16, OverlayStyle.TEXT));
             layoutToolbar();
         }
@@ -1710,7 +1724,10 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             if (active || placed().anchor() != null) {
                 Float ground = groundAtFoot();
                 PathTool.paintHandleLabel(g,
-                        ground == null ? "off the map" : "rises from " + digits(Math.round(ground * 10) / 10.0), at);
+                        ground == null
+                                ? tr("brush.anchor.offMap")
+                                : tr("brush.anchor.ground", digits(Math.round(ground * 10) / 10.0)),
+                        at);
             }
         }
 
@@ -1719,9 +1736,9 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
             Dimension dimension = viewDimension();
             String label = PathTool.heightLabel(ground, strength);
             if (peak > dimension.getMaxHeight() - 1)
-                label += ", cut off at the map's top";
+                label = tr("brush.gauge.cutTop", label);
             else if (peak < dimension.getMinHeight())
-                label += ", cut off at the map's bottom";
+                label = tr("brush.gauge.cutBottom", label);
             PathTool.paintHeightGauge(g, node, GAUGE_OFFSET, ground, strength * gaugeScale(), label,
                     hoveredGauge || placed().gauging());
         }
@@ -1801,8 +1818,6 @@ public abstract class BrushTool<M extends Enum<M> & BrushMode> extends AbstractB
         if (getBrush() == null)
             return null;
         BrushPicture picture = BrushPicture.of(getBrush(), BrushPicker.peak(), overlay);
-        return picture == null || shownRadius() <= picture.sharpRadius
-                ? null
-                : "Brush image too small: painted detail gets blurry above radius " + picture.sharpRadius;
+        return picture == null || shownRadius() <= picture.sharpRadius ? null : tr("brush.blurry", picture.sharpRadius);
     }
 }

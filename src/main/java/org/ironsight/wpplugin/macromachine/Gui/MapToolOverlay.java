@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -37,6 +39,7 @@ public class MapToolOverlay extends JComponent
     private static final int LABEL_ANIMATION_DURATION_MS = 500;
     private static final int LABEL_ANIMATION_TICK_MS = 16;
     private static final int LABEL_ICON_GAP = 4;
+    private static final int SETTINGS_MESSAGE_MS = 5000;
     private static final int MESSAGE_FADE_DURATION_MS = 500;
     private static final int MESSAGE_FADE_TICK_MS = 30;
     private static final float INFO_LABEL_VERTICAL_POSITION = 0.9f;
@@ -51,6 +54,9 @@ public class MapToolOverlay extends JComponent
     private WorldPainterView mapView;
     private final JLabel overlayLabel = new MouseTransparentLabel();
     private final JLabel infoLabel = new MouseTransparentLabel();
+    /** The plugin's settings, at the top right of every tool. */
+    protected final JButton gearButton = OverlayStyle.button(SettingsButton.create(OverlayStyle.TEXT,
+            () -> showTransientInfoText(tr("settings.restart"), SETTINGS_MESSAGE_MS)));
     private final Font overlayLabelBaseFont = OverlayStyle.font(Font.BOLD, LABEL_BASE_FONT_SIZE);
     private final Font infoLabelBaseFont = OverlayStyle.font(Font.BOLD, LABEL_BASE_FONT_SIZE);
     private Point dragStartWorld;
@@ -121,6 +127,7 @@ public class MapToolOverlay extends JComponent
         infoLabel.setHorizontalAlignment(SwingConstants.CENTER);
         infoLabel.setVisible(false);
         add(infoLabel);
+        add(gearButton);
     }
 
     @Override
@@ -391,8 +398,30 @@ public class MapToolOverlay extends JComponent
         infoLabel.setBounds(x, y, labelWidth, labelHeight);
     }
 
-    /** The tool's name goes to the top right corner, below the buttons there. */
+    /** At the top right, below the tool's toolbar where the map is too narrow. */
+    private void layoutGear() {
+        Dimension size = gearButton.getPreferredSize();
+        gearButton.setBounds(Math.max(0, getWidth() - size.width - LABEL_MARGIN), LABEL_MARGIN, size.width,
+                size.height);
+        gearButton.setLocation(gearButton.getX(), belowButtons(gearButton.getBounds()));
+    }
+
+    /** Where {@code corner} has to start to stay clear of the tool's buttons. */
+    private int belowButtons(Rectangle corner) {
+        int y = corner.y;
+        for (Component control : getComponents())
+            if (control != gearButton && control instanceof AbstractButton && control.isVisible()
+                    && control.getBounds().intersects(corner))
+                y = Math.max(y, control.getY() + control.getHeight() + LABEL_MARGIN);
+        return y;
+    }
+
+    /**
+     * The tool's name goes to the top right, left of the gear and below the buttons
+     * there.
+     */
     protected void layoutOverlayText() {
+        layoutGear();
         if (!overlayLabel.isVisible() || getWidth() <= 0)
             return;
         float easedProgress = labelPositionProgress * labelPositionProgress * (3f - 2f * labelPositionProgress);
@@ -415,13 +444,9 @@ public class MapToolOverlay extends JComponent
             overlayLabel.setIcon(new ImageIcon(scaledIcon));
         }
         int centeredX = Math.max(0, (getWidth() - labelWidth) / 2);
-        int edgeX = Math.max(0, getWidth() - labelWidth - LABEL_MARGIN);
+        int edgeX = Math.max(0, gearButton.getX() - labelWidth - LABEL_MARGIN);
         int centeredY = Math.max(0, Math.round((getHeight() * 0.3333f) - labelHeight / 2f));
-        int edgeY = LABEL_MARGIN;
-        var corner = new Rectangle(edgeX, edgeY, labelWidth, labelHeight);
-        for (Component control : getComponents())
-            if (control instanceof AbstractButton && control.isVisible() && control.getBounds().intersects(corner))
-                edgeY = Math.max(edgeY, control.getY() + control.getHeight() + LABEL_MARGIN);
+        int edgeY = belowButtons(new Rectangle(edgeX, LABEL_MARGIN, labelWidth, labelHeight));
         int labelX = Math.round(centeredX + (edgeX - centeredX) * easedProgress);
         int labelY = Math.round(centeredY + (edgeY - centeredY) * easedProgress);
         overlayLabel.setBounds(labelX, labelY, labelWidth, labelHeight);

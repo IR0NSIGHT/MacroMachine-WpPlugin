@@ -2,6 +2,7 @@ package org.ironsight.wpplugin.macromachine.Layers.PathBuilder;
 
 import java.awt.event.KeyEvent;
 import java.util.Locale;
+import org.ironsight.wpplugin.macromachine.i18n.Texts;
 
 /**
  * Blender-style "type a number" while a transform (handle drag) runs. Mirrors
@@ -126,7 +127,7 @@ public final class NumericInput
     public String display(String mouseValue) {
         String shown = text.length() == 0
                 ? mouseValue + (edited() ? "|" : "")
-                : text.substring(0, cursor) + "|" + text.substring(cursor);
+                : (text.substring(0, cursor) + "|" + text.substring(cursor)).replace('.', Texts.decimalSeparator());
         if (inverse)
             shown = "1/(" + shown + ")";
         if (negate)

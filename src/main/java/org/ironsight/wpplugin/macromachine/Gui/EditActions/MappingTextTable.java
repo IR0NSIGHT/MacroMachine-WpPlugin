@@ -1,8 +1,10 @@
 package org.ironsight.wpplugin.macromachine.Gui.EditActions;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.EditActions.MappingActionValueTableModel.INPUT_COLUMN_IDX;
 import static org.ironsight.wpplugin.macromachine.Gui.EditActions.MappingActionValueTableModel.OUTPUT_COLUMN_IDX;
 
+import org.ironsight.wpplugin.macromachine.i18n.Fonts;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
@@ -71,19 +73,11 @@ public class MappingTextTable extends JPanel
     }
 
     public static String Explain(MappingPointValue input, MappingPointValue output, ActionType actionType) {
-        StringBuilder builder = new StringBuilder();
-        builder.append("Where ")
-                .append(input.mappingValue.getName())
-                .append(" is ")
-                .append(input.mappingValue.valueToString(input.numericValue))
-                .append(", ");
-        if (output.mappingValue instanceof IPositionValueSetter setter && setter.isIgnoreValue(output.numericValue)) {
-            builder.append(" do nothing.");
-        } else {
-            builder.append(actionType.getExplanationFor(output)).append(".");
-        }
-
-        return builder.toString();
+        boolean nothing = output.mappingValue instanceof IPositionValueSetter setter
+                && setter.isIgnoreValue(output.numericValue);
+        return tr("macro.explain.where", input.mappingValue.getName(),
+                input.mappingValue.valueToString(input.numericValue),
+                nothing ? tr("macro.explain.nothing") : actionType.getExplanationFor(output) + tr("macro.explain.end"));
     }
 
     public MappingTextTable(MappingActionValueTableModel model, BlockingSelectionModel selectionModel) {
@@ -237,7 +231,7 @@ public class MappingTextTable extends JPanel
         boolean interpolatedValuesSelected = Arrays.stream(selectedModelRows)
                 .anyMatch(r -> !tableModel.isMappingPoint(r));
         {
-            JButton button = new JButton("clear selection");
+            JButton button = new JButton(tr("macro.table.clearSelection"));
             button.addActionListener(e -> {
                 clearSelection();
                 menu.setVisible(false);
@@ -246,8 +240,8 @@ public class MappingTextTable extends JPanel
         }
 
         if (interpolatedValuesSelected) {
-            JButton button = new JButton("make fixed value");
-            button.setToolTipText("fixed values are set by you. They influence the values of nearby automatic values.");
+            JButton button = new JButton(tr("macro.table.makeFixed"));
+            button.setToolTipText(tr("macro.table.makeFixed.tooltip"));
             button.addActionListener(e -> {
                 this.onMakeFixedValue(e);
                 menu.setVisible(false);
@@ -256,9 +250,8 @@ public class MappingTextTable extends JPanel
         }
 
         if (fixedValuesSelected) {
-            JButton button = new JButton("make automatic value");
-            button.setToolTipText(
-                    "automatic values are calculated, based on the nearest fixed values. You can not edit them directly.");
+            JButton button = new JButton(tr("macro.table.makeAutomatic"));
+            button.setToolTipText(tr("macro.table.makeAutomatic.tooltip"));
             button.addActionListener(e -> {
                 this.onMakeAutomaticValue();
                 menu.setVisible(false);
@@ -310,7 +303,7 @@ public class MappingTextTable extends JPanel
         numberTable.setRowSorter(sorter);
         setRowFilter(isFilterHideAutomaticValues);
 
-        Font font = new Font("Arial", Font.PLAIN, 24);
+        Font font = Fonts.of("Arial", Font.PLAIN, 24);
         numberTable.setFont(font);
         MappingPointCellRenderer cellRenderer = new MappingPointCellRenderer();
         numberTable.setDefaultRenderer(MappingPointValue.class, cellRenderer);
@@ -320,7 +313,7 @@ public class MappingTextTable extends JPanel
         this.add(scrollPane, BorderLayout.CENTER);
         JPanel buttons = new JPanel();
         {
-            groupValuesCheckBox = new JCheckBox("Hide automatic values");
+            groupValuesCheckBox = new JCheckBox(tr("macro.table.hideAutomatic"));
             groupValuesCheckBox.setSelected(isFilterHideAutomaticValues);
             groupValuesCheckBox.addActionListener(f -> {
                 this.isFilterHideAutomaticValues = groupValuesCheckBox.isSelected();
@@ -330,8 +323,8 @@ public class MappingTextTable extends JPanel
         }
 
         {
-            showPreviewWindow = new JCheckBox("Preview Window");
-            showPreviewWindow.setToolTipText("Show preview window when hovering over values in the table");
+            showPreviewWindow = new JCheckBox(tr("macro.table.preview"));
+            showPreviewWindow.setToolTipText(tr("macro.table.preview.tooltip"));
             showPreviewWindow.setSelected(false);
             showPreviewWindow.addActionListener(previeWindow);
             buttons.add(showPreviewWindow);

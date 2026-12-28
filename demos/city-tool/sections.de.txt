@@ -1,0 +1,20 @@
+# Choose a house
+40 Wähle das Stadtwerkzeug
+41 Öffne das Layer-Menü
+110 Der Tutorial-Layer bringt Beispielhäuser mit
+151 Klicke das Haus-Bild an
+206 Sieh die Häuser durch
+251 Markiere eins
+283 Nimm es
+# Place houses
+519 Schalte Hinzufügen ein
+520 Klicke auf die Karte, um Häuser zu platzieren
+698 Schalte Hinzufügen aus
+# Arrange houses
+860 Ziehe einen Rahmen, um sie zu markieren
+908 Strg + Mausrad: Zoom
+988 Mittlere Maustaste: Karte bewegen
+1055 Ziehe den runden Griff, um sie zusammen zu drehen
+1336 Klicke ein Haus an, um nur dieses zu markieren
+1398 Ziehe es, um es zu verschieben
+1472 Ziehe seinen runden Griff, um es zu drehen

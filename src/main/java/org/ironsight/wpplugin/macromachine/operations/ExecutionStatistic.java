@@ -1,5 +1,8 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.number;
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 public class ExecutionStatistic
 {
     public ExecutionStatistic(MappingAction action) {
@@ -13,7 +16,6 @@ public class ExecutionStatistic
 
     @Override
     public String toString() {
-        return String.format("%s took %.1fs, visited %d tiles, visited %d blocks", action.getName(),
-                durationMillis / 1000f, touchedTiles, touchedBlocks);
+        return number(tr("macro.statistic"), action.getName(), durationMillis / 1000f, touchedTiles, touchedBlocks);
     }
 }

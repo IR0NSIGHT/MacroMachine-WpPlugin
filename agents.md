@@ -85,6 +85,12 @@ Versioning and release process
 
 The `wp-build-N` tags are separate build/deployment markers and should not be used in place of the versioned `release-X.Y.Z` tag.
 
+Before every push
+
+- Commit, then run `java LocalCi.java` in the repository root. Push only when it ends with `CI: PASSED`.
+- It runs the command of `.github/workflows/unit-test.yml` on the committed state in an Ubuntu of its own (WSL). `mvn test` on Windows is no substitute: fonts, look and feel, file names and the formatter check differ there.
+- Tests must not depend on what is installed on the machine (fonts, screen, language) or on how fast it is.
+
 Merging
 
 - Pull requests are squash-merged into `master`: one commit per pull request. No merge commits, no rebase merges.

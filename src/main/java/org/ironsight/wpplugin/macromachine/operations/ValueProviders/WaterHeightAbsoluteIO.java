@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
 
 import java.awt.*;
@@ -57,7 +58,7 @@ public class WaterHeightAbsoluteIO implements IPositionValueGetter, IPositionVal
 
     @Override
     public String getName() {
-        return "water level";
+        return tr("io.waterLevel");
     }
 
     @Override
@@ -67,7 +68,7 @@ public class WaterHeightAbsoluteIO implements IPositionValueGetter, IPositionVal
 
     @Override
     public String getDescription() {
-        return "absolute water level";
+        return tr("io.waterLevel.description");
     }
 
     @Override
@@ -85,7 +86,7 @@ public class WaterHeightAbsoluteIO implements IPositionValueGetter, IPositionVal
     @Override
     public String valueToString(int value) {
         if (value == IGNORE_VALUE)
-            return "Skip";
+            return tr("io.skip");
         return Integer.toString(value);
     }
 
@@ -153,12 +154,12 @@ public class WaterHeightAbsoluteIO implements IPositionValueGetter, IPositionVal
 
     @Override
     public String[] getValueNames() {
-        return new String[]{"min", "max"};
+        return new String[]{tr("io.min"), tr("io.max")};
     }
 
     @Override
     public String[] getValueTooltips() {
-        return new String[]{"lowest allowed value", "highest allowed value"};
+        return new String[]{tr("io.waterLevel.min.tooltip"), tr("io.waterLevel.max.tooltip")};
     }
 
     @Override

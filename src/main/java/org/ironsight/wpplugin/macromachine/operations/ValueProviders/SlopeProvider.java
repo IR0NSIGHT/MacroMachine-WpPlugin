@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.Arrays;
 import java.util.stream.IntStream;
@@ -106,7 +108,7 @@ public class SlopeProvider implements IPositionValueGetter
 
     @Override
     public String getName() {
-        return "Slope";
+        return tr("io.slope");
     }
 
     @Override
@@ -116,6 +118,6 @@ public class SlopeProvider implements IPositionValueGetter
 
     @Override
     public String getDescription() {
-        return "get the slope of a position in degrees from 0 to 90°";
+        return tr("io.slope.description");
     }
 }

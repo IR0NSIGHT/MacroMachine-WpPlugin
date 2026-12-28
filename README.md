@@ -34,6 +34,7 @@ Requires JDK 21 and Maven. From the repository root:
 
 ```sh
 mvn verify                          # plugin, webUI, unit tests, formatter check (spotless)
+java LocalCi.java                   # what the CI runs, on the last commit, in an Ubuntu in WSL: before every push
 mvn spotless:apply                  # apply the project formatter
 mvn -PtestWithWorldPainter test     # start WorldPainter with the plugin
 mvn -Pnative-preview-tests verify   # also run the native 3D preview integration tests

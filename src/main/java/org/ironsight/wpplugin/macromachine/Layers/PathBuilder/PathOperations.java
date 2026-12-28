@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.PathBuilder;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -37,7 +39,7 @@ final class PathOperations
     }
 
     enum SnapTarget {
-        LOWEST("Lowest"), HIGHEST("Highest"), MEDIAN("Median");
+        LOWEST(tr("pathTool.snap.lowest")), HIGHEST(tr("pathTool.snap.highest")), MEDIAN(tr("pathTool.snap.median"));
 
         private final String label;
 

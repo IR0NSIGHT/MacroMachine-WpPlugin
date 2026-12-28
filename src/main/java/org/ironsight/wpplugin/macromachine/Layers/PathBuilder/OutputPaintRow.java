@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.PathBuilder;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -59,7 +61,7 @@ class OutputPaintRow extends JPanel
                     beforePick.run();
                 }
             });
-        outputPicker.setToolTipText("Click to choose a terrain, a layer or another output");
+        outputPicker.setToolTipText(tr("pathTool.output.tooltip"));
         var renderer = new MappingPointCellRenderer();
         var empty = new DefaultListCellRenderer();
         // the mapping table's renderer needs a value; an empty dropdown has none

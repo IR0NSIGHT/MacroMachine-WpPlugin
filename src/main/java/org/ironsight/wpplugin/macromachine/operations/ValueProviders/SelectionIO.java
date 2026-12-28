@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import org.ironsight.wpplugin.macromachine.operations.ProviderType;
 import org.pepsoft.worldpainter.Dimension;
@@ -10,12 +12,12 @@ public class SelectionIO extends BinaryLayerIO
 {
     @Override
     public String getName() {
-        return "Selection";
+        return tr("io.selection");
     }
 
     @Override
     public String getDescription() {
-        return "Worldpainter Default Selection Layer (yellow)";
+        return tr("io.selection.description");
     }
 
     public SelectionIO() {

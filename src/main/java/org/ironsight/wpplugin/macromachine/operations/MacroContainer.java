@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.File;
@@ -48,10 +50,7 @@ public class MacroContainer extends AbstractOperationContainer<Macro>
 
     @Override
     protected Macro getNewAction(UUID uuid) {
-        return new Macro(
-                "New Mapping Macro", "this macro is a collection of Mappings, each applied in order " + "to"
-                        + " the map to achieve " + "complex, reusable, one-click operations.",
-                new UUID[0], uuid, new boolean[0]);
+        return new Macro(tr("macro.new.name"), tr("macro.new.description"), new UUID[0], uuid, new boolean[0]);
     }
 
     @Override
@@ -80,7 +79,7 @@ public class MacroContainer extends AbstractOperationContainer<Macro>
     public void updateMapping(Macro macro, Consumer<String> onError) {
         boolean loop = macro.hasLoop(new HashSet<>(), this);
         if (loop) {
-            onError.accept("Macro has an infinite loop, caused by a nested macro. Can not save.");
+            onError.accept(tr("macro.error.loop"));
             return;
         }
         super.updateMapping(macro, onError);

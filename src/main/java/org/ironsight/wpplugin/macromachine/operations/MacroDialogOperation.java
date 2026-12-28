@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.MacroMachineWindow.createDialog;
 
 import java.io.File;
@@ -13,12 +14,12 @@ import org.pepsoft.worldpainter.operations.AbstractBrushOperation;
 
 public class MacroDialogOperation extends AbstractBrushOperation
 {
-    private static final String NAME = "Macro Operation";
-    private static final String DESCRIPTION = "Create complex reusable global operations to automate your workflow.";
+    private static final String NAME = tr("macro.name");
+    private static final String DESCRIPTION = tr("macro.description");
     private MacroConcurrentApplicator applicator;
 
     public MacroDialogOperation() {
-        super(NAME, DESCRIPTION, "macrooperation"); // one shot op
+        super(NAME, DESCRIPTION, "macrooperation", "macrooperation"); // one shot op
         File saveFile = new File(MacroContainer.getActionsFilePath() + "/savefile.macro");
 
         MacroContainer.SetInstance(new MacroContainer(null));
@@ -44,8 +45,7 @@ public class MacroDialogOperation extends AbstractBrushOperation
         MappingActionContainer layers = MappingActionContainer.getInstance();
 
         ContainerIO.importFile(layers, macros, saveFile, new ImportExportPolicy(),
-                s -> GlobalActionPanel
-                        .ErrorPopUpString("Can not load from savefile:\n" + saveFile.getPath() + "\n" + s),
+                s -> GlobalActionPanel.ErrorPopUpString(tr("macro.error.load", saveFile.getPath(), s)),
                 InputOutputProvider.INSTANCE);
 
         Runnable saveEverything = () -> ContainerIO.exportToFile(MappingActionContainer.getInstance(),

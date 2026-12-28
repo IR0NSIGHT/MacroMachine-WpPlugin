@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui.TreeView;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.EditActions.LayerMappingTopPanel.*;
 import static org.ironsight.wpplugin.macromachine.Gui.IDisplayUnitCellRenderer.*;
 
@@ -63,7 +64,7 @@ public class DisplayUnitRenderer extends DefaultTreeCellRenderer implements Tabl
             iconLabel.setIcon(IconManager.getIcon(IconManager.Icon.ACTION));
         } else if (mapping instanceof Macro) {
             Macro lm = (Macro) mapping;
-            summary.setText("Macro " + lm.getExecutionUUIDs().length + " steps");
+            summary.setText(tr("macro.steps.summary", lm.getExecutionUUIDs().length));
             nameLabel.setText(lm.getName());
             panel.setToolTipText(lm.getToolTipText());
             nameLabel.setFont(macroFont);
@@ -84,7 +85,7 @@ public class DisplayUnitRenderer extends DefaultTreeCellRenderer implements Tabl
             iconLabel.setIcon(IconManager.getIcon(IconManager.Icon.OUTPUT));
         } else {
             summary.setText("");
-            nameLabel.setText("All macros");
+            nameLabel.setText(tr("macro.tree.root"));
             panel.setToolTipText("");
             nameLabel.setFont(ioFont);
             iconLabel.setIcon(IconManager.getIcon(IconManager.Icon.MACRO));

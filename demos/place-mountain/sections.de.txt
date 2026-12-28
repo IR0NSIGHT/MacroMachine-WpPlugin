@@ -1,0 +1,28 @@
+# Choose a mountain
+36 Wähle den Höhenpinsel
+37 Klicke das Pinsel-Bild an
+78 Wähle ein Pinselpaket
+145 Sieh seine Berge durch
+198 Stelle die Höhe ein
+261 Markiere einen Berg
+316 Drehe ihn
+370 Nimm ihn
+# Place mountain
+555 Wechsle zu Berg platzieren
+586 Mausrad: Größe
+656 Alt + Mausrad: Drehung
+727 Klicke, um ihn zu platzieren
+784 Ziehe den runden Griff, um ihn zu drehen
+971 Ziehe eine Ecke, um die Größe zu ändern
+1084 Ziehe eine Seite, um ihn zu stauchen
+1152 Ziehe das Kreuz, um ihn zu verschieben
+# Make it stronger
+1298 Klicke seinen Knoten an für den nächsten Editor
+1299 Ziehe nach oben für mehr Stärke
+1698 Anwenden hebt ihn
+# Dig a lake
+1996 Klicke, um denselben Berg nochmal zu platzieren
+2079 Ziehe die Stärke unter null, um zu graben
+2201 Ziehe seinen Knoten, um ihn zu verschieben
+2341 Anwenden
+2392 Ein Berg und ein See aus einem Pinsel

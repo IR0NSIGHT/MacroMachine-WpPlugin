@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
@@ -116,7 +118,7 @@ public class MacroConcurrentApplicator implements MacroApplicator
                 }
             });
         } else {
-            GlobalActionPanel.logMessage("error: can not execute macro, doesnt exist: " + nextUID);
+            GlobalActionPanel.logMessage(tr("macro.error.missing", nextUID));
         }
     }
 

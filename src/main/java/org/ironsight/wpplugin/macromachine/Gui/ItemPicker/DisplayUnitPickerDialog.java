@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui.ItemPicker;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.EditActions.LayerMappingTopPanel.header1Font;
 import static org.ironsight.wpplugin.macromachine.Gui.MacroDesigner.getDefaultFiltersAndEmptyAction;
 
@@ -240,11 +241,11 @@ public class DisplayUnitPickerDialog extends JDialog
         table.setRowSorter(rowSorter);
         rowSorter.setRowFilter(rowFilter);
 
-        JButton okButton = new JButton("OK");
+        JButton okButton = new JButton(tr("common.ok"));
         okButton.addActionListener(e -> {
             onSubmitSelected();
         });
-        JButton cancelButton = new JButton("Cancel");
+        JButton cancelButton = new JButton(tr("common.cancel"));
         cancelButton.addActionListener(e -> dispose());
 
         resizeRowHeights(table);
@@ -268,7 +269,8 @@ public class DisplayUnitPickerDialog extends JDialog
 
     private DefaultTableModel createTableModel(ArrayList<IDisplayUnit> items, Collection<IDisplayUnit> topActions) {
         int rowCount = items.size() + (topActions != null ? topActions.size() : 0);
-        DefaultTableModel model = new DefaultTableModel(new Object[rowCount][1], new String[]{"Items"}) {
+        DefaultTableModel model = new DefaultTableModel(new Object[rowCount][1],
+                new String[]{tr("macro.picker.items")}) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -316,7 +318,7 @@ public class DisplayUnitPickerDialog extends JDialog
 
     private JTextField createSearchField(TableRowSorter<TableModel> rowSorter) {
         JTextField searchField = new JTextField(15);
-        searchField.setToolTipText("Search...");
+        searchField.setToolTipText(tr("macro.picker.search"));
 
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             public void insertUpdate(DocumentEvent e) {

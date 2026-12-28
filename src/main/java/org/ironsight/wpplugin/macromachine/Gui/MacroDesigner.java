@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.HelpDialog.getHelpButton;
 import static org.ironsight.wpplugin.macromachine.operations.ValueProviders.IMappingValue.getAllPointsForDiscreteIO;
 
@@ -25,14 +26,17 @@ import org.ironsight.wpplugin.macromachine.operations.ValueProviders.*;
 public class MacroDesigner extends JPanel
 {
     Consumer<Macro> onSubmit;
-    PickerFilterOption macroFilter = new PickerFilterOption<>("macros", "show macros") {
+    PickerFilterOption macroFilter = new PickerFilterOption<>(tr("macro.filter.macros"),
+            tr("macro.filter.macros.tooltip")) {
         @Override
         public boolean block(Object item) {
             return item instanceof Macro;
         }
     };
-    UUIDFilterOptions customActionsFilter = new UUIDFilterOptions("custom", "show user created actions");
-    UUIDFilterOptions defaultFilter = new UUIDFilterOptions("defaults", "show default actions");
+    UUIDFilterOptions customActionsFilter = new UUIDFilterOptions(tr("macro.filter.custom"),
+            tr("macro.filter.custom.tooltip"));
+    UUIDFilterOptions defaultFilter = new UUIDFilterOptions(tr("macro.filter.defaults"),
+            tr("macro.filter.defaults.tooltip"));
     private Macro macro;
 
     private Macro getMacro() {
@@ -66,87 +70,73 @@ public class MacroDesigner extends JPanel
         items.add(MappingAction.getNewEmptyAction());
         items.add(new MappingAction(new AlwaysIO(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.PASS_VALUE)}, ActionType.SET, "Filter: Reset",
-                "Default filter: allow all blocks", null));
+                tr("macro.default.allowAll"), null));
         items.add(new MappingAction(new WaterDepthProvider(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.BLOCK_VALUE),
                         new MappingPoint(1, ActionFilterIO.PASS_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Only On Water",
-                "Default filter: block all blocks that are not below waterlevel", null));
+                ActionType.LIMIT_TO, "Filter: Only On Water", tr("macro.default.onWater"), null));
         items.add(new MappingAction(new WaterDepthProvider(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.PASS_VALUE),
                         new MappingPoint(1, ActionFilterIO.BLOCK_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Only On Land",
-                "Default filter: block all blocks that are not above waterlevel", null));
+                ActionType.LIMIT_TO, "Filter: Only On Land", tr("macro.default.onLand"), null));
         items.add(new MappingAction(new TerrainHeightIO(-64, 319), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(73, ActionFilterIO.PASS_VALUE),
                         new MappingPoint(319, ActionFilterIO.BLOCK_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Below height",
-                "Default filter: block all blocks that are above this level", null));
+                ActionType.LIMIT_TO, "Filter: Below height", tr("macro.default.belowHeight"), null));
         items.add(new MappingAction(new TerrainHeightIO(-64, 319), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(73, ActionFilterIO.BLOCK_VALUE),
                         new MappingPoint(319, ActionFilterIO.PASS_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Above height", "Default filter: block all blocks that below this level",
-                null));
+                ActionType.LIMIT_TO, "Filter: Above height", tr("macro.default.aboveHeight"), null));
         items.add(new MappingAction(new SlopeProvider(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(45, ActionFilterIO.BLOCK_VALUE),
                         new MappingPoint(90, ActionFilterIO.PASS_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Above degrees",
-                "Default filter: block all blocks that are flatter than this angle", null));
+                ActionType.LIMIT_TO, "Filter: Above degrees", tr("macro.default.aboveDegrees"), null));
         items.add(new MappingAction(new SlopeProvider(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(45, ActionFilterIO.PASS_VALUE),
                         new MappingPoint(90, ActionFilterIO.BLOCK_VALUE)},
-                ActionType.LIMIT_TO, "Filter: Below degrees",
-                "Default filter: block all blocks that are steeper than this angle", null));
+                ActionType.LIMIT_TO, "Filter: Below degrees", tr("macro.default.belowDegrees"), null));
         MappingPoint[] allBiomesBlocked = getAllPointsForDiscreteIO(new VanillaBiomeProvider(),
                 ActionFilterIO.BLOCK_VALUE);
         allBiomesBlocked[1] = new MappingPoint(1 /* plains */, ActionFilterIO.PASS_VALUE);
         items.add(new MappingAction(new VanillaBiomeProvider(), ActionFilterIO.instance, allBiomesBlocked,
-                ActionType.LIMIT_TO, "Filter: Only on biome",
-                "Default filter: block all blocks that are not this biome type", null));
+                ActionType.LIMIT_TO, "Filter: Only on biome", tr("macro.default.onlyBiome"), null));
         MappingPoint[] allBiomesPass = getAllPointsForDiscreteIO(new VanillaBiomeProvider(), ActionFilterIO.PASS_VALUE);
         allBiomesBlocked[1] = new MappingPoint(1 /* plains */, ActionFilterIO.BLOCK_VALUE);
         items.add(new MappingAction(new VanillaBiomeProvider(), ActionFilterIO.instance, allBiomesPass,
-                ActionType.LIMIT_TO, "Filter: Except on biome",
-                "Default filter: block all blocks that are this biome type", null));
+                ActionType.LIMIT_TO, "Filter: Except on biome", tr("macro.default.exceptBiome"), null));
         {
             MappingPoint[] allTerrainsPass = getAllPointsForDiscreteIO(new TerrainProvider(),
                     ActionFilterIO.BLOCK_VALUE);
             allTerrainsPass[0] = new MappingPoint(0 /* grass */, ActionFilterIO.PASS_VALUE);
             items.add(new MappingAction(new TerrainProvider(), ActionFilterIO.instance, allTerrainsPass,
-                    ActionType.LIMIT_TO, "Filter: Only on terrain",
-                    "Default filter: block all blocks that are this terrain type", null));
+                    ActionType.LIMIT_TO, "Filter: Only on terrain", tr("macro.default.onlyTerrain"), null));
         }
         {
             MappingPoint[] allTerrains = getAllPointsForDiscreteIO(new TerrainProvider(), ActionFilterIO.PASS_VALUE);
             allTerrains[0] = new MappingPoint(0 /* grass */, ActionFilterIO.BLOCK_VALUE);
             items.add(new MappingAction(new TerrainProvider(), ActionFilterIO.instance, allTerrains,
-                    ActionType.LIMIT_TO, "Filter: Except on terrain",
-                    "Default filter: block all blocks that are not this terrain type", null));
+                    ActionType.LIMIT_TO, "Filter: Except on terrain", tr("macro.default.exceptTerrain"), null));
         }
         items.add(new MappingAction(new SelectionIO(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.BLOCK_VALUE),
                         new MappingPoint(1, ActionFilterIO.PASS_VALUE),},
-                ActionType.LIMIT_TO, "Filter: Inside Selection",
-                "Default filter: block all blocks that are not in selection.", null));
+                ActionType.LIMIT_TO, "Filter: Inside Selection", tr("macro.default.insideSelection"), null));
 
         items.add(new MappingAction(new SelectionIO(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.PASS_VALUE),
                         new MappingPoint(1, ActionFilterIO.BLOCK_VALUE),},
-                ActionType.LIMIT_TO, "Filter: Outside Selection",
-                "Default filter: block all blocks that are  in selection.", null));
+                ActionType.LIMIT_TO, "Filter: Outside Selection", tr("macro.default.outsideSelection"), null));
         items.add(new MappingAction(new AlwaysIO(), ActionFilterIO.instance,
                 new MappingPoint[]{new MappingPoint(0, ActionFilterIO.PASS_VALUE),}, ActionType.SET,
-                "Filter: Reset, allow all", "Default filter: block nothing.", null));
+                "Filter: Reset, allow all", tr("macro.default.allowAll"), null));
 
         MappingPoint[] allAnnotationsBlock = getAllPointsForDiscreteIO(new AnnotationSetter(),
                 ActionFilterIO.BLOCK_VALUE);
         allAnnotationsBlock[9] = new MappingPoint(9 /* cyan */, ActionFilterIO.PASS_VALUE);
         items.add(new MappingAction(new AnnotationSetter(), ActionFilterIO.instance, allAnnotationsBlock,
-                ActionType.LIMIT_TO, "Filter: Only On Annotations Cyan",
-                "Default filter: block all blocks that are not cyan annotated.", null));
+                ActionType.LIMIT_TO, "Filter: Only On Annotations Cyan", tr("macro.default.onlyCyan"), null));
         items.add(new MappingAction(new AlwaysIO(), new TerrainProvider(), new MappingPoint[]{new MappingPoint(0, 0)},
-                ActionType.SET, "Apply: Grass", "Default action: apply grass to all blocks that have passed the filter",
-                null));
+                ActionType.SET, "Apply: Grass", tr("macro.default.grass"), null));
         return items;
     }
 
@@ -207,51 +197,51 @@ public class MacroDesigner extends JPanel
 
         {
             JButton toggleActiveButton = new JButton();
-            toggleActiveButton.setText(row < 0 || getMacro().getActiveActions()[row] ? "disable" : "enable");
-            toggleActiveButton.setToolTipText("disabled items will be skipped when the macro is executed.");
+            toggleActiveButton.setText(
+                    row < 0 || getMacro().getActiveActions()[row] ? tr("macro.step.disable") : tr("macro.step.enable"));
+            toggleActiveButton.setToolTipText(tr("macro.step.toggle.tooltip"));
             toggleActiveButton.addActionListener(e -> onToggleEnableItem(row, toggleActiveButton));
             menu.add(toggleActiveButton);
         }
 
         {
-            JButton nestToMacroButton = new JButton("nest into macro");
-            nestToMacroButton.setToolTipText("move all selected items into a nested macro.");
+            JButton nestToMacroButton = new JButton(tr("macro.step.nest"));
+            nestToMacroButton.setToolTipText(tr("macro.step.nest.tooltip"));
             nestToMacroButton.addActionListener(l -> onMoveToNestedMacro(selectedRows));
             menu.add(nestToMacroButton);
         }
 
         {
-            JButton addButton = new JButton("Add");
-            addButton.setToolTipText("Add an existing action or macro.");
+            JButton addButton = new JButton(tr("common.add"));
+            addButton.setToolTipText(tr("macro.step.add.tooltip"));
             addButton.addActionListener(e -> onAddMapping());
             menu.add(addButton);
         }
 
         {
-            JButton removeButton = new JButton("Remove");
-            removeButton.setToolTipText(
-                    "Delete the selected item from this macro. Nested macros are only removed, not deleted.");
+            JButton removeButton = new JButton(tr("common.remove"));
+            removeButton.setToolTipText(tr("macro.step.remove.tooltip"));
             removeButton.addActionListener(e -> onDeleteMapping());
             menu.add(removeButton);
         }
 
         {
-            JButton editButton = new JButton("Edit");
-            editButton.setToolTipText("Open the designer for this item, autosaves current state");
+            JButton editButton = new JButton(tr("common.edit"));
+            editButton.setToolTipText(tr("macro.step.edit.tooltip"));
             editButton.addActionListener(e -> onEditItem());
             menu.add(editButton);
         }
 
         {
-            JButton moveUpButton = new JButton("Move Up");
-            moveUpButton.setToolTipText("Move up the selected action in the order of execution.");
+            JButton moveUpButton = new JButton(tr("macro.step.up"));
+            moveUpButton.setToolTipText(tr("macro.step.up.tooltip"));
             moveUpButton.addActionListener(e -> onMoveUpMapping());
             menu.add(moveUpButton);
         }
 
         {
-            JButton moveDownButton = new JButton("Move Down");
-            moveDownButton.setToolTipText("Move down the selected action in the order of execution.");
+            JButton moveDownButton = new JButton(tr("macro.step.down"));
+            moveDownButton.setToolTipText(tr("macro.step.down.tooltip"));
             moveDownButton.addActionListener(e -> onMoveDownMapping());
             menu.add(moveDownButton);
         }
@@ -261,7 +251,7 @@ public class MacroDesigner extends JPanel
 
     private void onMoveToNestedMacro(int[] selectedRows) {
         // ask user for macro name
-        String input = JOptionPane.showInputDialog(null, "New macro name:", "Input Needed", JOptionPane.PLAIN_MESSAGE);
+        String input = Dialogs.input(null, tr("macro.new.prompt"), tr("macro.new.title"));
 
         if (input == null) {
             return;
@@ -327,7 +317,7 @@ public class MacroDesigner extends JPanel
         }
         Macro newMacro = macro.withUUIDs(macro.getExecutionUUIDs(), activeState);
         setMacro(newMacro, true);
-        button.setText(!isTargetRowActive ? "disable" : "enable");
+        button.setText(!isTargetRowActive ? tr("macro.step.disable") : tr("macro.step.enable"));
     }
 
     private void onSave() {
@@ -357,7 +347,7 @@ public class MacroDesigner extends JPanel
         this.setLayout(new BorderLayout());
         final Macro macro = getMacro();
 
-        name = new JTextField("Name goes here");
+        name = new JTextField(tr("macro.name.placeholder"));
         name.setEditable(true);
         name.setFont(LayerMappingTopPanel.header1Font);
         name.addFocusListener(new java.awt.event.FocusAdapter() {
@@ -367,7 +357,7 @@ public class MacroDesigner extends JPanel
             }
         });
 
-        description = new JTextArea("Description goes here");
+        description = new JTextArea(tr("macro.description.placeholder"));
         description.setEditable(true);
         description.setFont(LayerMappingTopPanel.header2Font);
         description.addFocusListener(new java.awt.event.FocusAdapter() {
@@ -443,18 +433,12 @@ public class MacroDesigner extends JPanel
 
         JPanel buttons = new JPanel(new FlowLayout());
 
-        JButton submitButton = new JButton("Save");
-        submitButton.setToolTipText("submit macro and save changes to global list.");
+        JButton submitButton = new JButton(tr("macro.save.button"));
+        submitButton.setToolTipText(tr("macro.save.tooltip"));
         submitButton.addActionListener(e -> onSave());
         buttons.add(submitButton);
 
-        buttons.add(getHelpButton("Macro Editor",
-                "In the macro editor, you define which actions are executed and in "
-                        + "which order. The top-most action is run first, then the next one and so on. All actions in a"
-                        + " macro " + "are always executed when the macro is executed.\n"
-                        + "A macro is a collection of actions, similar to a group of global operations. It has a name "
-                        + "and " + "description and can be reused in any project.\n"
-                        + "Use the save button to save your changes to the global list."));
+        buttons.add(getHelpButton(tr("macro.help.title"), tr("macro.help")));
         editorPanel.add(buttons, BorderLayout.SOUTH);
 
         // Create a JTabbedPane
@@ -464,7 +448,7 @@ public class MacroDesigner extends JPanel
         panel3.add(new JLabel("This is the content of Tab 3"));
 
         // Add tabs to the JTabbedPane
-        tabbedPane.addTab("Actions", editorPanel);
+        tabbedPane.addTab(tr("macro.tab.actions"), editorPanel);
 
         this.add(tabbedPane, BorderLayout.CENTER);
 
@@ -625,7 +609,7 @@ public class MacroDesigner extends JPanel
 
     private void prepareTableModel() {
         DefaultTableModel model = new DefaultTableModel();
-        Object[] columns = new Object[]{"Action"};
+        Object[] columns = new Object[]{tr("macro.column.action")};
         Object[][] data = new Object[0][];
         model.setDataVector(data, columns);
         table.setModel(model);

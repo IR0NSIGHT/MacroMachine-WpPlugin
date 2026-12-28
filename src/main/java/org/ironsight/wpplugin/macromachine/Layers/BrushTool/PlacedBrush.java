@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.Point;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
@@ -41,7 +43,8 @@ public final class PlacedBrush
      * in the Path Tool.
      */
     enum Editor {
-        TRANSFORM("Transform", "Transform", "scaling"), STRENGTH("Strength", "Apply strength", "arrow-up-from-line");
+        TRANSFORM(tr("brush.editor.transform"), tr("brush.editor.transform"), "scaling"), STRENGTH(
+                tr("brush.editor.strength"), tr("brush.editor.strengthTitle"), "arrow-up-from-line");
 
         /** The short title is for the toolbar. */
         final String shortTitle, title, icon;

@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.CityBuilder;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -18,7 +20,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
@@ -32,8 +33,7 @@ import javax.vecmath.Point3i;
 import org.ironsight.wpplugin.macromachine.Gui.CtrlDoubleTap;
 import org.ironsight.wpplugin.macromachine.Gui.DialogStyle;
 import org.ironsight.wpplugin.macromachine.Gui.GlobalActionPanel;
-import org.ironsight.wpplugin.macromachine.Gui.HelpDialog;
-import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
+import org.ironsight.wpplugin.macromachine.Gui.HelpCatalog;
 import org.ironsight.wpplugin.macromachine.Gui.ItemPicker.GridPicker;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
 import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
@@ -66,35 +66,6 @@ import org.pepsoft.worldpainter.painting.Paint;
  */
 public class CityEditToolOperation extends MouseOrTabletOperation implements PaintOperation, KeyEventDispatcher
 {
-    public static final String HELP_TITLE = "City Tool";
-    public static final String HELP_EXPLANATION = """
-            Use the City Tool to place and edit buildings in a City Layer. Pick the City Layer in the Layer menu (or import one from a file), then click houses to select them.
-            Click the card showing the current schematic to pick another one from a grid: it becomes the type of the selected houses (or of the next house you add). The Schematics menu rotates, mirrors and randomizes them.
-            Selected houses get a transform box: drag the move handle to move them, the rotate handle to turn them (a group turns by any angle, each house facing the nearest quarter turn), the scale handles to spread them apart or pack them together. The crosshair is the pivot: drag it, click it to centre it again.
-
-            Undo / redo take the buildings along: each action is one undo step. Removing schematics in the layer settings clears the undo history (it asks first).
-            """;
-    public static final List<HelpItem> HELP_ITEMS = List.of(
-            new HelpItem("Left click", "Select the building under the cursor"),
-            new HelpItem("Ctrl + left click",
-                    "Add or remove a building from the selection; on empty map: place a new building"),
-            new HelpItem("Add (button) or double-tap Ctrl", "Every click on empty map places a new building"),
-            new HelpItem("Add random (Add dropdown)",
-                    "Every new building is a random pick of the schematics ticked in the picker"),
-            new HelpItem("Shift while dragging", "Precise drag: a tenth of the mouse's speed"),
-            new HelpItem("Left-button drag on a building", "Move the selection"),
-            new HelpItem("Left-button drag on empty map", "Select buildings fully inside the drag rectangle"),
-            new HelpItem("Shift + mouse wheel", "Change the selected building type"),
-            new HelpItem("Ctrl + A", "Select all buildings"),
-            new HelpItem("Escape", "Leave add mode, else clear the selection"),
-            new HelpItem("Ctrl + C", "Copy selected buildings"), new HelpItem("Ctrl + X", "Cut selected buildings"),
-            new HelpItem("Ctrl + V", "Paste buildings at the cursor"),
-            new HelpItem("Q", "Randomize selected buildings using the random options of the Add menu"),
-            new HelpItem("W/A/S/D", "Move selected buildings"),
-            new HelpItem("C",
-                    "Rotate selected buildings around the selection center; in add mode or with nothing selected: the next building"),
-            new HelpItem("X", "Mirror selected buildings; in add mode or with nothing selected: the next building"),
-            new HelpItem("Delete", "Delete selected buildings"));
 
     /** Hit radius of the transform handles (px). */
     static final double HANDLE_HIT_RADIUS = 12;
@@ -124,7 +95,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
     /** WorldPainter's tool settings stay empty: everything lives on the map. */
     private final JPanel optionsPanel = new JPanel();
-    private final JToggleButton addMode = new JToggleButton("Add", false);
+    private final JToggleButton addMode = new JToggleButton(tr("common.add"), false);
     /**
      * "Add random": every house placed is a random pick from the schematics ticked
      * in the picker ({@link #randomPool}), instead of the current type.
@@ -142,13 +113,13 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
      * Overlay part: the layer paints in its color instead of the schematics'
      * blocks.
      */
-    private final JToggleButton showHighlight = new JToggleButton("Highlight colors", true);
+    private final JToggleButton showHighlight = new JToggleButton(tr("cityTool.overlay.highlight"), true);
     /** Overlay part: an outline around every house of the layer. */
-    private final JToggleButton showOutlines = new JToggleButton("Outlines", true);
+    private final JToggleButton showOutlines = new JToggleButton(tr("cityTool.overlay.outlines"), true);
     /** Overlay part: the ">" on the front edge of house outlines. */
-    private final JToggleButton showFacing = new JToggleButton("Facing arrows", true);
+    private final JToggleButton showFacing = new JToggleButton(tr("cityTool.overlay.facing"), true);
     /** Overlay part: the schematic card under the toolbar. */
-    private final JToggleButton showCard = new JToggleButton("Schematic card", true);
+    private final JToggleButton showCard = new JToggleButton(tr("cityTool.overlay.card"), true);
     private final CityOverlay overlay = new CityOverlay();
     private WorldPainterView overlayView;
     private volatile boolean cursorOverMap;
@@ -261,7 +232,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
     private Object selectionToken = new Object();
 
     public CityEditToolOperation() {
-        super("City Tool", "Edit city layers using this tool", "city-edit-tool-operation");
+        super(tr("cityTool.name"), tr("cityTool.description"), "city-edit-tool-operation", "citytool");
         instance = this;
         addMode.setName("CityTool.AddMode");
         addMode.getModel().addItemListener(event -> {
@@ -270,9 +241,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             if (addMode.isSelected() && !selectedStates.isEmpty() && getSelectedLayer() != null)
                 deselect(getSelectedLayer());
             updateCursor();
-            overlay.showTransientInfoText(addMode.isSelected()
-                    ? "Add mode: left click on empty map places a house (Esc to leave)"
-                    : "Add mode off", 2400);
+            overlay.showTransientInfoText(addMode.isSelected() ? tr("cityTool.add.on") : tr("common.add.off"), 2400);
             overlay.repaint();
         });
         showOverlays.setName("CityTool.Overlays");
@@ -517,7 +486,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         if (addRandom) {
             randomPool.removeIf(index -> index >= layer.getObjectList().size());
             if (randomPool.isEmpty()) {
-                showStatusMessage("Add random: tick schematics in the picker first (click the schematic card)");
+                showStatusMessage(tr("cityTool.random.tickFirst"));
                 return;
             }
             var pool = new ArrayList<>(randomPool);
@@ -590,7 +559,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         view.setComponentZOrder(overlay, 0);
         resizeOverlay();
         overlay.refresh();
-        overlay.showOverlayText("City Tool");
+        overlay.showOverlayText(tr("cityTool.name"));
     }
 
     private void resizeOverlay() {
@@ -1143,7 +1112,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         if (layer == null || selectedStates.isEmpty())
             return false;
         if (collides(selectedStates.values(), transform)) {
-            showStatusMessage("Not applied: two houses would land on the same spot");
+            showStatusMessage(tr("cityTool.collision"));
             return false;
         }
         edit(() -> applyToSelection(layer, transform));
@@ -1189,7 +1158,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
         clipboard = entries;
         clipboardLayer = layer;
-        showStatusMessage(objectCountMessage(entries.size(), "copied to clipboard"));
+        showStatusMessage(tr("cityTool.copied", entries.size()));
     }
 
     private void addClipboardEntry(List<ClipboardEntry> entries, ObjectState state, ObjectState anchor) {
@@ -1205,33 +1174,33 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         copySelection(layer);
         int count = selectedStates.size();
         deleteSelected();
-        showStatusMessage(objectCountMessage(count, "cut to clipboard"));
+        showStatusMessage(tr("cityTool.cut", count));
     }
 
     private void pasteClipboard(CityLayer layer) {
         if (layer == null || clipboard.isEmpty() || clipboardLayer != layer) {
             if (clipboardLayer != layer)
                 clearClipboard();
-            showStatusMessage("Clipboard is empty");
+            showStatusMessage(tr("cityTool.clipboard.empty"));
             return;
         }
 
         Point cursor = cursorWorldPosition;
         if (cursor == null) {
-            showStatusMessage("Move the cursor over the map to paste");
+            showStatusMessage(tr("cityTool.clipboard.cursor"));
             return;
         }
 
         List<ObjectState> newStates = new ArrayList<>(clipboard.size());
         for (ClipboardEntry entry : clipboard) {
             if (entry.objectIndex < 0 || entry.objectIndex >= layer.getObjectList().size()) {
-                showStatusMessage("Clipboard cannot be pasted into this layer");
+                showStatusMessage(tr("cityTool.clipboard.layer"));
                 return;
             }
             long x = cursor.x + entry.offsetX;
             long y = cursor.y + entry.offsetY;
             if (x < Integer.MIN_VALUE || x > Integer.MAX_VALUE || y < Integer.MIN_VALUE || y > Integer.MAX_VALUE) {
-                showStatusMessage("Clipboard does not fit at the cursor");
+                showStatusMessage(tr("cityTool.clipboard.fit"));
                 return;
             }
             newStates.add(new ObjectState(entry.rotation, entry.mirrored, entry.objectIndex, (int) x, (int) y));
@@ -1248,7 +1217,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         uiState = newStates.getFirst();
         applyToUi(uiState);
         refreshLayer(layer);
-        showStatusMessage(objectCountMessage(newStates.size(), "pasted from clipboard"));
+        showStatusMessage(tr("cityTool.pasted", newStates.size()));
     }
 
     private void clearClipboard() {
@@ -1256,12 +1225,8 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         clipboardLayer = null;
     }
 
-    private static String objectCountMessage(int count, String suffix) {
-        return count == 1 ? "1 object " + suffix : count + " objects " + suffix;
-    }
-
     private String selectionStatusMessage() {
-        return selectedStates.isEmpty() ? "No objects selected" : objectCountMessage(selectedStates.size(), "selected");
+        return selectedStates.isEmpty() ? tr("cityTool.selected.none") : tr("cityTool.selected", selectedStates.size());
     }
 
     private void showStatusMessage(String message) {
@@ -1296,7 +1261,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
     /** Which view of a house a card shows large. */
     enum HouseView {
-        FRONT("front"), SIDE("side"), TOP("top");
+        FRONT(tr("cityTool.view.front")), SIDE(tr("cityTool.view.side")), TOP(tr("cityTool.view.top"));
 
         final String label;
 
@@ -1324,12 +1289,9 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
     /** What a Randomize operation of the Schematics menu changes. */
     enum Randomized {
-        ROTATION("Randomize rotation",
-                "Turns each selected house to one of the ticked rotations, at random. Positions stay."), MIRRORING(
-                        "Randomize mirroring",
-                        "Mirrors each selected house or not, at random, among the ticked options. Positions stay."), TYPE(
-                                "Randomize type",
-                                "Gives each selected house one of the ticked schematics, at random. Position, rotation and mirroring stay.");
+        ROTATION(tr("cityTool.randomize.rotation"), tr("cityTool.randomize.rotation.description")), MIRRORING(
+                tr("cityTool.randomize.mirroring"), tr("cityTool.randomize.mirroring.description")), TYPE(
+                        tr("cityTool.randomize.type"), tr("cityTool.randomize.type.description"));
 
         final String title;
         final String description;
@@ -1370,9 +1332,9 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 }
             }
             case MIRRORING -> {
-                states.add(new JCheckBox("Unmirrored", true));
+                states.add(new JCheckBox(tr("cityTool.unmirrored"), true));
                 values.add(false);
-                states.add(new JCheckBox("Mirrored", true));
+                states.add(new JCheckBox(tr("cityTool.mirrored"), true));
                 values.add(true);
             }
             case TYPE -> {
@@ -1393,17 +1355,17 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         var seed = OverlayStyle.spinner(new JSpinner(new SpinnerNumberModel(1, 0, 99999, 1)));
         seed.setName("CityTool.Randomize.Seed");
         var seedRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        seedRow.add(new JLabel("Seed"));
+        seedRow.add(new JLabel(tr("common.seed")));
         seedRow.add(seed);
         var controls = new JPanel(new BorderLayout(0, 8));
         var header = new JPanel(new BorderLayout(8, 0));
-        header.add(new JLabel("Allowed results:"), BorderLayout.WEST);
+        header.add(new JLabel(tr("cityTool.randomize.allowed")), BorderLayout.WEST);
         JButton selectAll = null, deselectAll = null;
         if (what == Randomized.TYPE) {
             // many schematics: tick or untick them all at once
-            selectAll = OverlayStyle.smallButton(new JButton("Select all"));
+            selectAll = OverlayStyle.smallButton(new JButton(tr("common.selectAll")));
             selectAll.setName("CityTool.Randomize.SelectAll");
-            deselectAll = OverlayStyle.smallButton(new JButton("Deselect all"));
+            deselectAll = OverlayStyle.smallButton(new JButton(tr("common.deselectAll")));
             deselectAll.setName("CityTool.Randomize.DeselectAll");
             var all = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
             all.add(selectAll);
@@ -1424,7 +1386,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         }
         controls.add(allowed, BorderLayout.CENTER);
         controls.add(seedRow, BorderLayout.SOUTH);
-        var note = new JLabel("Tick at least one");
+        var note = new JLabel(tr("cityTool.randomize.tickOne"));
         note.setName("CityTool.Randomize.Note");
         note.setForeground(OverlayStyle.WARNING);
         note.setVisible(false);
@@ -1828,7 +1790,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             return;
         }
         if (precise && !wasPrecise)
-            overlay.showTransientInfoText("Precise drag", 1200);
+            overlay.showTransientInfoText(tr("common.preciseDrag"), 1200);
         if (gestureHit.kind() == HitKind.HOUSE && !transformEditor.dragging()) {
             // dragging a house moves the selection (the house joins it first)
             var house = gestureHit.house();
@@ -1911,7 +1873,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
     private void finishTransform() {
         boolean applied = gestureDragged && gestureTransform != null && transformSelection(gestureTransform);
         if (transformEditor.finish(selectionToken, gestureDragged, applied))
-            showStatusMessage("Pivot reset to the centre");
+            showStatusMessage(tr("common.pivotReset"));
     }
 
     private void cancelGesture() {
@@ -1957,7 +1919,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
     static String schematicName(WPObject object, int index) {
         String name = object == null ? null : object.getName();
-        return name == null || name.isBlank() ? "Schematic " + (index + 1) : name;
+        return name == null || name.isBlank() ? tr("cityTool.schematic", index + 1) : name;
     }
 
     /**
@@ -1969,24 +1931,26 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         var menu = new JPopupMenu();
         CityLayer layer = getSelectedLayer();
         boolean any = !selectedStates.isEmpty();
-        String needSelection = "Select houses first";
+        String needSelection = tr("cityTool.need.houses");
         if (layer == null) {
-            menu.add(item("Choose a City Layer in the Layer menu", "CityTool.NoLayer", false, null, () -> {
+            menu.add(item(tr("cityTool.need.layer"), "CityTool.NoLayer", false, null, () -> {
             }));
             return menu;
         }
-        menu.add(item("Choose schematic...", "CityTool.ChooseSchematic", true, null, () -> openTypeGrid()));
+        menu.add(item(tr("cityTool.choose.menu"), "CityTool.ChooseSchematic", true, null, () -> openTypeGrid()));
         menu.addSeparator();
-        menu.add(item("Rotate 90° (C)", "CityTool.Rotate", any, needSelection,
+        menu.add(item(tr("cityTool.rotate.menu"), "CityTool.Rotate", any, needSelection,
                 () -> edit(() -> rotateSelection(layer))));
-        menu.add(item("Mirror (X)", "CityTool.Mirror", any, needSelection, () -> edit(() -> mirrorSelection(layer))));
-        menu.add(item("Delete (Del)", "CityTool.Delete", any, needSelection, () -> edit(this::deleteSelected)));
+        menu.add(item(tr("cityTool.mirror.menu"), "CityTool.Mirror", any, needSelection,
+                () -> edit(() -> mirrorSelection(layer))));
+        menu.add(item(tr("cityTool.delete.menu"), "CityTool.Delete", any, needSelection,
+                () -> edit(this::deleteSelected)));
         menu.addSeparator();
-        menu.add(item("Randomize rotation...", "CityTool.RandomizeRotation", any, needSelection,
+        menu.add(item(tr("cityTool.randomize.rotation.menu"), "CityTool.RandomizeRotation", any, needSelection,
                 () -> openRandomize(Randomized.ROTATION)));
-        menu.add(item("Randomize mirroring...", "CityTool.RandomizeMirroring", any, needSelection,
+        menu.add(item(tr("cityTool.randomize.mirroring.menu"), "CityTool.RandomizeMirroring", any, needSelection,
                 () -> openRandomize(Randomized.MIRRORING)));
-        menu.add(item("Randomize type...", "CityTool.RandomizeType", any, needSelection,
+        menu.add(item(tr("cityTool.randomize.type.menu"), "CityTool.RandomizeType", any, needSelection,
                 () -> openRandomize(Randomized.TYPE)));
         return menu;
     }
@@ -2000,14 +1964,14 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         Dimension dimension = getView() == null ? null : getDimension();
         CityLayer current = getSelectedLayer();
         boolean tutorial = CityLayerLibrary.hasTutorialLayer();
-        menu.add(item("Tutorial layer", "CityTool.TutorialLayer", tutorial && dimension != null,
-                "The tutorial layer is not bundled yet", this::useTutorialLayer));
-        menu.add(item("Import from file...", "CityTool.ImportLayer", dimension != null, "Open a world first",
+        menu.add(item(tr("cityTool.tutorial"), "CityTool.TutorialLayer", tutorial && dimension != null,
+                tr("cityTool.tutorial.missing"), this::useTutorialLayer));
+        menu.add(item(tr("cityTool.import"), "CityTool.ImportLayer", dimension != null, tr("common.openWorldFirst"),
                 this::importLayerFromFile));
         menu.addSeparator();
         var layers = CityLayerLibrary.cityLayers(dimension);
         if (layers.isEmpty())
-            menu.add(item("No City Layers in this dimension", "CityTool.NoLayers", false, null, () -> {
+            menu.add(item(tr("cityTool.noLayers"), "CityTool.NoLayers", false, null, () -> {
             }));
         var group = new ButtonGroup();
         for (CityLayer layer : layers) {
@@ -2018,8 +1982,8 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             menu.add(choice);
         }
         menu.addSeparator();
-        menu.add(item("Help...", "CityTool.Help", true, null,
-                () -> new HelpDialog(null, HELP_TITLE, HELP_EXPLANATION, HELP_ITEMS).setVisible(true)));
+        menu.add(item(tr("common.helpMenu"), "CityTool.Help", true, null,
+                () -> HelpCatalog.CITY.createDialog(null).setVisible(true)));
         return menu;
     }
 
@@ -2115,7 +2079,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             return;
         int index = uiState.objectIndex;
         edit(() -> applyToSelection(layer, state -> setSelectedObjectIndex(index, state)));
-        showStatusMessage(objectCountMessage(selectedStates.size(), "got the type"));
+        showStatusMessage(tr("cityTool.typed", selectedStates.size()));
     }
 
     /** Mirrors the selected houses, or the next house without a selection. */
@@ -2156,7 +2120,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         else
             addMode.setSelected(true);
         if (random && randomPool.isEmpty())
-            showStatusMessage("Add random: tick the schematics to pick from in the picker (click the schematic card)");
+            showStatusMessage(tr("cityTool.random.tick"));
     }
 
     boolean addRandom() {
@@ -2187,29 +2151,29 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
     JPopupMenu addMenu() {
         var menu = new JPopupMenu();
         var group = new ButtonGroup();
-        var plain = new JRadioButtonMenuItem("Add", !addRandom);
+        var plain = new JRadioButtonMenuItem(tr("common.add"), !addRandom);
         plain.setName("CityTool.Add.Plain");
-        plain.setToolTipText("Each click places the current schematic");
+        plain.setToolTipText(tr("cityTool.add.plain.tooltip"));
         plain.addActionListener(event -> setAddRandom(false));
-        var random = new JRadioButtonMenuItem("Add random", addRandom);
+        var random = new JRadioButtonMenuItem(tr("cityTool.addRandom"), addRandom);
         random.setName("CityTool.Add.Random");
-        random.setToolTipText("Each click places a random pick of the schematics ticked in the picker");
+        random.setToolTipText(tr("cityTool.addRandom.tooltip"));
         random.addActionListener(event -> setAddRandom(true));
         group.add(plain);
         group.add(random);
         menu.add(plain);
         menu.add(random);
         menu.addSeparator();
-        menu.add(heading("New houses and Q get a random"));
+        menu.add(heading(tr("cityTool.random.heading")));
         var options = placementOptions;
-        menu.add(toggleItem("Rotation", "CityTool.RandomRotation", options.randomRotate(),
-                "New houses (and Q) get a random rotation",
+        menu.add(toggleItem(tr("cityTool.random.rotation"), "CityTool.RandomRotation", options.randomRotate(),
+                tr("cityTool.random.rotation.tooltip"),
                 on -> setPlacementOptions(new PlacementOptions(on, options.randomSelect(), options.randomMirror()))));
-        menu.add(toggleItem("Mirroring", "CityTool.RandomMirroring", options.randomMirror(),
-                "New houses (and Q) are mirrored at random",
+        menu.add(toggleItem(tr("cityTool.random.mirroring"), "CityTool.RandomMirroring", options.randomMirror(),
+                tr("cityTool.random.mirroring.tooltip"),
                 on -> setPlacementOptions(new PlacementOptions(options.randomRotate(), options.randomSelect(), on))));
-        menu.add(toggleItem("Type", "CityTool.RandomType", options.randomSelect(),
-                "New houses (and Q) get a random schematic (Add random picks from the ticked ones)",
+        menu.add(toggleItem(tr("cityTool.random.type"), "CityTool.RandomType", options.randomSelect(),
+                tr("cityTool.random.type.tooltip"),
                 on -> setPlacementOptions(new PlacementOptions(options.randomRotate(), on, options.randomMirror()))));
         return menu;
     }
@@ -2297,28 +2261,28 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             return gestureHeader;
         CityLayer layer = getSelectedLayer();
         if (layer == null)
-            return "Choose a City Layer in the Layer menu";
+            return tr("cityTool.need.layer");
         if (layer.getObjectList().isEmpty())
-            return "This City Layer has no schematics: edit the layer to add some";
+            return tr("cityTool.need.schematics");
         if (addMode.isSelected() && addRandom)
             return randomPool.isEmpty()
-                    ? "Add random: tick schematics in the picker (click the schematic card)"
-                    : "Click on the map to place a random pick of " + randomPool.size()
-                            + (randomPool.size() == 1 ? " schematic" : " schematics");
+                    ? tr("cityTool.random.header")
+                    : tr("cityTool.header.random", randomPool.size());
         if (addMode.isSelected())
-            return "Click on the map to place: "
-                    + schematicName(layer.getObjectList().get(uiState.objectIndex), uiState.objectIndex);
+            return tr("cityTool.header.place",
+                    schematicName(layer.getObjectList().get(uiState.objectIndex), uiState.objectIndex));
         return null;
     }
 
     private class CityOverlay extends MapToolOverlay
     {
-        private final PathTool.DropdownButton schematicsButton = new PathTool.DropdownButton("Schematics");
-        private final PathTool.DropdownButton layerButton = new PathTool.DropdownButton("Layer");
+        private final PathTool.DropdownButton schematicsButton = new PathTool.DropdownButton(
+                tr("cityTool.menu.schematics"));
+        private final PathTool.DropdownButton layerButton = new PathTool.DropdownButton(tr("cityTool.menu.layer"));
         private final JToggleButton overlaysButton = new JToggleButton(LucideIcons.icon("eye", 16, OverlayStyle.TEXT));
         private final JButton overlaysMenuButton = new JButton(PathTool.DROPDOWN_ARROW);
         private final JButton addMenuButton = new JButton(PathTool.DROPDOWN_ARROW);
-        private final JToggleButton addButton = new JToggleButton("Add",
+        private final JToggleButton addButton = new JToggleButton(tr("common.add"),
                 LucideIcons.icon("plus", 16, OverlayStyle.TEXT));
         private final TypeCard typeCard = new TypeCard();
         private final TypeGrid typeGrid = new TypeGrid();
@@ -2326,14 +2290,14 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
         CityOverlay() {
             super(MapToolOverlay.overlayIcon("/icons/castle.svg"));
             schematicsButton.setName("CityTool.SchematicsMenu");
-            schematicsButton.setToolTipText("Rotation, mirroring and randomizing of the houses");
+            schematicsButton.setToolTipText(tr("cityTool.menu.schematics.tooltip"));
             schematicsButton.addActionListener(event -> {
                 if (schematicsButton.isShowing())
                     OverlayStyle.popup(schematicsMenu()).show(schematicsButton, 0, schematicsButton.getHeight());
             });
             add(schematicsButton);
             layerButton.setName("CityTool.LayerMenu");
-            layerButton.setToolTipText("Choose, import or load the tutorial City Layer");
+            layerButton.setToolTipText(tr("cityTool.menu.layer.tooltip"));
             layerButton.addActionListener(event -> {
                 if (layerButton.isShowing())
                     OverlayStyle.popup(layerMenu()).show(layerButton, 0, layerButton.getHeight());
@@ -2342,12 +2306,11 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             overlaysButton.setName("CityTool.OverlaysButton");
             overlaysButton.setModel(showOverlays.getModel());
             overlaysButton.setFocusable(false);
-            overlaysButton
-                    .setToolTipText("Show overlays (highlight colors, house outlines, selected houses, transform box)");
+            overlaysButton.setToolTipText(tr("cityTool.overlays.tooltip"));
             add(overlaysButton);
             overlaysMenuButton.setName("CityTool.OverlaysMenu");
             overlaysMenuButton.setFocusable(false);
-            overlaysMenuButton.setToolTipText("Choose which overlays to show");
+            overlaysMenuButton.setToolTipText(tr("overlays.choose"));
             overlaysMenuButton.addActionListener(event -> {
                 if (overlaysMenuButton.isShowing())
                     OverlayStyle.popup(overlaysMenu()).show(overlaysMenuButton, 0, overlaysMenuButton.getHeight());
@@ -2356,11 +2319,11 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             addButton.setName("CityTool.AddButton");
             addButton.setModel(addMode.getModel());
             addButton.setFocusable(false);
-            addButton.setToolTipText("Add mode: left click on empty map places a house. Ctrl+click always places.");
+            addButton.setToolTipText(tr("cityTool.add.tooltip"));
             add(addButton);
             addMenuButton.setName("CityTool.AddMenu");
             addMenuButton.setFocusable(false);
-            addMenuButton.setToolTipText("Add or Add random (a random pick of the schematics ticked in the picker)");
+            addMenuButton.setToolTipText(tr("cityTool.addMenu.tooltip"));
             addMenuButton.addActionListener(event -> {
                 if (addMenuButton.isShowing())
                     OverlayStyle.popup(addMenu()).show(addMenuButton, 0, addMenuButton.getHeight());
@@ -2374,8 +2337,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             overlaysButton.setSelectedIcon(LucideIcons.icon("eye", 16, OverlayStyle.ON_ACCENT));
             addButton.setSelectedIcon(LucideIcons.icon("plus", 16, OverlayStyle.ON_ACCENT));
             typeCard.setName("CityTool.TypeCard");
-            typeCard.setToolTipText(
-                    "The next house: click a small view to show it large, the large view to enlarge it, the name to choose another schematic");
+            typeCard.setToolTipText(tr("cityTool.card.tooltip"));
             typeCard.addMouseMotionListener(new MouseAdapter() {
                 @Override
                 public void mouseMoved(MouseEvent event) {
@@ -2417,20 +2379,20 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
          * popup stays open while clicking (as in the Path Tool).
          */
         JPopupMenu overlaysMenu() {
-            var menu = new JPopupMenu("Overlays");
+            var menu = new JPopupMenu(tr("overlays.title"));
             var rows = new JPanel(new GridBagLayout());
             rows.setOpaque(false);
             rows.setBorder(new EmptyBorder(4, 6, 4, 6));
             var cell = new GridBagConstraints();
             cell.insets = new Insets(2, 2, 2, 2);
             cell.fill = GridBagConstraints.HORIZONTAL;
-            var title = new JLabel("Overlays");
+            var title = new JLabel(tr("overlays.title"));
             title.setFont(title.getFont().deriveFont(Font.BOLD));
             cell.gridy = 0;
             cell.gridx = 0;
             cell.gridwidth = 2;
             rows.add(title, cell);
-            var all = overlayMenuButton("All", "CityTool.Overlays.All", "Show all overlays");
+            var all = overlayMenuButton(tr("overlays.all"), "CityTool.Overlays.All", tr("overlays.all.tooltip"));
             all.addActionListener(event -> showOverlayParts(part -> true));
             cell.gridx = 2;
             cell.gridwidth = 1;
@@ -2442,19 +2404,21 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 toggle.setName(part.getName());
                 toggle.setFocusable(false);
                 toggle.setToolTipText(part == showHighlight
-                        ? "Paint the layer in its color instead of the schematics' blocks"
+                        ? tr("cityTool.overlay.highlight.tooltip")
                         : part == showOutlines
-                                ? "Outline every house of the layer"
+                                ? tr("cityTool.overlay.outlines.tooltip")
                                 : part == showFacing
-                                        ? "A \">\" on the front edge of each house outline (which way it faces)"
-                                        : "The schematic card under the toolbar (type, views, rotate / mirror / Set type)");
+                                        ? tr("cityTool.overlay.facing.tooltip")
+                                        : tr("cityTool.overlay.card.tooltip"));
                 cell.gridx = 0;
                 rows.add(toggle, cell);
-                var only = overlayMenuButton("Only", part.getName() + ".Only", "Show only this");
+                var only = overlayMenuButton(tr("overlays.only"), part.getName() + ".Only",
+                        tr("overlays.only.tooltip"));
                 only.addActionListener(event -> showOverlayParts(other -> other == part));
                 cell.gridx = 1;
                 rows.add(only, cell);
-                var allBut = overlayMenuButton("All but", part.getName() + ".AllBut", "Show all but this");
+                var allBut = overlayMenuButton(tr("overlays.allBut"), part.getName() + ".AllBut",
+                        tr("overlays.allBut.tooltip"));
                 allBut.addActionListener(event -> showOverlayParts(other -> other != part));
                 cell.gridx = 2;
                 rows.add(allBut, cell);
@@ -2520,7 +2484,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             overlaysButton.setBounds(x, 8, toggleWidth, height);
             overlaysMenuButton.setBounds(x + toggleWidth, 8, overlaysMenuButton.getPreferredSize().width, height);
             x = overlaysMenuButton.getX() + overlaysMenuButton.getWidth() + 8;
-            addButton.setText(addRandom ? "Add random" : "Add");
+            addButton.setText(addRandom ? tr("cityTool.addRandom") : tr("common.add"));
             addButton.setBounds(x, 8, addButton.getPreferredSize().width, height);
             addMenuButton.setBounds(addButton.getX() + addButton.getWidth(), 8, addMenuButton.getPreferredSize().width,
                     height);
@@ -2531,6 +2495,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 typeGrid.setBounds(0, 0, getWidth(), getHeight());
             for (PathTool.DropdownButton dropdown : List.of(schematicsButton, layerButton))
                 dropdown.validate();
+            layoutOverlayText();
             repaint();
         }
 
@@ -2558,7 +2523,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             if (operationPanelContains(x, y))
                 return true;
             for (Component control : List.of(schematicsButton, layerButton, overlaysButton, overlaysMenuButton,
-                    addButton, addMenuButton, typeCard))
+                    addButton, addMenuButton, typeCard, gearButton))
                 if (control.isVisible() && control.getBounds().contains(x, y))
                     return true;
             return false;
@@ -2712,12 +2677,10 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             setLayout(null);
             setBorder(new EmptyBorder(8, 8, 8, 8));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            addButton("rotate-ccw", "CityTool.TypeCard.RotateLeft",
-                    "Turn a quarter counter-clockwise: the selected houses, or the next house (C)", () -> turnNext(1));
-            addButton("rotate-cw", "CityTool.TypeCard.RotateRight",
-                    "Turn a quarter clockwise: the selected houses, or the next house", () -> turnNext(-1));
-            addButton("flip-horizontal-2", "CityTool.TypeCard.Mirror",
-                    "Mirror the selected houses, or the next house (X)", this::mirror);
+            addButton("rotate-ccw", "CityTool.TypeCard.RotateLeft", tr("cityTool.card.rotateLeft"), () -> turnNext(1));
+            addButton("rotate-cw", "CityTool.TypeCard.RotateRight", tr("cityTool.card.rotateRight"),
+                    () -> turnNext(-1));
+            addButton("flip-horizontal-2", "CityTool.TypeCard.Mirror", tr("cityTool.card.mirror"), this::mirror);
         }
 
         private void mirror() {
@@ -2772,10 +2735,11 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
         private String subtitle() {
             if (pickingRandomPool())
-                return "Add random: " + randomPool.size() + " ticked";
-            String mirrored = uiState.mirrored ? ", mirrored" : "";
-            String rotation = uiState.rotation.toCompass() + "°" + mirrored;
-            return selectedStates.size() > 1 ? selectedStates.size() + " selected · " + rotation : rotation;
+                return tr("cityTool.card.ticked", randomPool.size());
+            String rotation = uiState.rotation.toCompass() + "°";
+            if (uiState.mirrored)
+                rotation = tr("cityTool.card.mirrored", rotation);
+            return selectedStates.size() > 1 ? tr("cityTool.card.selected", selectedStates.size(), rotation) : rotation;
         }
 
         /** The tile content of the next house, kept while the house does not change. */
@@ -2883,7 +2847,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 var tile = new Rectangle(0, 0, getWidth(), getHeight());
                 grid.paintTileContent(g, tile, content, false, false);
                 if (mainHovered)
-                    grid.paintClickHint(g, TypeGrid.mainRect(tile), "Change type");
+                    grid.paintClickHint(g, TypeGrid.mainRect(tile), tr("cityTool.card.change"));
                 int y = tileHeight(layer) - 8;
                 g.setFont(OverlayStyle.font(Font.PLAIN, 12f));
                 var metrics = g.getFontMetrics();
@@ -2923,8 +2887,8 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
          * Size filters: width (x), length (y), height; each on when its checkbox is
          * ticked.
          */
-        private final JCheckBox[] sizeFilters = {new JCheckBox("Width"), new JCheckBox("Length"),
-                new JCheckBox("Height")};
+        private final JCheckBox[] sizeFilters = {new JCheckBox(tr("cityTool.filter.width")),
+                new JCheckBox(tr("cityTool.filter.length")), new JCheckBox(tr("cityTool.filter.height"))};
         private final RangeSlider[] sizeRanges = new RangeSlider[3];
         private final JPanel filterRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         /**
@@ -2935,18 +2899,18 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
          * Add random: tick or untick every schematic at once (only shown with the
          * checkboxes).
          */
-        private final JButton selectAll = OverlayStyle.smallButton(new JButton("Select all"));
-        private final JButton deselectAll = OverlayStyle.smallButton(new JButton("Deselect all"));
+        private final JButton selectAll = OverlayStyle.smallButton(new JButton(tr("common.selectAll")));
+        private final JButton deselectAll = OverlayStyle.smallButton(new JButton(tr("common.deselectAll")));
         /** Opened with houses selected: the pick goes to them. */
         private boolean forSelection;
 
         TypeGrid() {
-            super("CityTool.TypeGrid", "Search schematics", TILE);
+            super("CityTool.TypeGrid", tr("cityTool.grid.search"), TILE);
             filterRow.setOpaque(false);
             filterRow.setVisible(false);
             filterButton.setName("CityTool.TypeGrid.Filters");
             filterButton.setFocusable(false);
-            filterButton.setToolTipText("Filter by size (width, length, height)");
+            filterButton.setToolTipText(tr("cityTool.filter.tooltip"));
             OverlayStyle.button(filterButton);
             filterButton.setSelectedIcon(LucideIcons.icon("funnel", 16, OverlayStyle.ON_ACCENT));
             filterButton.setBorder(new EmptyBorder(4, 8, 4, 8));
@@ -2959,15 +2923,13 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             String[] names = {"Width", "Length", "Height"};
             for (int axis = 0; axis < 3; axis++) {
                 sizeFilters[axis].setName("CityTool.TypeGrid.Filter." + names[axis]);
-                sizeFilters[axis].setToolTipText(
-                        "Only schematics whose " + names[axis].toLowerCase(Locale.ROOT) + " (blocks) is in the range");
+                sizeFilters[axis].setToolTipText(tr("cityTool.filter." + names[axis] + ".tooltip"));
                 DialogStyle.checkBox(sizeFilters[axis]);
                 sizeFilters[axis].addActionListener(event -> refilter());
                 int filter = axis;
                 sizeRanges[axis] = new RangeSlider(0, 1);
                 sizeRanges[axis].setName("CityTool.TypeGrid.Filter." + names[axis] + ".Range");
-                sizeRanges[axis].setToolTipText(
-                        "Drag the handles: smallest and largest " + names[axis].toLowerCase(Locale.ROOT) + " (blocks)");
+                sizeRanges[axis].setToolTipText(tr("cityTool.filter." + names[axis] + ".range"));
                 sizeRanges[axis].addChangeListener(event -> {
                     // moving a handle switches its filter on
                     if (!sizeFilters[filter].isSelected())
@@ -2981,7 +2943,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             add(filterRow);
             selectAll.setName("CityTool.TypeGrid.SelectAll");
             selectAll.setFocusable(false);
-            selectAll.setToolTipText("Tick every schematic shown for Add random");
+            selectAll.setToolTipText(tr("cityTool.grid.selectAll.tooltip"));
             selectAll.addActionListener(event -> {
                 randomPool.addAll(visibleItems()); // the tiles the search and filters show
                 overlay.refresh();
@@ -2990,7 +2952,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             add(selectAll);
             deselectAll.setName("CityTool.TypeGrid.DeselectAll");
             deselectAll.setFocusable(false);
-            deselectAll.setToolTipText("Untick every schematic shown");
+            deselectAll.setToolTipText(tr("cityTool.grid.deselectAll.tooltip"));
             deselectAll.addActionListener(event -> {
                 randomPool.removeAll(visibleItems());
                 overlay.refresh();
@@ -3021,24 +2983,22 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
         @Override
         protected String title() {
-            return "Choose a schematic";
+            return tr("cityTool.grid.title");
         }
 
         @Override
         protected String hint() {
             if (ticking())
-                return "Add random: tick the schematics to pick from (" + randomPool.size()
-                        + " ticked): click a schematic to tick it · Esc or a click outside closes";
+                return tr("cityTool.grid.hint.ticking", randomPool.size());
             int selected = selectedStates.size();
-            String target = forSelection && selected > 0
-                    ? "Change type: for the " + (selected == 1 ? "selected house" : selected + " selected houses")
-                    : "For the next house you place";
-            return target + " · click to select, double-click or Choose to use · Esc closes";
+            return forSelection && selected > 0
+                    ? tr("cityTool.grid.hint.selected", selected)
+                    : tr("cityTool.grid.hint.next");
         }
 
         @Override
         protected String nothingFound() {
-            return "No schematic matches the search and filters";
+            return tr("cityTool.grid.nothing");
         }
 
         @Override
@@ -3121,9 +3081,8 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
                 if (filter.isSelected())
                     active++;
             filterButton.setText(active == 0 ? "" : Integer.toString(active));
-            filterButton.setToolTipText(active == 0
-                    ? "Filter by size (width, length, height)"
-                    : "Filter by size: " + active + (active == 1 ? " filter" : " filters") + " active");
+            filterButton
+                    .setToolTipText(active == 0 ? tr("cityTool.filter.tooltip") : tr("cityTool.filter.active", active));
         }
 
         @Override
@@ -3299,8 +3258,8 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
             double marginX = (width - across) / 2.0 * scale, marginY = (height - up) / 2.0 * scale;
             var house = new Rectangle2D.Double(imageX + marginX, imageY + marginY, across * scale, up * scale);
             paintMeasurements(g, house, Integer.toString(across),
-                    view == HouseView.TOP ? Integer.toString(up) : up + "h",
-                    view == HouseView.TOP ? size[2] + "h" : null);
+                    view == HouseView.TOP ? Integer.toString(up) : up + "H",
+                    view == HouseView.TOP ? size[2] + "H" : null);
             if (view == HouseView.TOP) {
                 // which side is the front: the map outlines' ">", subtle, without the outline
                 var facing = facingArrow(house, content.facing());
@@ -3362,7 +3321,7 @@ public class CityEditToolOperation extends MouseOrTabletOperation implements Pai
 
         /**
          * Dimension lines like a technical drawing: {@code across} below the house,
-         * {@code up} on its left, {@code corner} (e.g. the height "12h") in the corner
+         * {@code up} on its left, {@code corner} (e.g. the height "12H") in the corner
          * between them.
          */
         private void paintMeasurements(Graphics2D g, Rectangle2D.Double house, String across, String up,

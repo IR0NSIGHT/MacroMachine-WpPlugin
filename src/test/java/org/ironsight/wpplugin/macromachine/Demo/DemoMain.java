@@ -62,7 +62,7 @@ public final class DemoMain
             System.out.println("DEMO recording");
             return;
         }
-        List<Step> steps = Step.read(recording);
+        List<Step> steps = Step.read(recording).stream().map(Targets::translated).toList();
         System.in.read(); // the film runs
         try {
             new Player(steps, Path.of(args[3])).play();
@@ -124,7 +124,7 @@ public final class DemoMain
                 bottom = Math.max(0, edge.bottom - 1);
         frame.setSize(new Dimension(FILMED.width + left + right, FILMED.height + bottom));
         frame.setLocation(new Point(FILMED.x - left, FILMED.y));
-        frame.setAlwaysOnTop(false);
+        frame.setAlwaysOnTop(true); // no other window may cover what is filmed and clicked
         frame.toFront();
     }
 }

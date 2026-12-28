@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.FileIO;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import static org.ironsight.wpplugin.macromachine.operations.AbstractOperationContainer.createBackup;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -145,8 +147,7 @@ public class ContainerIO
                 if (knownMacros.contains(child))
                     continue; // we dont care about nested macros
                 if (!knownActions.contains(child)) {
-                    onImportError.accept("Macro " + macroData.getMacroName() + " is using an action that can not be "
-                            + "found: " + child);
+                    onImportError.accept(tr("macro.import.missingAction", macroData.getMacroName(), child));
                     return true;
                 }
             }
@@ -169,8 +170,7 @@ public class ContainerIO
         for (MacroJsonWrapper macroData : data.getMacros()) {
             Macro macro = toMacro(macroData);
             if (macrosSet.contains(macro.getUid()))
-                onImportError.accept("Illegal: Macro " + macro.getName()
-                        + " is defined twice in the savefile with its UID " + macro.getUid());
+                onImportError.accept(tr("macro.import.duplicate", macro.getName(), macro.getUid()));
             macrosSet.add(macro.getUid());
         }
         // test all child actions
@@ -179,8 +179,8 @@ public class ContainerIO
                 if (macrosSet.contains(child))
                     continue; // we dont care about nested macros
                 if (seenActions.containsKey(child)) {
-                    onImportError.accept("Illegal: action " + child + " is used by at least two macros:"
-                            + macroData.getMacroName() + " and " + seenActions.get(child).getMacroName());
+                    onImportError.accept(tr("macro.import.shared", child, macroData.getMacroName(),
+                            seenActions.get(child).getMacroName()));
                     return true;
                 }
                 seenActions.put(child, macroData);

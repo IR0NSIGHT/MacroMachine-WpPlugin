@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui.EditActions.RangeEditor;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.operations.MappingAction.calculateRanges;
 import static org.ironsight.wpplugin.macromachine.operations.ValueProviders.IPositionValueGetter.isLegalInput;
 import static org.ironsight.wpplugin.macromachine.operations.ValueProviders.IPositionValueSetter.isLegalOutput;
@@ -42,9 +43,9 @@ public class RangeTableModel extends DefaultTableModel
     @Override
     public String getColumnName(int columnIndex) {
         return switch (columnIndex) {
-            case 0 -> "start";
-            case 1 -> "end";
-            case 2 -> "output";
+            case 0 -> tr("macro.range.start");
+            case 1 -> tr("macro.range.end");
+            case 2 -> tr("macro.range.output");
             default -> "";
         };
     }

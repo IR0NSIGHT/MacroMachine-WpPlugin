@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE_BITS;
 
 import com.flowpowered.noise.module.source.Voronoi;
@@ -33,17 +34,17 @@ public class VoronoiIO implements IPositionValueGetter, EditableIO
 
     @Override
     public String getName() {
-        return "Voronoi";
+        return tr("io.voronoi");
     }
 
     @Override
     public String getDescription() {
-        return "Voronoi Noise Generator";
+        return tr("io.voronoi.description");
     }
 
     @Override
     public String getToolTipText() {
-        return "Produces noise with cell like structures";
+        return tr("io.voronoi.tooltip");
     }
 
     @Override
@@ -125,12 +126,12 @@ public class VoronoiIO implements IPositionValueGetter, EditableIO
 
     @Override
     public String[] getValueNames() {
-        return new String[]{"min", "max", "seed", "frequency", "scale"};
+        return new String[]{tr("io.min"), tr("io.max"), tr("io.seed"), tr("io.frequency"), tr("io.scale")};
     }
 
     @Override
     public String[] getValueTooltips() {
-        return new String[]{"min", "max", "seed", "frequency", "scale"};
+        return new String[]{tr("io.min"), tr("io.max"), tr("io.seed"), tr("io.frequency"), tr("io.scale")};
     }
 
     @Override

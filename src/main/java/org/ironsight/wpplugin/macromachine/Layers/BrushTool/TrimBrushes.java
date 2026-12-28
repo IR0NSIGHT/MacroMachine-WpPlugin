@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Layers.BrushTool;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.Window;
 import java.io.File;
 import java.io.IOException;
@@ -11,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import javax.swing.JOptionPane;
+import org.ironsight.wpplugin.macromachine.Gui.Dialogs;
 import org.pepsoft.util.ProgressReceiver;
 import org.pepsoft.util.swing.ProgressDialog;
 import org.pepsoft.util.swing.ProgressTask;
@@ -23,7 +26,7 @@ import org.slf4j.LoggerFactory;
  */
 final class TrimBrushes
 {
-    private static final String TITLE = "Trim brushes";
+    private static final String TITLE = tr("brush.trim.title");
 
     /**
      * @param trims
@@ -53,40 +56,32 @@ final class TrimBrushes
     static Set<Path> run(Window owner) {
         Path config = Configuration.getConfigDir().toPath();
         Path folder = config.resolve("brushes");
-        Found found = task(owner, "Looking for empty edges", progress -> find(folder, progress));
+        Found found = task(owner, tr("brush.trim.looking"), progress -> find(folder, progress));
         if (found == null)
             return Set.of();
         if (found.trims.isEmpty()) {
-            JOptionPane.showMessageDialog(owner,
+            Dialogs.message(owner,
                     found.images == 0
-                            ? "There are no PNG brushes in " + folder + "."
-                            : "None of your " + found.images + " custom brushes has empty edges to cut off."
-                                    + failures(found.failed, "read"),
+                            ? tr("brush.trim.noBrushes", folder)
+                            : tr("brush.trim.nothing", found.images) + failures(found.failed, "brush.trim.unreadable"),
                     TITLE, JOptionPane.INFORMATION_MESSAGE);
             return Set.of();
         }
         Path backup = config.resolve("brush backups")
                 .resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss")));
         var trimmed = new HashSet<Path>(); // also what was done before the user cancelled
-        Done done = task(owner, "Trimming brushes", progress -> trim(found.trims, folder, backup, trimmed, progress));
-        JOptionPane.showMessageDialog(owner,
-                "Trimmed " + trimmed.size() + " of " + found.images + " brush images"
-                        + (done == null ? " before you cancelled." : ".")
-                        + (done == null ? "" : failures(done.failed, "changed"))
-                        + (trimmed.isEmpty()
-                                ? ""
-                                : "\nThe originals are in " + backup + "."
-                                        + "\nWorldPainter's own palette shows the new pictures after its next start."),
+        Done done = task(owner, tr("brush.trim.trimming"),
+                progress -> trim(found.trims, folder, backup, trimmed, progress));
+        Dialogs.message(owner,
+                tr(done == null ? "brush.trim.cancelled" : "brush.trim.done", trimmed.size(), found.images)
+                        + (done == null ? "" : failures(done.failed, "brush.trim.unchanged"))
+                        + (trimmed.isEmpty() ? "" : "\n" + tr("brush.trim.originals", backup)),
                 TITLE, JOptionPane.INFORMATION_MESSAGE);
         return trimmed;
     }
 
-    private static String count(int images) {
-        return images == 1 ? "1 image" : images + " images";
-    }
-
-    private static String failures(int failed, String what) {
-        return failed == 0 ? "" : "\n" + count(failed) + " could not be " + what + "; WorldPainter's log says why.";
+    private static String failures(int failed, String key) {
+        return failed == 0 ? "" : "\n" + tr(key, failed);
     }
 
     private static Found find(Path folder, ProgressReceiver progress) throws ProgressReceiver.OperationCancelled {

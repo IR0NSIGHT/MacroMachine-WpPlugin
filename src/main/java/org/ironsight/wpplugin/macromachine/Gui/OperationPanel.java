@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
@@ -39,7 +41,7 @@ public final class OperationPanel
      */
     public static JPanel create(String namePrefix, String title, String description, JComponent controls,
             JComponent note, Runnable cancel, Runnable apply) {
-        return create(namePrefix, title, description, controls, note, cancel, "Apply", apply);
+        return create(namePrefix, title, description, controls, note, cancel, tr("common.apply"), apply);
     }
 
     /**
@@ -67,7 +69,7 @@ public final class OperationPanel
         panel.add(controls, BorderLayout.CENTER);
         var buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         buttons.setOpaque(false);
-        var cancelButton = OverlayStyle.button(new JButton("Cancel"));
+        var cancelButton = OverlayStyle.button(new JButton(tr("common.cancel")));
         cancelButton.setName(namePrefix + ".OperationCancel");
         cancelButton.addActionListener(event -> cancel.run());
         var applyButton = OverlayStyle.primaryButton(new JButton(applyText));

@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.Arrays;
 import java.util.Objects;
@@ -107,8 +109,8 @@ public class BitLayerBinarySpraypaintApplicator implements IPositionValueSetter,
     @Override
     public String valueToString(int value) {
         if (isIgnoreValue(value))
-            return "skip";
-        return value + "%";
+            return tr("io.skipLower");
+        return tr("common.percent", value);
     }
 
     @Override
@@ -141,12 +143,12 @@ public class BitLayerBinarySpraypaintApplicator implements IPositionValueSetter,
 
     @Override
     public String getName() {
-        return "Spraypaint: " + layerName + (isCustom ? " custom layer" : " layer");
+        return tr(isCustom ? "io.spray.customLayer" : "io.spray.layer", layerName);
     }
 
     @Override
     public String getDescription() {
-        return "spraypaint binary layer " + layerName + " (ON or OFF) based on input chance 0 to 100%.";
+        return tr("io.spray.description", layerName);
     }
 
     @Override

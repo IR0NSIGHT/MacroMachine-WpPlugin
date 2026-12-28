@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.pepsoft.worldpainter.Constants.TILE_SIZE;
 
 import java.awt.*;
@@ -43,22 +44,22 @@ public class RandomNoise implements IPositionValueGetter, IPositionTileValueGett
 
     @Override
     public String[] getValueNames() {
-        return new String[]{"seed", "1 in x blocks"};
+        return new String[]{tr("io.seed"), tr("io.random.oneIn")};
     }
 
     @Override
     public String[] getValueTooltips() {
-        return new String[]{"seed", "on average, this 1 block out of every X blocks receives value '1'"};
+        return new String[]{tr("io.seed"), tr("io.random.oneIn.tooltip")};
     }
 
     @Override
     public String getName() {
-        return "Random Chance";
+        return tr("io.random");
     }
 
     @Override
     public String getDescription() {
-        return "Generates random values for each block with a specified chance.";
+        return tr("io.random.description");
     }
 
     @Override
@@ -112,8 +113,8 @@ public class RandomNoise implements IPositionValueGetter, IPositionTileValueGett
     @Override
     public String valueToString(int value) {
         return value == PASS
-                ? String.format("1 in %d blocks", Math.round(1f / chance))
-                : String.format("%d in %d blocks", Math.round(1f / chance) - 1, Math.round(1f / chance));
+                ? String.format(tr("io.random.pass"), Math.round(1f / chance))
+                : String.format(tr("io.random.rest"), Math.round(1f / chance) - 1, Math.round(1f / chance));
     }
 
     @Override

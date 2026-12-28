@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
@@ -66,12 +68,12 @@ public class TerrainProvider implements IPositionValueGetter, IPositionValueSett
 
     @Override
     public String getName() {
-        return "Terrain";
+        return tr("io.terrain");
     }
 
     @Override
     public String getDescription() {
-        return "surface terrain blocks";
+        return tr("io.terrain.description");
     }
 
     @Override
@@ -112,7 +114,7 @@ public class TerrainProvider implements IPositionValueGetter, IPositionValueSett
     @Override
     public String valueToString(int value) {
         if (value == IGNORE_VALUE)
-            return "skip";
+            return tr("io.skipLower");
         return Terrain.values()[value].getName();
     }
 

@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui.ItemPicker;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
@@ -44,13 +46,13 @@ public abstract class GridPicker extends JComponent
     /** The tile selected with a click; -1: still the current item. */
     private int selected = -1;
 
-    private final JButton chooseButton = new JButton("Choose");
+    private final JButton chooseButton = new JButton(tr("picker.choose"));
     /**
      * Bright mode: light backdrop and tiles, for dark pictures that vanish on
      * charcoal. Kept while the tool lives, so the picker reopens the way it was
      * left.
      */
-    private final JToggleButton brightToggle = new JToggleButton("Bright",
+    private final JToggleButton brightToggle = new JToggleButton(tr("picker.bright"),
             LucideIcons.icon("sun", 16, OverlayStyle.TEXT));
     /** Every word typed must appear in the item's search text (any case). */
     private final JTextField search;
@@ -72,7 +74,7 @@ public abstract class GridPicker extends JComponent
         setLayout(null);
         brightToggle.setName(name + ".Bright");
         brightToggle.setFocusable(false);
-        brightToggle.setToolTipText("Bright background, for dark pictures");
+        brightToggle.setToolTipText(tr("picker.bright.tooltip"));
         brightToggle.getModel().addItemListener(event -> brightChanged());
         OverlayStyle.button(brightToggle);
         brightToggle.setSelectedIcon(LucideIcons.icon("sun", 16, OverlayStyle.ON_ACCENT));
@@ -80,7 +82,7 @@ public abstract class GridPicker extends JComponent
         OverlayStyle.primaryButton(chooseButton);
         chooseButton.setName(name + ".Choose");
         chooseButton.setFocusable(false);
-        chooseButton.setToolTipText("Use the selected one (or double-click it, or press Enter)");
+        chooseButton.setToolTipText(tr("picker.choose.tooltip"));
         chooseButton.addActionListener(event -> chooseSelected());
         add(chooseButton);
         search = searchField(searchHint);

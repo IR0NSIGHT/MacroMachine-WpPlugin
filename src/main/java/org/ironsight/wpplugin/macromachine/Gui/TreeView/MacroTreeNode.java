@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.Gui.TreeView;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.util.*;
 import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
@@ -55,7 +57,7 @@ public class MacroTreeNode implements TreeNode
         payload = new IDisplayUnit() {
             @Override
             public String getName() {
-                return "All macros";
+                return tr("macro.tree.root");
             }
 
             @Override

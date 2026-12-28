@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.Gui.TreeView;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.HelpDialog.getHelpButton;
 
 import java.awt.*;
@@ -111,7 +112,7 @@ public class MacroTreePanel extends JPanel
             } else if (macroContainer.queryContains(childUID)) { // its a macro
                 macroChildrenIds.add(childUID);
             } else {
-                onError.accept("can not clone macro, contains a NULL action for UUID " + childUID);
+                onError.accept(tr("macro.error.clone", childUID));
                 return null;
             }
         }
@@ -356,7 +357,7 @@ public class MacroTreePanel extends JPanel
                 onSearchEnter(filterString);
             }
         });
-        searchField.setBorder(BorderFactory.createTitledBorder("Search macro"));
+        searchField.setBorder(BorderFactory.createTitledBorder(tr("macro.tree.search")));
         contentPanel.add(searchField, BorderLayout.NORTH);
 
         {
@@ -429,15 +430,7 @@ public class MacroTreePanel extends JPanel
         buttons.setLayout(new BoxLayout(buttons, BoxLayout.Y_AXIS));
         buttons.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JButton helpButton = getHelpButton("Global Tree View",
-                "This view shows your global list of macros and actions. You can" + " "
-                        + "expand the macros, actions and their values.\n"
-                        + "Select a macro to open the macro-editor.\n"
-                        + "Select an action from a macro or from the 'All actions' node to open the action editor.\n"
-                        + "You can create and "
-                        + "delete actions and macros in this view. All changes in the global list are directly saved to"
-                        + " your " + "save-files. These are global and the same for all projects.\n" + " Press 'Apply'"
-                        + " to " + "apply a macro as a global operation to " + "your map.");
+        JButton helpButton = getHelpButton(tr("macro.tree.help.title"), tr("macro.tree.help"));
 
         scrollPane.setPreferredSize(new Dimension(700, 600));
 
@@ -452,32 +445,32 @@ public class MacroTreePanel extends JPanel
             JButton debugButton = debuggerUI.newDebugButton();
             popupMenu.add(debugButton);
 
-            JButton createNewFromButton = new JButton("New macro from selection");
-            createNewFromButton.setToolTipText("Add all selected items into a new macro");
+            JButton createNewFromButton = new JButton(tr("macro.tree.fromSelection"));
+            createNewFromButton.setToolTipText(tr("macro.tree.fromSelection.tooltip"));
             createNewFromButton.addActionListener(e -> onAddMacroPressed(true));
             popupMenu.add(createNewFromButton);
 
-            JButton addButton = new JButton("New, empty macro");
-            addButton.setToolTipText("Create a new, empty macro on top level.");
+            JButton addButton = new JButton(tr("macro.tree.new"));
+            addButton.setToolTipText(tr("macro.tree.new.tooltip"));
             addButton.addActionListener(e -> this.onAddMacroPressed(false));
             popupMenu.add(addButton);
 
-            JButton cloneMacroButton = new JButton("Clone macro");
-            cloneMacroButton.setToolTipText("Clone selected macros");
+            JButton cloneMacroButton = new JButton(tr("macro.tree.clone"));
+            cloneMacroButton.setToolTipText(tr("macro.tree.clone.tooltip"));
             cloneMacroButton.addActionListener(e -> onCloneMacroPressed());
             popupMenu.add(cloneMacroButton);
 
-            JButton exportMacroButton = new JButton("Export");
+            JButton exportMacroButton = new JButton(tr("macro.tree.export"));
             exportMacroButton.addActionListener(f -> onExportMacroPressed());
             popupMenu.add(exportMacroButton);
 
-            JButton deleteButton = new JButton("Delete");
-            deleteButton.setToolTipText("Delete all selected macros permanently. Nested macros are not deleted.");
+            JButton deleteButton = new JButton(tr("common.delete"));
+            deleteButton.setToolTipText(tr("macro.tree.delete.tooltip"));
             deleteButton.addActionListener(this::onDeleteItem);
             popupMenu.add(deleteButton);
         }
 
-        JButton importMacroButton = new JButton("Import");
+        JButton importMacroButton = new JButton(tr("macro.tree.import"));
         importMacroButton.addActionListener(f -> onImportMacroPressed());
 
         JPanel bottomButtons = new JPanel(new FlowLayout());
@@ -492,7 +485,7 @@ public class MacroTreePanel extends JPanel
             toggleButton.setFocusPainted(false);
             toggleButton.setBorderPainted(false);
             toggleButton.setContentAreaFilled(false);
-            toggleButton.setToolTipText("Hide / Show treeview");
+            toggleButton.setToolTipText(tr("macro.tree.toggle.tooltip"));
             toggleButton.setHorizontalAlignment(SwingConstants.LEFT);
             toggleButton.addActionListener(e -> toggleCollapsed());
         }
@@ -577,8 +570,8 @@ public class MacroTreePanel extends JPanel
     }
 
     private void onExportMacroPressed() {
-        JFileChooser fileChooser = new JFileChooser();
-        fileChooser.setDialogTitle("Select a directory");
+        JFileChooser fileChooser = Dialogs.fileChooser();
+        fileChooser.setDialogTitle(tr("macro.tree.chooseFolder"));
         fileChooser.setCurrentDirectory(new File(MacroMachineWindow.getDialog().getLastDirectoryPicked()));
         fileChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY); // Only allow directory selection
         fileChooser.setAcceptAllFileFilterUsed(false); // Optional: Disable the "All Files" filter
@@ -601,10 +594,10 @@ public class MacroTreePanel extends JPanel
     }
 
     private void onImportMacroPressed() {
-        JFileChooser fileChooser = new JFileChooser();
-        fileChooser.setDialogTitle("Select a file");
+        JFileChooser fileChooser = Dialogs.fileChooser();
+        fileChooser.setDialogTitle(tr("macro.tree.chooseFile"));
         fileChooser.setCurrentDirectory(new File(MacroMachineWindow.getDialog().getLastDirectoryPicked()));
-        fileChooser.setFileFilter(new FileNameExtensionFilter("Only MacroMachine files", "macro"));
+        fileChooser.setFileFilter(new FileNameExtensionFilter(tr("macro.tree.fileFilter"), "macro"));
         fileChooser.setAcceptAllFileFilterUsed(false);
         fileChooser.setMultiSelectionEnabled(true);
         int result = fileChooser.showOpenDialog(this);
@@ -628,7 +621,7 @@ public class MacroTreePanel extends JPanel
         if (macroIsCurrentlyExecuting)
             return;
         macroIsCurrentlyExecuting = true;
-        GlobalActionPanel.logMessage("Start execution");
+        GlobalActionPanel.logMessage(tr("macro.log.start"));
 
         // Submit a task to the ExecutorService
         final MacroTreePanel panel = this;
@@ -658,7 +651,7 @@ public class MacroTreePanel extends JPanel
             applyToMap.applyLayerAction(executingMacro, macroExecutionCallback);
             SwingUtilities.invokeLater(() -> {
                 macroIsCurrentlyExecuting = false;
-                GlobalActionPanel.logMessage("Finished execution");
+                GlobalActionPanel.logMessage(tr("macro.log.finished"));
             });
         });
 

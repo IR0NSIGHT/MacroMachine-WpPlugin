@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -41,7 +43,7 @@ public class InputOutputProvider
         var map = getLayersById();
         var found = map.getOrDefault(layerId, null);
         if (found == null)
-            layerNotFoundError.accept("could not find layer with id=" + layerId);
+            layerNotFoundError.accept(tr("io.layerNotFound", layerId));
         return found;
     }
 

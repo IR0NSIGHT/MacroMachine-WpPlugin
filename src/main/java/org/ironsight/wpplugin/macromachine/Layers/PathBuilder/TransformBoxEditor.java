@@ -1,5 +1,8 @@
 package org.ironsight.wpplugin.macromachine.Layers.PathBuilder;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.number;
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.BasicStroke;
 import java.awt.Graphics2D;
 import java.awt.Toolkit;
@@ -7,7 +10,6 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Line2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.DoubleUnaryOperator;
 import java.util.function.Function;
@@ -251,13 +253,14 @@ public final class TransformBoxEditor
             case PIVOT -> {
                 draggedPivot = new Point2D.Double(Math.round(pivotStart.x + nowWorld.x - grab.x),
                         Math.round(pivotStart.y + nowWorld.y - grab.y));
-                return new Readout("Pivot", Math.round(draggedPivot.x) + ", " + Math.round(draggedPivot.y), false);
+                return new Readout(tr("transform.pivot"),
+                        Math.round(draggedPivot.x) + ", " + Math.round(draggedPivot.y), false);
             }
             case MOVE -> {
                 moveX = (int) Math.round(nowWorld.x - grab.x);
                 moveY = (int) Math.round(nowWorld.y - grab.y);
                 op = Handle.MOVE;
-                return new Readout("Move", moveX + ", " + moveY, false);
+                return new Readout(tr("transform.move"), moveX + ", " + moveY, false);
             }
             case ROTATE -> {
                 double mouse = PathTransformBox.rotationDegrees(pivotStart, grab, nowWorld);
@@ -265,7 +268,7 @@ public final class TransformBoxEditor
                     mouse = 90 * Math.round(mouse / 90);
                 degrees = typed.applyAsDouble(mouse);
                 op = Handle.ROTATE;
-                return new Readout("Rotate", PathTool.formatValue((float) mouse) + "°", true);
+                return new Readout(tr("transform.rotate"), PathTool.formatValue((float) mouse) + "°", true);
             }
             case SCALE -> {
                 double mouse = axis == PathTransformBox.SCALE_UNIFORM
@@ -276,11 +279,11 @@ public final class TransformBoxEditor
                 scaleY = axis == PathTransformBox.SCALE_X ? 1 : factor;
                 op = Handle.SCALE;
                 String label = switch (axis) {
-                    case PathTransformBox.SCALE_X -> "Scale X";
-                    case PathTransformBox.SCALE_Y -> "Scale Y";
-                    default -> "Scale";
+                    case PathTransformBox.SCALE_X -> tr("transform.scaleX");
+                    case PathTransformBox.SCALE_Y -> tr("transform.scaleY");
+                    default -> tr("transform.scale");
                 };
-                return new Readout(label, String.format(Locale.ROOT, "%.2f", mouse) + "×", true);
+                return new Readout(label, number("%.2f", mouse) + "×", true);
             }
         }
         return null;

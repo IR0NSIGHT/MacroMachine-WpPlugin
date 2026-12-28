@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine.operations.FileIO;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -22,13 +24,13 @@ public class FileConflictResolverDialog extends JDialog
 
     public FileConflictResolverDialog(JFrame owner, SaveableAction original, SaveableAction imported) {
         // Create a modal dialog
-        super(owner, "Resolve " + "Import Conflict", true);
+        super(owner, tr("macro.conflict.title"), true);
         init(owner, original, imported);
     }
 
     public FileConflictResolverDialog(JDialog owner, SaveableAction original, SaveableAction imported) {
         // Create a modal dialog
-        super(owner, "Resolve " + "Import Conflict", true);
+        super(owner, tr("macro.conflict.title"), true);
         init(owner, original, imported);
     }
 
@@ -62,12 +64,13 @@ public class FileConflictResolverDialog extends JDialog
 
         JPanel center = new JPanel(new GridLayout(3, 1));
         JPanel originalPanel = (JPanel) new DisplayUnitRenderer(MacroTreePanel::isValidItem).renderFor(original, false);
-        originalPanel.setBorder(BorderFactory.createTitledBorder("Existing:"));
+        originalPanel.setBorder(BorderFactory.createTitledBorder(tr("macro.conflict.existing")));
         JPanel importedPanel = (JPanel) new DisplayUnitRenderer(MacroTreePanel::isValidItem).renderFor(imported, false);
-        importedPanel.setBorder(BorderFactory.createTitledBorder("Imported:"));
+        importedPanel.setBorder(BorderFactory.createTitledBorder(tr("macro.conflict.imported")));
 
-        JLabel conflictLabel = new JLabel("The imported " + (original instanceof Macro ? "macro" : "action")
-                + " already exists in your " + "savefile:", SwingConstants.CENTER);
+        JLabel conflictLabel = new JLabel(
+                tr(original instanceof Macro ? "macro.conflict.macro" : "macro.conflict.action"),
+                SwingConstants.CENTER);
         center.add(conflictLabel);
         center.add(originalPanel);
         center.add(importedPanel);
@@ -75,7 +78,7 @@ public class FileConflictResolverDialog extends JDialog
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
 
         // Create the Overwrite button
-        JButton overwriteButton = new JButton("Overwrite existing");
+        JButton overwriteButton = new JButton(tr("macro.conflict.overwrite"));
         overwriteButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -85,7 +88,7 @@ public class FileConflictResolverDialog extends JDialog
         });
 
         // Create the Skip button
-        JButton skipButton = new JButton("Skip imported");
+        JButton skipButton = new JButton(tr("macro.conflict.skip"));
         skipButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -94,7 +97,7 @@ public class FileConflictResolverDialog extends JDialog
             }
         });
 
-        JCheckBox remeberButton = new JCheckBox("apply to all remaining conflicts");
+        JCheckBox remeberButton = new JCheckBox(tr("macro.conflict.remember"));
 
         remeberButton.addActionListener(a -> {
             remember = remeberButton.isSelected();

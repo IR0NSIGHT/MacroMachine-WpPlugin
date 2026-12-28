@@ -1,5 +1,7 @@
 package org.ironsight.wpplugin.macromachine;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.image.BufferedImage;
 import org.pepsoft.util.IconUtils;
 import org.pepsoft.worldpainter.layers.Layer;
@@ -33,7 +35,7 @@ public class MacroSelectionLayer extends Layer
     private static final String id = "org.ironsight.wpplugin.macropainter.macroselectionlayer";
 
     private static final String name = "Macro Selection";
-    private static final String description = "a simple bit layer to make selection easier";
+    private static final String description = tr("layer.macroSelection.description");
 
     public static MacroSelectionLayer INSTANCE = new MacroSelectionLayer();
 

@@ -1,18 +1,20 @@
 package org.ironsight.wpplugin.macromachine.Layers.HeightBrush;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.number;
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.TypedNumber;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.PlacedBrush;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.AffineTransform;
 import java.awt.*;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 import javax.swing.*;
-import org.ironsight.wpplugin.macromachine.Gui.HelpDialog;
-import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
+import org.ironsight.wpplugin.macromachine.Gui.HelpCatalog;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.BrushMode;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.BrushTool;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.Direction;
@@ -29,59 +31,16 @@ import org.pepsoft.worldpainter.panels.DefaultFilter;
  */
 public class HeightBrush extends BrushTool<HeightBrush.Mode>
 {
-    public static final String HELP_TITLE = "Height Brush";
-    public static final String HELP_EXPLANATION = """
-            Use the Height Brush to shape the terrain with WorldPainter's brush, radius, intensity and filter. It combines WorldPainter's Height, Flatten, Smooth and Raise Mountain tools: Raise/Lower moves the terrain up or down and keeps its bumps. Flatten pulls it to a target height; Flatten up/down only raises or only lowers it to the target. Smooth evens it out. Mountain raises the shape of the brush out of the ground, or digs it in as a hole; the other button takes it back.
-            """;
-    public static final List<HelpItem> HELP_ITEMS = List.of(new HelpItem("Left click / drag",
-            "Raise/Lower: raise the terrain. Flatten: pull it to the target. Flatten up/down: raise it to the target. Smooth: even it out. Mountain: raise a mountain"),
-            new HelpItem("Right click / drag",
-                    "Raise/Lower: lower the terrain. Flatten up/down: lower it to the target. Mountain: take the mountain under the cursor back, or dig a hole. Flatten and Smooth: nothing"),
-            new HelpItem("Taking a mountain back",
-                    "A right click on a mountain raised with this tool lowers it to the ground that was there before and stops; click again to dig a hole. A left click in a hole fills it the same way. The tool remembers the ground until you close the world, but not where undo or another tool changed the terrain since"),
-            new HelpItem("Place mountain",
-                    "Left click places a mountain in the shape of the brush; it stays there, and the terrain already shows it. Drag it, or its handles, to move, turn and scale it (Shift: precisely); a click on its node, or Editor in the toolbar, switches to Apply strength, whose handle pulls it up or down. The brush picker works on it too. Its width and height in metres (blocks) are at the node, and above them its detail: how many pixels of the brush's image make one block. The more, the sharper; 1 is still sharp in Minecraft, even if WorldPainter's map shows single pixels, and below 1 it is orange. It keeps the radius and rotation it was placed with; changing the brush's does not resize or turn it. After Apply, the next click places the same mountain again, with its size, rotation, strength and anchor; before that click, the mouse wheel and WorldPainter's rotation resize and turn it, and Esc goes back to the brush's radius and rotation. The lines show it with one line every 10 blocks. Strength is how many blocks it rises above the ground at its anchor, up to 2000, negative for a hole; beyond the map's top or bottom it is cut off. Apply or Enter keeps it, as one undo step however long you changed it; Cancel, Esc or Ctrl + Z removes it and the terrain is as before. Until it is applied it is not saved with the world"),
-            new HelpItem("Ctrl + left click",
-                    "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off"),
-            new HelpItem("Tab / Mode menu (top left)",
-                    "Cycle the modes: Raise/Lower, Flatten, Flatten up/down, Smooth, Mountain, Place mountain"),
-            new HelpItem("Type a number",
-                    "Flatten modes: the target height, decimals allowed (digit keys then type instead of setting WorldPainter's intensity). Enter confirms, Esc restores, a stroke keeps the typed number. Place mountain: its strength in blocks; press - after the digits for a hole, since - alone makes the brush smaller"),
-            new HelpItem("Target button", "Click it to type the target"),
-            new HelpItem("Auto",
-                    "On at first: each Flatten stroke takes the terrain height where it starts as its target. A stroke that starts off the map flattens to Y 42, the floor of the endless ocean WorldPainter can put around a map"),
-            new HelpItem("Tool > Apply theme",
-                    "Off at first: paint the brushed positions with the terrain and layers the dimension's theme has for their new height, over what is there"),
-            new HelpItem("Raise from bottom / Add to terrain",
-                    "Place mountain only, a button in the toolbar that switches between the two. Raise from bottom, on at first: it rises from the ground at its anchor, as in Mountain, and hills lower than it disappear in it. The anchor is the crosshair below the node: drag it to a valley or a hill to rise from the ground there; it travels with the mountain, and a double click puts it back at the node. Add to terrain: its height is added to the terrain, as in Raise/Lower, so hills below it stay on it"),
-            new HelpItem("Tool > Transform water",
-                    "Raise/Lower only, off at first: water and lava move along with the terrain, so their depth stays the same and dry land stays dry. Off: the water surface stays where it is"),
-            new HelpItem("Next to the mouse",
-                    "The brush's detail (how many pixels of its image make one block: the more, the sharper) and its width and height in metres; the terrain height, the most the running stroke has raised or lowered the terrain anywhere (Max), the slope, and the water depth where there is water."),
-            new HelpItem("Edge of the map",
-                    "A stroke may start off the map; it paints where the brush overlaps the map. In Mountain, a right click with the cursor off the map digs down to the bottom of the world"),
-            new HelpItem("Brush card (top left)",
-                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks, below 0 a hole), Rotation turns the brushes in the grid; neither changes how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
-            new HelpItem("C / Contour (toolbar)",
-                    "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows. Orange lines and a warning at the mouse: the radius is larger than the brush's image, so painted detail gets blurry"),
-            new HelpItem("Tool > Trim brushes...",
-                    "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. A panel says what it does; Run starts it. It keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
-            new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
-            new HelpItem("Settings",
-                    "Mode, target, Auto and the tool settings stay when you switch tools, until WorldPainter closes"));
-
     /** The order is Tab's cycle. */
     enum Mode implements BrushMode {
-        RAISE_LOWER("Raise/Lower", "Left click raises the terrain, right click lowers it; its bumps stay"), FLATTEN(
-                "Flatten",
-                "Left click pulls the terrain up or down to the target; right click does nothing"), FLATTEN_UP_DOWN(
-                        "Flatten up/down",
-                        "Left click only raises the terrain to the target, right click only lowers it"), SMOOTH(
-                                "Smooth",
-                                "Left click evens the terrain out; right click does nothing"), MOUNTAIN("Mountain",
-                                        "Left click raises a mountain in the shape of the brush; right click takes it back, or digs a hole"), PLACE_MOUNTAIN(
-                                                "Place mountain",
-                                                "Left click places a mountain in the shape of the brush: move, turn and scale it, then apply it");
+        RAISE_LOWER(tr("heightBrush.mode.raiseLower"), tr("heightBrush.mode.raiseLower.tooltip")), FLATTEN(
+                tr("heightBrush.mode.flatten"),
+                tr("heightBrush.mode.flatten.tooltip")), FLATTEN_UP_DOWN(tr("heightBrush.mode.flattenUpDown"),
+                        tr("heightBrush.mode.flattenUpDown.tooltip")), SMOOTH(tr("heightBrush.mode.smooth"),
+                                tr("heightBrush.mode.smooth.tooltip")), MOUNTAIN(tr("heightBrush.mode.mountain"),
+                                        tr("heightBrush.mode.mountain.tooltip")), PLACE_MOUNTAIN(
+                                                tr("heightBrush.mode.placeMountain"),
+                                                tr("heightBrush.mode.placeMountain.tooltip"));
 
         private final String title, tooltip;
 
@@ -110,7 +69,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         }
     }
 
-    private static final String NAME = "Height Brush";
+    private static final String NAME = tr("heightBrush.name");
     /**
      * Auto's target for a stroke that starts off the map: the floor of the endless
      * ocean WorldPainter exports around a map with the water at 62.
@@ -143,8 +102,9 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
      */
     private final PlacedBrush placed = new PlacedBrush();
     private int applyStrength = 50;
-    private final TypedNumber strengthNumber = new TypedNumber("strength", "Apply strength", "", true,
-            () -> applyStrength, height -> setStrength((int) Math.round(height)));
+    private final TypedNumber strengthNumber = new TypedNumber(tr("heightBrush.strength.noun"),
+            tr("heightBrush.strength.label"), "", true, () -> applyStrength,
+            height -> setStrength((int) Math.round(height)));
     /**
      * The placed mountain on the terrain until it is applied or removed; null
      * without one.
@@ -161,22 +121,13 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     /** The running Mountain stroke takes a mountain or hole back. */
     private boolean takingBack;
 
-    private final JPanel optionsPanel = new StandardOptionsPanel(NAME, """
-            <ul><li>Left-click: Raise/Lower raises the terrain; Flatten pulls it to the target; \
-            Flatten up/down raises it to the target; Smooth evens it out; Mountain raises a mountain
-            <li>Right-click: Raise/Lower lowers the terrain; Flatten up/down lowers it to the target; \
-            Mountain takes the mountain back or digs a hole; the other modes do nothing
-            <li>Place mountain: left-click places it; move, turn and scale it, then Apply
-            <li>Ctrl + left click picks the target (Flatten modes)
-            <li>Tab cycles the modes
-            <li>Mode, target and Tool are on the map; the box beside the brush card lists the keys</ul>""");
+    private final JPanel optionsPanel = new StandardOptionsPanel(NAME, tr("heightBrush.options"));
 
     public HeightBrush() {
-        super(NAME, "Raise, lower, flatten or smooth the terrain, or raise a mountain, with the brush",
-                "macromachine-height-brush", Mode.RAISE_LOWER, false, "/icons/mountain.svg");
+        super("HeightBrush", NAME, tr("heightBrush.description"), "macromachine-height-brush", Mode.RAISE_LOWER, false,
+                "/icons/mountain.svg");
         previewTimer.setRepeats(false);
-        setAutoTooltip("Each stroke takes the terrain height where it starts as its target (Y " + OCEAN_FLOOR
-                + " off the map)");
+        setAutoTooltip(tr("heightBrush.auto.tooltip", OCEAN_FLOOR));
     }
 
     @Override
@@ -186,7 +137,7 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
 
     @Override
     protected void showHelp() {
-        new HelpDialog(null, HELP_TITLE, HELP_EXPLANATION, HELP_ITEMS).setVisible(true);
+        HelpCatalog.HEIGHT.createDialog(null).setVisible(true);
     }
 
     @Override
@@ -387,10 +338,10 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
         AffineTransform toWorld = placed.toWorld();
         Point foot = placed.foot();
         if (!addsToTerrain && !Positions.onMap(dimension, foot.x, foot.y))
-            return "Move its anchor onto the map: the mountain rises from the ground there";
+            return tr("heightBrush.problem.anchor");
         if (applyStrength == 0)
-            return "Its strength is 0: type another";
-        return toWorld.getDeterminant() == 0 ? "It is scaled to nothing: make it larger" : null;
+            return tr("heightBrush.problem.strength");
+        return toWorld.getDeterminant() == 0 ? tr("heightBrush.problem.scale") : null;
     }
 
     /**
@@ -472,9 +423,9 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
             preview.applyTheme();
         preview = null; // it stays
         dimension.armSavePoint(); // everything since it was placed is one undo step
-        showMessage((addsToTerrain
-                ? applyStrength > 0 ? "Terrain raised" : "Terrain lowered"
-                : applyStrength > 0 ? "Mountain raised" : "Hole dug") + "; Ctrl + Z takes it back");
+        showMessage(addsToTerrain
+                ? applyStrength > 0 ? tr("heightBrush.applied.terrainRaised") : tr("heightBrush.applied.terrainLowered")
+                : applyStrength > 0 ? tr("heightBrush.applied.mountainRaised") : tr("heightBrush.applied.holeDug"));
         return true;
     }
 
@@ -516,8 +467,8 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
     private void warnIfNoEffect(float terrain, boolean inverse) {
         if (mode() != Mode.FLATTEN_UP_DOWN || (inverse ? target() < terrain : target() > terrain))
             return;
-        showMessage("Target: " + targetText() + " is not " + (inverse ? "below" : "above") + " the terrain here (Y "
-                + digits(terrain) + ")");
+        showMessage(tr(inverse ? "heightBrush.noEffect.below" : "heightBrush.noEffect.above", targetText(),
+                digits(terrain)));
     }
 
     // ---- settings ----
@@ -553,17 +504,16 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
 
     @Override
     protected void addSettings(JPopupMenu menu) {
-        var theme = new JCheckBoxMenuItem("Apply theme", applyTheme);
+        var theme = new JCheckBoxMenuItem(tr("heightBrush.applyTheme"), applyTheme);
         theme.setName("HeightBrush.ApplyTheme");
-        theme.setToolTipText("Paint the brushed positions with the terrain and layers the dimension's theme "
-                + "has for their new height");
+        theme.setToolTipText(tr("heightBrush.applyTheme.tooltip"));
         theme.addActionListener(event -> setApplyTheme(theme.isSelected()));
         menu.add(theme);
         if (mode() != Mode.RAISE_LOWER)
             return;
-        var water = new JCheckBoxMenuItem("Transform water", transformWater);
+        var water = new JCheckBoxMenuItem(tr("heightBrush.transformWater"), transformWater);
         water.setName("HeightBrush.TransformWater");
-        water.setToolTipText("Water and lava move along with the terrain, so their depth stays the same");
+        water.setToolTipText(tr("heightBrush.transformWater.tooltip"));
         water.addActionListener(event -> setTransformWater(water.isSelected()));
         menu.add(water);
     }
@@ -580,14 +530,12 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
 
     @Override
     protected String valueText() {
-        return mode() == Mode.PLACE_MOUNTAIN ? "Strength: " + applyStrength : super.valueText();
+        return mode() == Mode.PLACE_MOUNTAIN ? tr("heightBrush.strength.value", applyStrength) : super.valueText();
     }
 
     @Override
     protected String valueTooltip() {
-        return mode() == Mode.PLACE_MOUNTAIN
-                ? "How strongly the brush is applied: the blocks the mountain rises above the ground at its anchor, negative for a hole. Click or type a number over the map, then - for a negative one"
-                : super.valueTooltip();
+        return mode() == Mode.PLACE_MOUNTAIN ? tr("heightBrush.strength.tooltip") : super.valueTooltip();
     }
 
     // ---- HUD texts ----
@@ -599,46 +547,44 @@ public class HeightBrush extends BrushTool<HeightBrush.Mode>
      */
     @Override
     protected String readout(Dimension dimension, int x, int y) {
-        var text = new StringBuilder("Terrain ").append(oneDecimal(dimension.getHeightAt(x, y)));
+        var parts = new ArrayList<String>();
+        parts.add(tr("heightBrush.readout.terrain", oneDecimal(dimension.getHeightAt(x, y))));
         if (stroke != null) {
             String up = "+" + oneDecimal(stroke.highest()), down = "-" + oneDecimal(Math.abs(stroke.lowest()));
-            text.append("   Max ").append(down.equals("-0.0") ? up : up.equals("+0.0") ? down : up + " / " + down);
+            parts.add(tr("heightBrush.readout.max",
+                    down.equals("-0.0") ? up : up.equals("+0.0") ? down : up + " / " + down));
         }
         // WorldPainter's slope compares with the neighbours, which the map's edge lacks
         if (Positions.onMap(dimension, x - 1, y - 1) && Positions.onMap(dimension, x + 1, y + 1)
                 && Positions.onMap(dimension, x - 1, y + 1) && Positions.onMap(dimension, x + 1, y - 1))
-            text.append("   Slope ")
-                    .append(Math.round(Math.toDegrees(Math.atan(dimension.getSlope(x, y)))))
-                    .append("°");
+            parts.add(tr("heightBrush.readout.slope", Math.round(Math.toDegrees(Math.atan(dimension.getSlope(x, y))))));
         if (Positions.isWet(dimension, x, y))
-            text.append("   Depth ").append(dimension.getWaterLevelAt(x, y) - dimension.getIntHeightAt(x, y));
-        return text.toString();
+            parts.add(
+                    tr("heightBrush.readout.depth", dimension.getWaterLevelAt(x, y) - dimension.getIntHeightAt(x, y)));
+        return String.join("   ", parts);
     }
 
     private static String oneDecimal(float value) {
-        return String.format(Locale.ROOT, "%.1f", value);
+        return number("%.1f", value);
     }
 
     @Override
     protected List<String> modeExplanation() {
-        String to = autoTarget() ? "the height where the stroke starts" : targetText();
-        String terrain = transformWater ? "terrain and water" : "terrain";
+        String to = autoTarget() ? tr("heightBrush.to.auto") : targetText();
         return switch (mode()) {
-            case RAISE_LOWER -> List.of("Left drag: raise " + terrain, "Right drag: lower " + terrain);
-            case FLATTEN -> List.of("Left drag: flatten terrain to " + to);
-            case FLATTEN_UP_DOWN -> List.of("Left drag: raise terrain to " + to, "Right drag: lower terrain to " + to);
-            case SMOOTH -> List.of("Left drag: smooth terrain");
-            case MOUNTAIN -> List.of("Left drag: raise a mountain", "Right drag: take it back, or dig a hole");
+            case RAISE_LOWER -> transformWater
+                    ? List.of(tr("heightBrush.hint.raiseWithWater"), tr("heightBrush.hint.lowerWithWater"))
+                    : List.of(tr("heightBrush.hint.raise"), tr("heightBrush.hint.lower"));
+            case FLATTEN -> List.of(tr("heightBrush.hint.flatten", to));
+            case FLATTEN_UP_DOWN -> List.of(tr("heightBrush.hint.raiseTo", to), tr("heightBrush.hint.lowerTo", to));
+            case SMOOTH -> List.of(tr("heightBrush.hint.smooth"));
+            case MOUNTAIN -> List.of(tr("heightBrush.hint.mountain"), tr("heightBrush.hint.mountainBack"));
             case PLACE_MOUNTAIN -> hasPlaced()
-                    ? List.of("Drag it or its handles · Shift: precisely · Click its node: next editor",
-                            "Enter: apply · Esc: remove",
-                            addsToTerrain
-                                    ? "Its height is added to the terrain: hills stay on it"
-                                    : "Drag the crosshair: the ground it rises from · Double click: reset")
+                    ? List.of(tr("heightBrush.hint.placed"), tr("heightBrush.hint.placedKeys"),
+                            addsToTerrain ? tr("heightBrush.hint.adds") : tr("heightBrush.hint.anchor"))
                     : placed.repeats()
-                            ? List.of("Left click: place the last mountain again",
-                                    "Brush radius and rotation: resize and turn it · Esc: as the brush")
-                            : List.of("Left click: place a mountain");
+                            ? List.of(tr("heightBrush.hint.repeat"), tr("heightBrush.hint.repeatKeys"))
+                            : List.of(tr("heightBrush.hint.place"));
         };
     }
 }

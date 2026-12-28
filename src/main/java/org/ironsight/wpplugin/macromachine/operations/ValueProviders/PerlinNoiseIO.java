@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ValueProviders;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static java.awt.image.BufferedImage.TYPE_INT_RGB;
 
 import com.kenperlin.ImprovedNoise;
@@ -49,12 +50,12 @@ public class PerlinNoiseIO implements IPositionValueGetter, EditableIO
 
     @Override
     public String getName() {
-        return "Perlin Noise";
+        return tr("io.perlin");
     }
 
     @Override
     public String getDescription() {
-        return "Perlin Noise Generator";
+        return tr("io.perlin.description");
     }
 
     @Override
@@ -228,16 +229,13 @@ public class PerlinNoiseIO implements IPositionValueGetter, EditableIO
 
     @Override
     public String[] getValueNames() {
-        return new String[]{"scale", "amplitude", "octaves", "seed"};
+        return new String[]{tr("io.scale"), tr("io.amplitude"), tr("io.octaves"), tr("io.seed")};
     }
 
     @Override
     public String[] getValueTooltips() {
-        return new String[]{"the size of the noise in x/y direction.",
-                "the size of the perlin noise in z direction, will produce exactly <amplitude> amount of values "
-                        + "starting at zero",
-                "less octaves = smoother, more octaves = bumpier",
-                "seed that determines the shape of the random noise"};
+        return new String[]{tr("io.scale.tooltip"), tr("io.amplitude.tooltip"), tr("io.octaves.tooltip"),
+                tr("io.seed.tooltip")};
     }
 
     private static final int SCALE_IDX = 0;

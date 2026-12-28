@@ -34,9 +34,10 @@ class MapToolOverlayTest
 
             overlay.setOverlayText("City Tool");
             assertFalse(introduction.isRunning());
-            assertEquals(842, label.getX());
             assertEquals(8, label.getY());
             assertEquals(150, label.getWidth());
+            assertEquals(992, overlay.gearButton.getX() + overlay.gearButton.getWidth());
+            assertEquals(overlay.gearButton.getX() - 8, label.getX() + label.getWidth(), "left of the gear");
             assertEquals(OverlayStyle.TEXT_MUTED, label.getForeground());
 
             overlay.showOverlayText("City Tool");
@@ -66,7 +67,7 @@ class MapToolOverlayTest
                 throw new AssertionError(exception);
             }
             callback.actionPerformed(new ActionEvent(timer, ActionEvent.ACTION_PERFORMED, "tick"));
-            assertEquals(842, label.getX());
+            assertEquals(overlay.gearButton.getX() - 8, label.getX() + label.getWidth());
             assertEquals(8, label.getY());
             assertEquals(OverlayStyle.TEXT_MUTED, label.getForeground());
             assertFalse(timer.isRunning());

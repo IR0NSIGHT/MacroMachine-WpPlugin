@@ -1,5 +1,6 @@
 package org.ironsight.wpplugin.macromachine.operations.ApplyToMap;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
 import static org.ironsight.wpplugin.macromachine.Gui.EditActions.LayerMappingTopPanel.header1Font;
 import static org.ironsight.wpplugin.macromachine.Gui.IDisplayUnitCellRenderer.DEFAULT_BACKGROUND;
 import static org.ironsight.wpplugin.macromachine.Gui.IDisplayUnitCellRenderer.DEFAULT_FOREGROUND;
@@ -36,7 +37,7 @@ public class BreakpointButtonPanel extends JPanel implements DebugUserInterface
 
     public JButton newStartButton() {
         JButton startButton = new MacroMachineButton("▶");
-        startButton.setToolTipText("Start macro");
+        startButton.setToolTipText(tr("macro.run"));
         startButton.addActionListener(l -> onStartButton());
         return startButton;
     }
@@ -44,7 +45,7 @@ public class BreakpointButtonPanel extends JPanel implements DebugUserInterface
     public JButton newDebugButton() {
         JButton startDebugButton = new MacroMachineButton("\uD83D\uDC1E"); /* bug */
         startDebugButton.addActionListener(l -> onStartDebugButton());
-        startDebugButton.setToolTipText("Start macro with debugger");
+        startDebugButton.setToolTipText(tr("macro.debug"));
         return startDebugButton;
     }
 
@@ -58,9 +59,9 @@ public class BreakpointButtonPanel extends JPanel implements DebugUserInterface
         this.startButton = newStartButton();
 
         this.stepperButton = new MacroMachineButton("⏩");
-        stepperButton.setToolTipText("Continue next step");
+        stepperButton.setToolTipText(tr("macro.next"));
         this.abortButton = new MacroMachineButton("◼");
-        abortButton.setToolTipText("abort current macro");
+        abortButton.setToolTipText(tr("macro.abort"));
 
         startDebugButton = newDebugButton();
 
@@ -156,7 +157,7 @@ public class BreakpointButtonPanel extends JPanel implements DebugUserInterface
     @Override
     public void OnReachedBreakpoint(int idx) {
         SwingUtilities.invokeLater(() -> {
-            stepperButton.setToolTipText("continue with " + breakpoints.get(idx));
+            stepperButton.setToolTipText(tr("macro.continueWith", breakpoints.get(idx).getName()));
             stepperButton.setEnabled(true);
             globalProgressBar.setValue(idx);
         });
@@ -167,7 +168,7 @@ public class BreakpointButtonPanel extends JPanel implements DebugUserInterface
     public void PostReachedBreakpoint(int idx) {
         doContinue = false;
         SwingUtilities.invokeLater(() -> {
-            stepperButton.setToolTipText("continue");
+            stepperButton.setToolTipText(tr("macro.continue"));
             stepperButton.setEnabled(false);
         });
     }

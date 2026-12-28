@@ -44,6 +44,7 @@ import java.util.stream.Stream;
  * java demos/Demo.java record place-mountain perform it; Ctrl + Shift + F12 ends it
  * java demos/Demo.java film place-mountain   replays and films it; or: film all
  * java demos/Demo.java render place-mountain only the texts and cuts anew, from the last film
+ * java demos/Demo.java film all de           in German: with sections.de.txt, to democlips/de
  * </pre>
  *
  * A demo is a folder beside this file with world.world, recording.txt and
@@ -60,6 +61,8 @@ class Demo {
     static final String[] BRUSH_PACKS = {"RockyHillBrushes_2k by Wernaert", "Shattered Peaks Brush Pack",
             "wernaert-david-gaea-banding-brushes"};
     static final int FILM_FPS = 30, CLIP_FPS = 20;
+    /** Of the plugin and the texts in the clips; demos are recorded in English. */
+    static String language = "en";
 
     public static void main(String[] args) throws Exception {
         Locale.setDefault(Locale.ENGLISH); // names of keys
@@ -68,9 +71,14 @@ class Demo {
             setup();
             return;
         }
-        if (args.length != 2 || !List.of("record", "film", "render").contains(command)) {
-            System.out.println("setup | record <demo> | film <demo>|all | render <demo>|all");
+        if (args.length < 2 || args.length > (command.equals("record") ? 2 : 3)
+                || !List.of("record", "film", "render").contains(command)) {
+            System.out.println("setup | record <demo> | film <demo>|all [de] | render <demo>|all [de]");
             System.exit(1);
+        }
+        if (args.length == 3) {
+            language = args[2];
+            Locale.setDefault(Locale.of(language));
         }
         if (command.equals("record")) {
             record(args[1]);
@@ -86,7 +94,8 @@ class Demo {
                 broken.add(demo + ": " + exception.getMessage());
                 System.out.println("BROKEN " + broken.getLast() + " (its old clips stay)");
             }
-        System.out.println(broken.isEmpty() ? "All clips are in " + CLIPS : "Broken:\n  " + String.join("\n  ", broken));
+        System.out.println(
+                broken.isEmpty() ? "All clips are in " + own(CLIPS) : "Broken:\n  " + String.join("\n  ", broken));
         System.exit(broken.isEmpty() ? 0 : 2);
     }
 
@@ -94,6 +103,11 @@ class Demo {
         Broken(String message) {
             super(message);
         }
+    }
+
+    /** English is in the folder itself, another language in one of its own. */
+    static Path own(Path folder) {
+        return language.equals("en") ? folder : folder.resolve(language);
     }
 
     static List<String> demos() throws IOException {
@@ -123,7 +137,7 @@ class Demo {
 
     /** WorldPainter with the plugin as it was built last, and a copy of the demo's world. */
     static Process worldPainter(String mode, String demo, Path log) throws IOException {
-        Path folder = DEMOS.resolve(demo), work = Files.createDirectories(WORK.resolve(demo));
+        Path folder = DEMOS.resolve(demo), work = Files.createDirectories(own(WORK).resolve(demo));
         Path world = work.resolve(demo + ".world");
         Files.copy(folder.resolve("world.world"), world, StandardCopyOption.REPLACE_EXISTING);
         var classpath = new ArrayList<String>();
@@ -141,7 +155,8 @@ class Demo {
         }
         classpath.add(PROJECT.resolve("target/test-classes").toString()); // last: it has a stand-in for WorldPainter's App
         var command = new ArrayList<>(List.of(ProcessHandle.current().info().command().orElse("java"), "-Xmx5g",
-                "-Dorg.pepsoft.worldpainter.classifier=demo", "-Djava.library.path=" + WORLDPAINTER.resolve("bin")));
+                "-Dorg.pepsoft.worldpainter.classifier=demo", "-Dmacromachine.language=" + language,
+                "-Djava.library.path=" + WORLDPAINTER.resolve("bin")));
         for (String exported : new String[]{"com.sun.java.swing.plaf.windows", "javax.swing.plaf.synth",
                 "sun.awt.shell", "sun.swing", "sun.awt", "sun.awt.windows", "sun.awt.image"})
             command.addAll(List.of("--add-exports", "java.desktop/" + exported + "=ALL-UNNAMED"));
@@ -178,7 +193,7 @@ class Demo {
     // ---- filming ----
 
     static void film(String demo) throws Exception {
-        Path work = Files.createDirectories(WORK.resolve(demo)), log = work.resolve("play.log");
+        Path work = Files.createDirectories(own(WORK).resolve(demo)), log = work.resolve("play.log");
         Process process = worldPainter("play", demo, log);
         Process camera = null;
         try (var lines = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
@@ -254,7 +269,10 @@ class Demo {
 
     /** "# Title" begins a section, "12 Text" a text at step 12; a number alone ends the text before. */
     static List<Section> sections(String demo) throws IOException {
-        Path file = DEMOS.resolve(demo).resolve("sections.txt");
+        // titles are the names of the clips, the same in every language
+        Path file = DEMOS.resolve(demo).resolve(language.equals("en") ? "sections.txt" : "sections." + language + ".txt");
+        if (!Files.exists(file) && !language.equals("en"))
+            throw new IOException("Translate sections.txt first: " + file);
         if (!Files.exists(file))
             return List.of(new Section(demo, List.of(new Caption(0, ""))));
         var sections = new ArrayList<Section>();
@@ -336,7 +354,7 @@ class Demo {
     }
 
     static void render(String demo) throws Exception {
-        Path work = WORK.resolve(demo);
+        Path work = own(WORK).resolve(demo);
         var log = new Log(work);
         List<Section> sections = sections(demo);
         var fresh = new ArrayList<Path>();
@@ -363,9 +381,9 @@ class Demo {
         for (var task : rendering)
             task.get();
         // only when all of them are there
-        Files.createDirectories(CLIPS);
+        Path clips = Files.createDirectories(own(CLIPS));
         for (Path clip : fresh)
-            Files.copy(clip, CLIPS.resolve(clip.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(clip, clips.resolve(clip.getFileName()), StandardCopyOption.REPLACE_EXISTING);
     }
 
     static void render(Path film, Log log, Section section, double from, double to, Path clip) throws Exception {
@@ -385,12 +403,21 @@ class Demo {
         int[] pixels = ((DataBufferInt) picture.getRaster().getDataBuffer()).getData();
         var bytes = new byte[pixels.length * 4];
         var ints = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
-        double reached = 0;
+        double reached = 0, shown = from;
+        for (Caption caption : section.captions)
+            if (log.steps.ceilingEntry(caption.from) != null)
+                shown = Math.max(shown, log.steps.ceilingEntry(caption.from).getValue());
         try (var in = new DataInputStream(reader.getInputStream()); var out = writer.getOutputStream()) {
             for (int frame = first;; frame++) {
-                // in small pieces: Java sets aside as much as asked for, for each few KB from the pipe
-                for (int piece = 0; piece < bytes.length; piece += 8192)
-                    in.readFully(bytes, piece, Math.min(8192, bytes.length - piece));
+                try {
+                    // in small pieces: Java sets aside as much as asked for, for each few KB from the pipe
+                    for (int piece = 0; piece < bytes.length; piece += 8192)
+                        in.readFully(bytes, piece, Math.min(8192, bytes.length - piece));
+                } catch (EOFException filmEnds) {
+                    if (reached < to - 500)
+                        throw new IOException("the film ends too early: " + film);
+                    break;
+                }
                 double time = log.filmed + frame * 1000.0 / FILM_FPS, at = log.cut(time);
                 reached = at;
                 if (at > to)
@@ -406,9 +433,10 @@ class Demo {
                 ints.rewind().put(pixels);
                 out.write(bytes);
             }
-        } catch (EOFException filmEnds) {
-            if (reached < to - 500)
-                throw new IOException("the film ends too early: " + film);
+            // the last picture stays until the last text can be read
+            ints.rewind().put(pixels);
+            for (double at = to - shown; at < READ_MS; at += 1000.0 / FILM_FPS)
+                out.write(bytes);
         } finally {
             reader.destroyForcibly();
         }
@@ -418,7 +446,7 @@ class Demo {
 
     static final Color SURFACE = new Color(28, 28, 30, 225), EDGE = new Color(255, 255, 255, 60),
             ACCENT = new Color(0xC4, 0xB5, 0xFD);
-    static final int RING_MS = 450, KEY_MS = 1100;
+    static final int RING_MS = 450, KEY_MS = 1100, READ_MS = 2500;
 
     static void draw(Graphics2D g, Log log, Section section, double at) {
         double[] mouse = log.mouse(at);
@@ -437,9 +465,10 @@ class Demo {
                 }
                 case "release" -> held = false;
                 case "wheel" -> {
-                    if (at - shown > KEY_MS || !keys.contains("Mouse wheel"))
+                    String wheel = language.equals("de") ? "Mausrad" : "Mouse wheel";
+                    if (at - shown > KEY_MS || !keys.contains(wheel))
                         keys.clear();
-                    keys.add("Mouse wheel");
+                    keys.add(wheel);
                     shown = event.at;
                 }
                 case "keydown" -> {

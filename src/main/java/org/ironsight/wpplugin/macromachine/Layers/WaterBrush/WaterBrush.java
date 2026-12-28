@@ -1,10 +1,11 @@
 package org.ironsight.wpplugin.macromachine.Layers.WaterBrush;
 
+import static org.ironsight.wpplugin.macromachine.i18n.Texts.tr;
+
 import java.awt.*;
 import java.util.List;
 import javax.swing.*;
-import org.ironsight.wpplugin.macromachine.Gui.HelpDialog;
-import org.ironsight.wpplugin.macromachine.Gui.HelpDialog.HelpItem;
+import org.ironsight.wpplugin.macromachine.Gui.HelpCatalog;
 import org.ironsight.wpplugin.macromachine.Gui.OperationPanel;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.BrushTool.BrushMode;
@@ -27,52 +28,12 @@ import org.pepsoft.worldpainter.operations.StandardOptionsPanel;
  */
 public class WaterBrush extends BrushTool<WaterBrush.Mode>
 {
-    public static final String HELP_TITLE = "Water Brush";
-    public static final String HELP_EXPLANATION = """
-            Use the Water Brush to paint water with WorldPainter's brush, radius, intensity and filter. Raise/Lower raises or lowers the water toward the surface under the cursor (the terrain, if dry), weighted by the brush; holding the button piles the water up under the brush centre. Flatten pulls the water surface to a target height; Flatten up/down only raises or only lowers it to the target. Set depth puts the water surface a set number of blocks above the terrain.
-            """;
-    public static final List<HelpItem> HELP_ITEMS = List.of(new HelpItem("Left click / drag",
-            "Raise/Lower: raise the water from the surface under the cursor. Flatten: pull the water surface to the target. Flatten up/down: raise it to the target. Set depth: set the water to the depth above the terrain"),
-            new HelpItem("Right click / drag",
-                    "Raise/Lower: lower the water from the surface under the cursor. Flatten: nothing. Flatten up/down: lower it to the target. Set depth: remove the water, like the Sponge"),
-            new HelpItem("Ctrl + left click",
-                    "Flatten modes: pick the target (the terrain height on dry land; on water choose terrain height or water surface), turns Auto off. Set depth: pick the water depth there"),
-            new HelpItem("Tab / Mode menu (top left)",
-                    "Cycle the modes: Raise/Lower, Flatten, Flatten up/down, Set depth"),
-            new HelpItem("Type a number",
-                    "Flatten modes: the target height; Set depth: the depth (digit keys then type instead of setting WorldPainter's intensity); with Set default water level open: the new level. Enter confirms, Esc restores, a stroke keeps the typed number"),
-            new HelpItem("Target / Depth button", "Click it to type the target or the depth"),
-            new HelpItem("Set depth and the brush",
-                    "Set depth changes the positions where the brush and its filter reach more than 75 %, as WorldPainter paints layers without dithering. The intensity does not matter"),
-            new HelpItem("Auto",
-                    "On at first: each Flatten stroke takes the water surface (on dry land the terrain) where it starts as its target"),
-            new HelpItem("Fluid type menu",
-                    "Keep: water stays water, lava stays lava, new water takes the fluid where the stroke starts. Set to water / Set to lava: every position the brush leaves wet becomes that fluid"),
-            new HelpItem("Tool > Set default water level...",
-                    "Change the dimension's default water level; optionally move the water at that level along (Ctrl + Z takes back the water, not the setting)"),
-            new HelpItem("Brush card (top left)",
-                    "The brush in use, as a mountain with a contour line every 10 blocks, and from the side, with WorldPainter's radius and intensity. Height in the picker sets how high both are drawn (100% is 100 blocks, below 0 a hole), Rotation turns the brushes in the grid; neither changes how they paint. The same contour lines follow the mouse on the map and show where the brush will paint. Click it to choose another brush from a grid of WorldPainter's and your custom brushes: search by name or folder, double-click or Choose to use one"),
-            new HelpItem("C / Contour (toolbar)",
-                    "Shows or hides the brush's contour lines at the mouse. On at first. While you paint they dim to half, so the terrain shows. Orange lines and a warning at the mouse: the radius is larger than the brush's image, so painted detail gets blurry"),
-            new HelpItem("Tool > Trim brushes...",
-                    "Cuts the empty edges off the image files of your custom brushes, so a brush fills its radius and paints larger. A panel says what it does; Run starts it. It keeps the originals in the folder 'brush backups' beside WorldPainter's brushes folder. WorldPainter stretches every image to a square, so a brush longer than wide keeps some empty edge"),
-            new HelpItem("Ctrl + Z", "Takes back a whole stroke: each stroke is one undo step"),
-            new HelpItem("Next to the mouse",
-                    "The brush's detail (how many pixels of its image make one block: the more, the sharper) and its width and height in metres; the terrain height, and the water surface and depth where there is water"),
-            new HelpItem("Settings",
-                    "Mode, fluid type, target, depth and Auto stay when you switch tools, until WorldPainter closes"),
-            new HelpItem("Dry land",
-                    "Water lowered to the terrain, or set to depth 0, is removed completely, lava included"),
-            new HelpItem("Off the map", "A stroke that starts off the map beeps and paints nothing"));
-
     /** The order is Tab's cycle. */
     enum Mode implements BrushMode {
-        RAISE_LOWER("Raise/Lower", "Raise or lower the water from the surface under the cursor"), FLATTEN("Flatten",
-                "Left click pulls the water surface up or down to the target; right click does nothing"), FLATTEN_UP_DOWN(
-                        "Flatten up/down",
-                        "Left click only raises the water to the target, right click only lowers it"), SET_DEPTH(
-                                "Set depth",
-                                "Left click sets the water to the depth above the terrain; right click removes the water");
+        RAISE_LOWER(tr("waterBrush.mode.raiseLower"), tr("waterBrush.mode.raiseLower.tooltip")), FLATTEN(
+                tr("waterBrush.mode.flatten"), tr("waterBrush.mode.flatten.tooltip")), FLATTEN_UP_DOWN(
+                        tr("waterBrush.mode.flattenUpDown"), tr("waterBrush.mode.flattenUpDown.tooltip")), SET_DEPTH(
+                                tr("waterBrush.mode.setDepth"), tr("waterBrush.mode.setDepth.tooltip"));
 
         private final String title, tooltip;
 
@@ -97,7 +58,7 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
         }
     }
 
-    private static final String NAME = "Water Brush";
+    private static final String NAME = tr("waterBrush.name");
     private static final int DEFAULT_DEPTH = 3;
     /**
      * Set depth changes a position where pressure x brush x filter exceeds this, as
@@ -111,29 +72,20 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
      * Set depth's water depth above the terrain; kept until WorldPainter closes.
      */
     private int depth = DEFAULT_DEPTH;
-    private final TypedNumber depthNumber = new TypedNumber("depth", "Water depth", "", true, this::depth,
-            blocks -> setDepth((int) Math.clamp(Math.round(blocks), 0, maxDepth())));
+    private final TypedNumber depthNumber = new TypedNumber(tr("waterBrush.depth.noun"), tr("waterBrush.depth.label"),
+            "", true, this::depth, blocks -> setDepth((int) Math.clamp(Math.round(blocks), 0, maxDepth())));
     /** The running stroke; null between strokes and while picking the target. */
     private WaterStroke stroke;
 
     private final PathTool.DropdownButton fluidButton = new PathTool.DropdownButton(fluidText());
-    private final JPanel optionsPanel = new StandardOptionsPanel(NAME, """
-            <ul><li>Left-click: Raise/Lower raises the water; Flatten pulls it to the target; \
-            Flatten up/down raises it to the target
-            <li>Left-click in Set depth sets the water to the depth above the terrain
-            <li>Right-click: Raise/Lower lowers the water; Flatten does nothing; \
-            Flatten up/down lowers it to the target; Set depth removes the water
-            <li>Ctrl + left click picks the target (Flatten modes) or the depth (Set depth)
-            <li>Tab cycles Raise/Lower, Flatten, Flatten up/down and Set depth
-            <li>Mode, fluid, target and depth are on the map; the box beside the brush card lists the keys</ul>""");
+    private final JPanel optionsPanel = new StandardOptionsPanel(NAME, tr("waterBrush.options"));
 
     public WaterBrush() {
-        super(NAME, "Raise, lower, flatten or set the depth of water with the brush", "macromachine-water-brush",
-                Mode.RAISE_LOWER, true, "/icons/droplets.svg");
-        setAutoTooltip("Each stroke takes the water surface (on dry land the terrain) where it starts as its target");
+        super("WaterBrush", NAME, tr("waterBrush.description"), "macromachine-water-brush", Mode.RAISE_LOWER, true,
+                "/icons/droplets.svg");
+        setAutoTooltip(tr("waterBrush.auto.tooltip"));
         fluidButton.setName("WaterBrush.FluidMenu");
-        fluidButton.setToolTipText(
-                "Which fluid the brushed positions hold: keep the fluid that is there, or set it to water or lava");
+        fluidButton.setToolTipText(tr("waterBrush.fluid.tooltip"));
         addDropdown(fluidButton, this::fluidMenu);
     }
 
@@ -144,7 +96,7 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
 
     @Override
     protected void showHelp() {
-        new HelpDialog(null, HELP_TITLE, HELP_EXPLANATION, HELP_ITEMS).setVisible(true);
+        HelpCatalog.WATER.createDialog(null).setVisible(true);
     }
 
     @Override
@@ -247,14 +199,14 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
         int here = wet ? dimension.getWaterLevelAt(x, y) : terrain;
         String problem;
         if (mode() == Mode.FLATTEN && !wet && goal <= terrain)
-            problem = "is below the terrain here (Y " + terrain + ")";
+            problem = "waterBrush.noEffect.belowTerrain";
         else if (mode() == Mode.FLATTEN_UP_DOWN && !inverse && goal <= here)
-            problem = "is not above the " + (wet ? "water" : "terrain") + " here (Y " + here + ")";
+            problem = wet ? "waterBrush.noEffect.notAboveWater" : "waterBrush.noEffect.notAboveTerrain";
         else if (mode() == Mode.FLATTEN_UP_DOWN && inverse && goal >= here)
-            problem = wet ? "is not below the water here (Y " + here + ")" : "has no water to lower here";
+            problem = wet ? "waterBrush.noEffect.notBelowWater" : "waterBrush.noEffect.dry";
         else
             return;
-        showMessage("Target: Y " + goal + " " + problem);
+        showMessage(tr(problem, goal, here));
     }
 
     /**
@@ -264,7 +216,7 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
     private void pickDepth(Dimension dimension, int x, int y) {
         int terrain = dimension.getIntHeightAt(x, y);
         setDepth(Positions.isWet(dimension, x, y) ? dimension.getWaterLevelAt(x, y) - terrain : 0);
-        showMessage("Water depth: " + depth() + " (picked)");
+        showMessage(tr("waterBrush.depth.picked", depth()));
     }
 
     // ---- settings ----
@@ -302,25 +254,23 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
 
     @Override
     protected String valueText() {
-        return mode() == Mode.SET_DEPTH ? "Depth: " + depth() : super.valueText();
+        return mode() == Mode.SET_DEPTH ? tr("waterBrush.depth.value", depth()) : super.valueText();
     }
 
     @Override
     protected String valueTooltip() {
-        return mode() == Mode.SET_DEPTH
-                ? "How many blocks of water Set depth puts above the terrain: click or type a number over the map, or Ctrl + left click the map to pick it"
-                : super.valueTooltip();
+        return mode() == Mode.SET_DEPTH ? tr("waterBrush.depth.tooltip") : super.valueTooltip();
     }
 
     private String fluidText() {
-        return "Fluid type: " + fluidTitle(fluid);
+        return tr("waterBrush.fluid.value", fluidTitle(fluid));
     }
 
     private static String fluidTitle(WaterStroke.Fluid fluid) {
         return switch (fluid) {
-            case KEEP -> "Keep";
-            case WATER -> "Set to water";
-            case LAVA -> "Set to lava";
+            case KEEP -> tr("waterBrush.fluid.keep");
+            case WATER -> tr("waterBrush.fluid.water");
+            case LAVA -> tr("waterBrush.fluid.lava");
         };
     }
 
@@ -329,9 +279,9 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
     @Override
     protected void addSettings(JPopupMenu menu) {
         Dimension dimension = viewDimension();
-        menu.add(item("Set default water level...", "WaterBrush.SetDefaultWaterLevel",
+        menu.add(item(tr("waterBrush.defaultLevel.menu"), "WaterBrush.SetDefaultWaterLevel",
                 DefaultWaterLevel.isEditable(dimension),
-                dimension == null ? "Open a world first" : "This dimension has no default water level",
+                dimension == null ? tr("common.openWorldFirst") : tr("waterBrush.defaultLevel.none"),
                 this::openDefaultWaterLevel));
     }
 
@@ -342,13 +292,9 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
             var item = new JRadioButtonMenuItem(fluidTitle(choice), choice == fluid);
             item.setName("WaterBrush.Fluid." + choice.name());
             item.setToolTipText(switch (choice) {
-                case KEEP -> "<html>Water stays water and lava stays lava.<br>"
-                        + "Positions the stroke makes wet get the fluid where the stroke starts:<br>"
-                        + "a lava lake grows with lava, a lake with water.</html>";
-                case WATER -> "<html>Every position the brush leaves wet becomes water, lava included.<br>"
-                        + "Positions the stroke makes wet get water.</html>";
-                case LAVA -> "<html>Every position the brush leaves wet becomes lava, water included.<br>"
-                        + "Positions the stroke makes wet get lava.</html>";
+                case KEEP -> tr("waterBrush.fluid.keep.tooltip");
+                case WATER -> tr("waterBrush.fluid.water.tooltip");
+                case LAVA -> tr("waterBrush.fluid.lava.tooltip");
             });
             item.addActionListener(event -> setFluid(choice));
             group.add(item);
@@ -368,17 +314,16 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
         var level = OverlayStyle.spinner(new JSpinner(
                 new SpinnerNumberModel(current, dimension.getMinHeight(), dimension.getMaxHeight() - 1, 1)));
         level.setName("WaterBrush.DefaultLevel");
-        var move = new JCheckBox("Move the water along");
+        var move = new JCheckBox(tr("waterBrush.defaultLevel.move"));
         move.setName("WaterBrush.MoveWater");
-        move.setToolTipText("Raising: every position gets at least the new level. "
-                + "Lowering: water at exactly the old level goes down to the new one.");
+        move.setToolTipText(tr("waterBrush.defaultLevel.move.tooltip"));
         // left-aligned like the City Tool's panels: the last column takes the spare
         // width
         var controls = new JPanel(new GridBagLayout());
         var cell = new GridBagConstraints();
         cell.anchor = GridBagConstraints.WEST;
         cell.insets = new Insets(2, 0, 2, 8);
-        controls.add(new JLabel("Default water level"), cell);
+        controls.add(new JLabel(tr("waterBrush.defaultLevel.label")), cell);
         cell.gridx = 1;
         cell.weightx = 1;
         controls.add(level, cell);
@@ -386,20 +331,19 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
         cell.gridy = 1;
         cell.gridwidth = 2;
         controls.add(move, cell);
-        var note = OverlayStyle.label(new JLabel("<html><div style='width:240px'>Ctrl + Z takes back moved water, "
-                + "not the default water level. Lava at the old level moves too.</div></html>"), true);
+        var note = OverlayStyle.label(new JLabel(tr("waterBrush.defaultLevel.note")), true);
         note.setFont(OverlayStyle.font(Font.PLAIN, 13f));
         Runnable apply = () -> {
             OperationPanel.commitSpinnerEdits(level);
             applyDefaultWaterLevel((Integer) level.getValue(), move.isSelected());
         };
-        var number = new TypedNumber("default water level", "Default water level", "Y ", true,
-                () -> (Integer) level.getValue(), typed -> level.setValue(
+        var number = new TypedNumber(tr("waterBrush.defaultLevel.noun"), tr("waterBrush.defaultLevel.label"), "Y ",
+                true, () -> (Integer) level.getValue(), typed -> level.setValue(
                         (int) Math.clamp(Math.round(typed), dimension.getMinHeight(), dimension.getMaxHeight() - 1)));
-        openOperation(OperationPanel.create("WaterBrush", "Set default water level",
-                "The level WorldPainter gives new tiles, restores with the Sponge and builds beaches against. "
-                        + "Existing water stays where it is unless you move it along.",
-                controls, note, this::closeOperation, apply), number, apply);
+        openOperation(
+                OperationPanel.create("WaterBrush", tr("waterBrush.defaultLevel.title"),
+                        tr("waterBrush.defaultLevel.description"), controls, note, this::closeOperation, apply),
+                number, apply);
     }
 
     /**
@@ -415,7 +359,7 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
             ProgressDialog.executeTask(window(), new ProgressTask<Void>() {
                 @Override
                 public String getName() {
-                    return "Moving the water to Y " + level;
+                    return tr("waterBrush.defaultLevel.moving", level);
                 }
 
                 @Override
@@ -429,7 +373,7 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
         // a target that still was the default follows it
         if (target() == old)
             setTarget(level);
-        showMessage("Default water level: Y " + level);
+        showMessage(tr("waterBrush.defaultLevel.set", level));
     }
 
     // ---- HUD texts ----
@@ -442,21 +386,19 @@ public class WaterBrush extends BrushTool<WaterBrush.Mode>
     protected String readout(Dimension dimension, int x, int y) {
         int terrain = dimension.getIntHeightAt(x, y), level = dimension.getWaterLevelAt(x, y);
         if (level <= terrain)
-            return "Depth 0   Terrain " + terrain;
-        String fluid = dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y) ? "Lava" : "Water";
-        return "Depth " + (level - terrain) + "   " + fluid + " " + level + "   Terrain " + terrain;
+            return tr("waterBrush.readout.dry", terrain);
+        boolean lava = dimension.getBitLayerValueAt(FloodWithLava.INSTANCE, x, y);
+        return tr(lava ? "waterBrush.readout.lava" : "waterBrush.readout.water", level - terrain, level, terrain);
     }
 
     @Override
     protected List<String> modeExplanation() {
-        String to = autoTarget() ? "the surface where the stroke starts" : targetText();
+        String to = autoTarget() ? tr("waterBrush.to.auto") : targetText();
         return switch (mode()) {
-            case RAISE_LOWER ->
-                List.of("Left drag: raise water from the surface here", "Right drag: lower it from the surface here");
-            case FLATTEN -> List.of("Left drag: flatten water to " + to);
-            case FLATTEN_UP_DOWN -> List.of("Left drag: raise water to " + to, "Right drag: lower water to " + to);
-            case SET_DEPTH ->
-                List.of("Left drag: set water " + depth() + " deep above the terrain", "Right drag: remove the water");
+            case RAISE_LOWER -> List.of(tr("waterBrush.hint.raise"), tr("waterBrush.hint.lower"));
+            case FLATTEN -> List.of(tr("waterBrush.hint.flatten", to));
+            case FLATTEN_UP_DOWN -> List.of(tr("waterBrush.hint.raiseTo", to), tr("waterBrush.hint.lowerTo", to));
+            case SET_DEPTH -> List.of(tr("waterBrush.hint.depth", depth()), tr("waterBrush.hint.remove"));
         };
     }
 }
