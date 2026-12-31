@@ -164,6 +164,23 @@ test('Path Tool screenshots enlarge beside the instructions they illustrate', as
   await expect(page.locator('.dialog-image')).toHaveAttribute('src', 'assets/images/pathtool/apply-river.png');
 });
 
+test('the riverbed clip plays only while in view, and not by itself with reduced motion', async ({ page }) => {
+  const clip = page.locator('#riverbed video');
+  const paused = () => clip.evaluate((video) => video.paused);
+  await page.goto('/paths.html');
+  expect(await paused()).toBe(true);
+  await clip.scrollIntoViewIfNeeded();
+  await expect.poll(() => clip.evaluate((video) => video.currentTime)).toBeGreaterThan(0);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(paused).toBe(true);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await clip.scrollIntoViewIfNeeded();
+  await expect.poll(() => clip.evaluate((video) => video.videoWidth)).toBeGreaterThan(0);
+  expect(await paused()).toBe(true);
+});
+
 for (const slug of pages) {
   test(`${slug}: no broken images, horizontal overflow, or accessibility violations`, async ({ page }) => {
     const errors = [];

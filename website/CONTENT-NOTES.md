@@ -26,3 +26,5 @@ Website checks verify rendering, navigation, image availability, accessibility, 
 ## Showcase animations
 
 The dark-mode showcase recordings are published as animated WebP, 1360 px wide (ffmpeg `libwebp_anim`, quality 70, compression level 6): they play wherever a GIF does (carousel, lightbox, guides, GitHub README) at about a seventh of the GIF size. Keep new showcases under ~12 MB the same way; GitHub refuses files over 100 MB.
+
+Guide sections can also show a WebM video (`media('….webm', …)`): it plays muted while in view and has its own controls. `imgs/tutorial/macromachine_path-tool_shape-the-riverbed.webm` is the clip "Shape the riverbed" of the demo `demos/riverbed`: `java demos/Demo.java film riverbed` films it again into `Output/democlips/`; copy it from there. WebM does not play in the home carousel, the image preview, or the GitHub README.

@@ -21,9 +21,8 @@ public record RiverbedShape(Handle bankHandle, Handle middleHandle) {
 
     static final float MAX_DEPTH = 2;
 
-    /** Straight from the bank down to the middle. */
-    public static final RiverbedShape DEFAULT = new RiverbedShape(new Handle(1 / 3f, 1 / 3f),
-            new Handle(2 / 3f, 2 / 3f));
+    /** An S curve: level at the bank and in the middle. */
+    public static final RiverbedShape DEFAULT = new RiverbedShape(new Handle(0.5f, 0), new Handle(0.5f, 1));
 
     RiverbedShape withBankHandle(Handle handle) {
         return new RiverbedShape(handle, middleHandle);

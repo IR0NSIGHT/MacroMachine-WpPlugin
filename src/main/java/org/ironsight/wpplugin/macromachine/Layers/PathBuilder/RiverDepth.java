@@ -7,8 +7,8 @@ package org.ironsight.wpplugin.macromachine.Layers.PathBuilder;
  */
 public record RiverDepth(float depth, boolean absoluteDepth) {
     static final float MAX_BLOCKS = 64;
-    /** Half as deep as wide. */
-    public static final RiverDepth DEFAULT = new RiverDepth(0.5f, false);
+    /** Three times as wide as deep. */
+    public static final RiverDepth DEFAULT = new RiverDepth(1 / 3f, false);
 
     public RiverDepth {
         if (!(depth > 0))

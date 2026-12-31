@@ -12,14 +12,21 @@ import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import javax.swing.AbstractButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JSpinner;
 import javax.swing.SwingUtilities;
 import javax.vecmath.Point4f;
 import org.ironsight.wpplugin.macromachine.Gui.MapToolOverlay;
+import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool.EditMode;
+import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.PathTool.PathKind;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.RiverbedEditor.Grip;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.RiverbedShape.Handle;
 import org.ironsight.wpplugin.macromachine.operations.ValueProviders.TestDimension;
@@ -37,6 +44,7 @@ class PathRiverbedTest
 {
     private static final AttributeKey<ArrayList<Float>> HANDLES = new AttributeKey<>("PATHTOOL-PATHHANDLES",
             new ArrayList<>()), RIVERBEDS = new AttributeKey<>("PATHTOOL-RIVERBEDS", new ArrayList<>());
+    private static final Riverbed STRAIGHT = RiverbedEditorTest.STRAIGHT;
     private static final RiverbedShape ROUND = new RiverbedShape(new Handle(0.1f, 0.9f), new Handle(0.5f, 1));
 
     private Dimension dimension;
@@ -55,6 +63,7 @@ class PathRiverbedTest
             tool = new PathTool(() -> new PathPreviewWorker(Runnable::run, Runnable::run, PathPreviewMask::calculate));
             tool.setView(view);
             tool.setActive(true);
+            tool.setPathKind(PathKind.RIVER);
             tool.setEditMode(EditMode.RIVERBED);
         });
     }
@@ -65,7 +74,211 @@ class PathRiverbedTest
     }
 
     @Test
+    void withoutAnyBedTheRiverHasTheDefault() throws Exception {
+        select(1);
+        assertTrue(checkbox().isSelected());
+        assertEquals(Riverbed.DEFAULT, editor().riverbed());
+        applyRiver();
+        // 16 wide, a third of it deep
+        for (int x : new int[]{40, 90, 140})
+            for (int distance = 0; distance <= 7; distance++)
+                assertEquals(70 - Riverbed.DEFAULT.blocksAt(8, distance), dimension.getIntHeightAt(x, 60 + distance),
+                        x + ", distance " + distance);
+        assertEquals(70 - 5, dimension.getIntHeightAt(140, 60));
+        assertEquals(70 - 11, dimension.getIntHeightAt(240, 60), "32 wide");
+    }
+
+    @Test
+    void nodesWithoutABedTakeItFromTheNearestOnesThatHaveOne() throws Exception {
+        // closely set nodes, two of seven with a bed
+        onScreen(() -> {
+            var nodes = new ArrayList<Float>();
+            for (int x = 40; x <= 280; x += 40)
+                nodes.addAll(List.of((float) x, 60f, 70f, 8f));
+            dimension.setAttribute(HANDLES, nodes, false);
+        });
+        setBeds(null, new Riverbed(ROUND, new RiverDepth(4, true)), null, null, null,
+                new Riverbed(ROUND, new RiverDepth(12, true)), null);
+        float[] depths = {4, 4, 6, 8, 10, 12, 12};
+        for (int i = 0; i < depths.length; i++) {
+            select(i);
+            assertEquals(i != 1 && i != 5, checkbox().isSelected(), "node " + (i + 1));
+            assertEquals(depths[i], editor().riverbed().depth().blocks(16), 0.1f, "node " + (i + 1));
+        }
+        applyRiver();
+        for (int i = 0; i < depths.length; i++)
+            assertEquals(70 - depths[i], dimension.getIntHeightAt(40 + 40 * i, 60), "node " + (i + 1));
+    }
+
+    @Test
+    void theCheckboxTakesTheBedAwayAndGivesTheOneShown() throws Exception {
+        Riverbed four = new Riverbed(ROUND, new RiverDepth(4, true)),
+                twelve = new Riverbed(ROUND, new RiverDepth(12, true));
+        setBeds(four, null, twelve);
+        select(1);
+        var shown = editor().riverbed();
+        assertFalse(find("PathTool.RiverDepth").isEnabled());
+        assertFalse(find("PathTool.RiverDepthUnit").isEnabled());
+        onScreen(() -> checkbox().doClick());
+        assertEquals(List.of(four, shown, twelve), beds());
+        assertEquals(shown, editor().riverbed());
+        assertTrue(find("PathTool.RiverDepth").isEnabled());
+
+        // now its own: the neighbors do not change it any more
+        setBeds(twelve, beds().get(1), twelve);
+        assertEquals(shown, editor().riverbed());
+        onScreen(() -> checkbox().doClick());
+        assertEquals(Arrays.asList(twelve, null, twelve), beds());
+        assertEquals(12, editor().riverbed().depth().blocks(16), "from them again");
+
+        // the width is always the node's own
+        onScreen(() -> {
+            Point at = editor().pointOf(Grip.BANK), to = new Point(at.x - 40, at.y);
+            mouse(MouseEvent.MOUSE_PRESSED, at);
+            mouse(MouseEvent.MOUSE_DRAGGED, to);
+            mouse(MouseEvent.MOUSE_RELEASED, to);
+        });
+        assertTrue(tool.getCurrentPath().get(1).w > 8);
+        assertEquals(Arrays.asList(twelve, null, twelve), beds());
+
+        // for all selected ones
+        select(0, 1, 2);
+        onScreen(() -> checkbox().doClick());
+        assertEquals(Arrays.asList(null, null, null), beds());
+        assertEquals(List.of(), dimension.getAttribute(RIVERBEDS), "nothing to save");
+    }
+
+    @Test
+    void halfTheNodesOfANewRiverAreAutomatic() throws Exception {
+        onScreen(() -> {
+            view.moveTo(new Point(192, 64));
+            tool.useStarterPath(true);
+            ((AbstractButton) find(tool.pathMenu(), "PathTool.NewPath")).doClick();
+            tool.setPathKind(PathKind.RIVER);
+        });
+        var bed = Riverbed.DEFAULT;
+        // the first and the last of the six would lie outside this small world
+        assertEquals(java.util.Arrays.asList(bed, null, bed, null), beds());
+    }
+
+    @Test
+    void theButtonsGoFromNodeToNode() throws Exception {
+        setBeds(STRAIGHT, null, new Riverbed(ROUND, new RiverDepth(4, true)));
+        select();
+        assertStep(1, false, true); // node 1 is only shown
+        step("Next");
+        assertEquals(Set.of(0), tool.selectedNodes());
+        assertStep(1, false, true);
+        assertTrue(editor().isEnabled());
+        step("Next");
+        assertEquals(Set.of(1), tool.selectedNodes());
+        assertStep(2, true, true);
+        assertTrue(checkbox().isSelected());
+        step("Next");
+        assertStep(3, true, false);
+        assertEquals(new Riverbed(ROUND, new RiverDepth(4, true)), editor().riverbed());
+        step("Previous");
+        assertEquals(Set.of(1), tool.selectedNodes());
+
+        // from several on from the first, and nothing but the selection changes
+        var path = tool.getCurrentPath();
+        select(0, 1, 2);
+        step("Next");
+        assertEquals(Set.of(1), tool.selectedNodes());
+        assertEquals(path, tool.getCurrentPath());
+        assertEquals(EditMode.RIVERBED, tool.editMode());
+    }
+
+    @Test
+    void theMapFollowsToNodesOutOfSight() throws Exception {
+        onScreen(() -> view.moveTo(new Point(140, 200))); // above the view of the bed
+        select(0);
+        Point before = view.getViewLocation();
+        step("Next");
+        assertEquals(before, view.getViewLocation(), "node 2 is in sight");
+
+        for (var hidden : List.of(new Point(900, 60), new Point(-900, 60), new Point(140, 900), new Point(140, -900),
+                new Point(140, 60))) { // the last: node 2 right in the middle, behind the bed or its edge
+            select(0);
+            onScreen(() -> view.moveTo(hidden));
+            step("Next");
+            assertEquals(Set.of(1), tool.selectedNodes());
+            Point at = view.worldToView(140, 60);
+            assertEquals(450, at.x, 1, "from " + hidden);
+            assertTrue(at.y > 60 && at.y < SwingUtilities.convertPoint(editor(), 0, 0, view).y - 20,
+                    at + " from " + hidden);
+            onScreen(() -> view.moveTo(new Point(140, 200)));
+        }
+    }
+
+    private void step(String where) throws Exception {
+        onScreen(() -> ((AbstractButton) find("PathTool.Riverbed" + where + "Node")).doClick());
+        paint();
+    }
+
+    private void assertStep(int node, boolean previous, boolean next) {
+        assertTrue(java.util.Arrays.stream(editor().getComponents())
+                .anyMatch(child -> child instanceof JLabel label && label.getText().equals(node + " / 3")));
+        assertEquals(previous, find("PathTool.RiverbedPreviousNode").isEnabled());
+        assertEquals(next, find("PathTool.RiverbedNextNode").isEnabled());
+    }
+
+    @Test
+    void theMapShowsWhichNodesHaveABedOfTheirOwn() throws Exception {
+        onScreen(() -> view.moveTo(new Point(140, 200))); // above the view of the bed
+        setBeds(null, STRAIGHT, null);
+        assertEquals(List.of("A", "filled", "A"), marks());
+        select(1);
+        assertEquals(List.of("A", "filled", "A"), marks(), "selected too");
+        onScreen(() -> checkbox().doClick());
+        assertEquals(List.of("A", "A", "A"), marks());
+        onScreen(() -> checkbox().doClick());
+        assertEquals(List.of("A", "filled", "A"), marks());
+        onScreen(() -> tool.setEditMode(EditMode.CURVE));
+        assertEquals(List.of("A", "filled", "A"), marks(), "in every editor");
+        onScreen(() -> tool.setPathKind(PathKind.ROAD));
+        assertEquals(List.of("ring", "ring", "ring"), marks(), "a road has no bed");
+    }
+
+    /** What each node shows in its ring, below the path's line and any letter. */
+    private List<String> marks() throws Exception {
+        var marks = new ArrayList<String>();
+        onScreen(() -> {
+            var image = new BufferedImage(900, 620, BufferedImage.TYPE_INT_ARGB);
+            for (var component : view.getComponents())
+                if (component instanceof MapToolOverlay overlay) {
+                    overlay.clearOverlayText(); // the tool's name glides over the nodes at first
+                    overlay.paint(image.createGraphics());
+                }
+            for (var node : tool.getCurrentPath()) {
+                Point at = view.worldToView(Math.round(node.x), Math.round(node.y));
+                int below = image.getRGB(at.x, at.y + 5), apex = image.getRGB(at.x, at.y - 3);
+                int disc = OverlayStyle.SURFACE_SOLID.getRGB();
+                marks.add(below == disc && apex != disc
+                        ? "A"
+                        : below == PathTool.UNSELECTED_NODE_FILL.getRGB()
+                                || below == PathTool.SELECTED_NODE_FILL.getRGB()
+                                || below == PathTool.HANDLE_HOVER.getRGB() ? "filled" : "ring");
+            }
+        });
+        return marks;
+    }
+
+    private void applyRiver() throws Exception {
+        onScreen(() -> {
+            tool.openPathSettings("Apply as river", PathTool.SettingsKind.RIVER);
+            tool.applyButton().doClick();
+            tool.closePathSettings();
+        });
+    }
+
+    private JCheckBox checkbox() {
+        return (JCheckBox) find("PathTool.RiverbedFromNeighbors");
+    }
+
+    @Test
     void aDragInTheViewIsSavedForTheSelectedNodeOnceTheMouseLetsGo() throws Exception {
+        setBeds(STRAIGHT, STRAIGHT, STRAIGHT);
         select(1);
         var before = tool.getCurrentPath();
         onScreen(() -> {
@@ -97,12 +310,12 @@ class PathRiverbedTest
 
     @Test
     void theViewFollowsTheSelection() throws Exception {
-        setBeds(Riverbed.DEFAULT, new Riverbed(ROUND, new RiverDepth(4, true)), Riverbed.DEFAULT);
+        setBeds(STRAIGHT, new Riverbed(ROUND, new RiverDepth(4, true)), STRAIGHT);
         select(1);
         assertEquals(new Riverbed(ROUND, new RiverDepth(4, true)), editor().riverbed());
         assertTrue(editor().isEnabled());
         select(2);
-        assertEquals(Riverbed.DEFAULT, editor().riverbed());
+        assertEquals(STRAIGHT, editor().riverbed());
         assertEquals(32, editor().riverWidth());
         select();
         assertFalse(editor().isEnabled(), "nothing to edit");
@@ -114,6 +327,89 @@ class PathRiverbedTest
         paint();
         assertFalse(find("PathTool.Riverbed").isVisible());
         assertTrue(find("PathTool.ProfileResetZoom").isVisible());
+    }
+
+    @Test
+    void onlyARiverHasTheRiverbedEditorAndOnlyTheOthersTheRadius() throws Exception {
+        var others = List.of(EditMode.RADIUS, EditMode.CURVE, EditMode.HEIGHT, EditMode.TRANSFORM);
+        var river = List.of(EditMode.RIVERBED, EditMode.CURVE, EditMode.HEIGHT, EditMode.TRANSFORM);
+        assertEquals(river, tool.editModes());
+        for (var kind : List.of(PathKind.ROAD, PathKind.RIVER, PathKind.GENERIC)) {
+            onScreen(() -> {
+                var item = (AbstractButton) find(tool.pathMenu(), "PathTool.Kind." + kind);
+                assertFalse(item.isSelected());
+                item.doClick();
+                assertTrue(((AbstractButton) find(tool.pathMenu(), "PathTool.Kind." + kind)).isSelected());
+            });
+            assertEquals(kind, tool.pathKind());
+            assertEquals(kind == PathKind.RIVER ? river : others, tool.editModes());
+            // the open editor goes with it
+            assertEquals(tool.editModes().get(0), tool.editMode());
+            paint();
+            assertEquals(kind == PathKind.RIVER, find("PathTool.Riverbed").isVisible());
+        }
+        // an editor both have stays open
+        onScreen(() -> {
+            tool.setEditMode(EditMode.HEIGHT);
+            tool.setPathKind(PathKind.RIVER);
+        });
+        assertEquals(EditMode.HEIGHT, tool.editMode());
+    }
+
+    @Test
+    void clickingANodeGoesThroughTheRiversEditors() throws Exception {
+        select(1);
+        var seen = new ArrayList<EditMode>();
+        onScreen(() -> {
+            for (int i = 0; i < 4; i++) {
+                seen.add(tool.editMode());
+                click(new Point(140, 60), 0);
+            }
+        });
+        assertEquals(tool.editModes(), seen);
+        assertEquals(EditMode.RIVERBED, tool.editMode());
+    }
+
+    @Test
+    void theKindIsSavedUndoneAndNotTheNextPaths() throws Exception {
+        var bed = new Riverbed(ROUND, new RiverDepth(4, true));
+        setBeds(bed, bed, bed);
+        onScreen(() -> {
+            tool.setPathKind(PathKind.ROAD);
+            tool.setPathKind(PathKind.RIVER);
+        });
+        assertEquals(List.of(bed, bed, bed), beds(), "kept meanwhile");
+
+        // the world opened again
+        var reopened = new PathTool(
+                () -> new PathPreviewWorker(Runnable::run, Runnable::run, PathPreviewMask::calculate));
+        onScreen(() -> {
+            var other = new PathToolSelectionTest.TestView(dimension);
+            reopened.setView(other);
+            reopened.setActive(true);
+            assertEquals(PathKind.RIVER, reopened.pathKind());
+            assertEquals(EditMode.RIVERBED, reopened.editMode());
+            reopened.setActive(false);
+        });
+
+        var manager = new UndoManager();
+        onScreen(() -> {
+            dimension.registerUndoManager(manager);
+            tool.addNode(300, 60);
+            tool.setPathKind(PathKind.ROAD);
+            dimension.armSavePoint();
+            tool.setPathKind(PathKind.RIVER);
+            assertEquals(EditMode.RIVERBED, tool.editMode());
+            assertTrue(manager.undo());
+            tool.afterUndoOrRedo();
+            assertEquals(PathKind.ROAD, tool.pathKind());
+            assertEquals(EditMode.RADIUS, tool.editMode());
+            dimension.unregisterUndoManager();
+
+            tool.setPathKind(PathKind.RIVER);
+            ((AbstractButton) find(tool.pathMenu(), "PathTool.NewPath")).doClick();
+        });
+        assertEquals(PathKind.GENERIC, tool.pathKind());
     }
 
     @Test
@@ -149,6 +445,7 @@ class PathRiverbedTest
 
     @Test
     void undoTakesTheBedBackAndRedoBringsItAgain() throws Exception {
+        setBeds(STRAIGHT, STRAIGHT, STRAIGHT);
         var manager = new UndoManager();
         onScreen(() -> {
             dimension.registerUndoManager(manager);
@@ -159,9 +456,9 @@ class PathRiverbedTest
         onScreen(() -> ((JSpinner) find("PathTool.RiverDepth")).setValue(4d));
         assertEquals(new RiverDepth(0.25f, false), beds().get(1).depth());
         onScreen(() -> assertTrue(manager.undo()));
-        assertEquals(Riverbed.DEFAULT, beds().get(1));
+        assertEquals(STRAIGHT, beds().get(1));
         paint();
-        assertEquals(Riverbed.DEFAULT, editor().riverbed(), "the view follows");
+        assertEquals(STRAIGHT, editor().riverbed(), "the view follows");
         onScreen(() -> assertTrue(manager.redo()));
         assertEquals(new RiverDepth(0.25f, false), beds().get(1).depth());
         onScreen(dimension::unregisterUndoManager);
@@ -178,25 +475,25 @@ class PathRiverbedTest
 
         select(1);
         onScreen(() -> tool.addNode(200, 80));
-        assertEquals(List.of(a, b, b, c), beds(), "a new node goes on like the one before");
+        assertEquals(Arrays.asList(a, b, null, c), beds(), "a new node has none of its own");
 
         var cut = PathOperations.subdivide(tool.getCurrentPath(), new LinkedHashSet<>(List.of(0, 1)), 1, 1);
-        assertEquals(new Riverbed(ROUND, new RiverDepth(3, true)), PathNode.riverbedOf(cut.path().get(1)));
+        assertEquals(Arrays.asList(a, null, b, null, c), cut.path().stream().map(PathNode::riverbedOf).toList());
         for (var result : List.of(
                 PathOperations.randomize(tool.getCurrentPath(), new LinkedHashSet<>(List.of(1)), 5, 1),
                 PathOperations.onlyDownhill(tool.getCurrentPath(), new LinkedHashSet<>(List.of(1)))))
-            assertEquals(List.of(a, b, b, c), result.path().stream().map(PathNode::riverbedOf).toList());
+            assertEquals(Arrays.asList(a, b, null, c), result.path().stream().map(PathNode::riverbedOf).toList());
     }
 
     @Test
-    void worldsWithoutBedsAndEditsByAnOlderVersionGetTheDefault() throws Exception {
-        assertEquals(List.of(Riverbed.DEFAULT, Riverbed.DEFAULT, Riverbed.DEFAULT), beds());
+    void worldsWithoutBedsAndEditsByAnOlderVersionHaveNone() throws Exception {
+        assertEquals(Arrays.asList(null, null, null), beds());
         assertEquals(List.of(), dimension.getAttribute(RIVERBEDS), "nothing to save");
-        setBeds(new Riverbed(ROUND, new RiverDepth(2, true)), Riverbed.DEFAULT, Riverbed.DEFAULT);
+        setBeds(new Riverbed(ROUND, new RiverDepth(2, true)), null, null);
         assertEquals(3 * Riverbed.FLOATS, dimension.getAttribute(RIVERBEDS).size());
         onScreen(() -> dimension.setAttribute(HANDLES, new ArrayList<>(List.of(40f, 60f, 70f, 8f, 140f, 60f, 70f, 8f)),
                 false));
-        assertEquals(List.of(Riverbed.DEFAULT, Riverbed.DEFAULT), beds());
+        assertEquals(Arrays.asList(null, null), beds());
     }
 
     @Test
@@ -249,13 +546,14 @@ class PathRiverbedTest
         // V of 15 wide: every depth beside the middle ends on a half
         onScreen(() -> dimension.setAttribute(HANDLES,
                 new ArrayList<>(List.of(40f, 60f, 70f, 7.5f, 140f, 60f, 70f, 7.5f)), false));
+        setBeds(STRAIGHT, STRAIGHT);
         onScreen(() -> {
             tool.openPathSettings("Apply as river", PathTool.SettingsKind.RIVER);
             tool.applyButton().doClick();
             tool.closePathSettings();
         });
         for (int distance = 0; distance <= 7; distance++)
-            assertEquals(70 - Riverbed.DEFAULT.blocksAt(7.5f, distance), dimension.getIntHeightAt(90, 60 + distance),
+            assertEquals(70 - STRAIGHT.blocksAt(7.5f, distance), dimension.getIntHeightAt(90, 60 + distance),
                     "distance " + distance);
     }
 
@@ -320,8 +618,8 @@ class PathRiverbedTest
         onScreen(() -> {
             var data = new ArrayList<Float>();
             for (var bed : beds)
-                data.addAll(bed.toFloats());
-            dimension.setAttribute(RIVERBEDS, data, false);
+                data.addAll(Riverbed.toFloats(bed));
+            dimension.setAttribute(RIVERBEDS, data, true);
         });
         paint();
     }

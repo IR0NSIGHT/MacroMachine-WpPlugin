@@ -3178,8 +3178,6 @@ class PathToolSelectionTest
                     click(view, 10, 10);
                     assertEquals(PathTool.EditMode.TRANSFORM, tool.editMode());
                     click(view, 10, 10);
-                    assertEquals(PathTool.EditMode.RIVERBED, tool.editMode());
-                    click(view, 10, 10);
                     assertEquals(PathTool.EditMode.RADIUS, tool.editMode());
                     click(view, 10, 10);
                     assertEquals(PathTool.EditMode.CURVE, tool.editMode());
@@ -3264,7 +3262,7 @@ class PathToolSelectionTest
                     assertFalse(overlay.contains(2, 60));
 
                     var menu = tool.editorMenu();
-                    assertEquals(PathTool.EditMode.values().length, menu.getComponentCount());
+                    assertEquals(tool.editModes().size(), menu.getComponentCount());
                     var height = findComponent(menu, javax.swing.JRadioButtonMenuItem.class,
                             "PathTool.EditorMode.HEIGHT");
                     assertFalse(height.isSelected());

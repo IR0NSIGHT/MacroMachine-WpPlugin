@@ -112,19 +112,22 @@ public class PathToolBackend
     }
 
     /**
-     * Every point of the curve gets the riverbed of the nodes around it, mixed by
-     * the distance along the curve. Mutates the curve's points; their radius must
-     * be final.
+     * Every point of the curve gets the riverbed of the nearest nodes around it
+     * that have one, mixed by the distance along the curve; the default if none
+     * has. Mutates the curve's points; their radius must be final.
      */
     private static void riverbedsBetweenNodes(List<Point4f> curve, List<Point4f> handles) {
         float[] along = distancesAlong(curve);
-        int from = -1;
+        int from = -1, next = 0;
         Riverbed before = Riverbed.DEFAULT;
         for (Point4f handle : handles) {
-            int to = indexOnCurve(curve, handle, from + 1);
+            int to = indexOnCurve(curve, handle, next);
             if (to < 0)
                 continue;
+            next = to + 1;
             var bed = PathNode.riverbedOf(handle);
+            if (bed == null)
+                continue;
             if (from < 0)
                 before = bed;
             float start = along[Math.max(from, 0)], length = along[to] - start;

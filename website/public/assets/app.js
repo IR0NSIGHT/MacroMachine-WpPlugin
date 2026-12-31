@@ -95,6 +95,13 @@ if (hero) {
   updateSlide(0);
   hero.querySelector('[data-hero-controls]').hidden = false;
 }
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const clips = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+    if (isIntersecting) target.play().catch(() => {}); // the browser may refuse: the controls still start it
+    else target.pause();
+  }), { threshold: 0.4 });
+  document.querySelectorAll('.screenshot video').forEach((video) => clips.observe(video));
+}
 const dialog = document.querySelector('.image-dialog');
 document.querySelectorAll('[data-image]').forEach((button) => button.addEventListener('click', () => {
   const image = dialog.querySelector('.dialog-image');

@@ -6,8 +6,9 @@ import javax.vecmath.Tuple4f;
 
 /**
  * A node of the path or a point of its curve: position (x, y), height (z) and
- * radius (w) of the plain point, and the riverbed there. A plain point counts
- * as one with the default riverbed.
+ * radius (w) of the plain point, and the riverbed there. A node without one
+ * ({@code null}, like every plain point) gets it from the nodes around it; the
+ * curve's points always have one.
  */
 final class PathNode extends Point4f
 {
@@ -15,7 +16,7 @@ final class PathNode extends Point4f
 
     PathNode(float x, float y, float height, float radius, Riverbed riverbed) {
         super(x, y, height, radius);
-        this.riverbed = Objects.requireNonNull(riverbed);
+        this.riverbed = riverbed;
     }
 
     /** A copy that keeps the riverbed (the plain point's constructor drops it). */
@@ -24,13 +25,13 @@ final class PathNode extends Point4f
     }
 
     static Riverbed riverbedOf(Tuple4f point) {
-        return point instanceof PathNode node ? node.riverbed : Riverbed.DEFAULT;
+        return point instanceof PathNode node ? node.riverbed : null;
     }
 
     // vecmath has both: which one is called depends on the static type
     @Override
     public boolean equals(Tuple4f other) {
-        return super.equals(other) && riverbed.equals(riverbedOf(other));
+        return super.equals(other) && Objects.equals(riverbed, riverbedOf(other));
     }
 
     @Override

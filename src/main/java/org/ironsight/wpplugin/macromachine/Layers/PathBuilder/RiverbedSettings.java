@@ -6,6 +6,8 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import javax.swing.Box;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -17,7 +19,8 @@ import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 
 /**
  * The Path Tool's Riverbed view: the bed's form in the {@link RiverbedEditor},
- * and its depth in blocks or by how many times the river is wider than deep.
+ * and its depth in blocks or by how many times the river is wider than deep; or
+ * neither, for a node that gets both from its neighbors.
  */
 public class RiverbedSettings extends JPanel
 {
@@ -28,6 +31,7 @@ public class RiverbedSettings extends JPanel
     private final JSpinner depthSpinner = new JSpinner(depth);
     private final JComboBox<String> unit = new JComboBox<>(
             new String[]{tr("pathTool.riverbed.unit.blocks"), tr("pathTool.riverbed.unit.ratio")});
+    private final JCheckBox fromNeighbors = new JCheckBox(tr("pathTool.riverbed.automatic"));
     private Runnable onEdit = () -> {
     };
     /** True while a riverbed is put into the controls: that is no edit. */
@@ -41,7 +45,13 @@ public class RiverbedSettings extends JPanel
         unit.setName("PathTool.RiverDepthUnit");
         for (var component : new JComponent[]{label, depthSpinner, unit})
             component.setToolTipText(tr("pathTool.riverbed.depth.tooltip"));
-        var row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        // on the right: WorldPainter draws its own overlay over the map's bottom left
+        var row = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        fromNeighbors.setName("PathTool.RiverbedFromNeighbors");
+        fromNeighbors.setToolTipText(tr("pathTool.riverbed.automatic.tooltip"));
+        fromNeighbors.setFocusable(false);
+        row.add(fromNeighbors);
+        row.add(Box.createHorizontalStrut(DialogStyle.GAP));
         row.add(label);
         row.add(depthSpinner);
         row.add(unit);
@@ -55,6 +65,10 @@ public class RiverbedSettings extends JPanel
             editor.addPropertyChangeListener(property, event -> edited());
         depth.addChangeListener(event -> depthEdited());
         unit.addActionListener(event -> unitChosen());
+        fromNeighbors.addActionListener(event -> {
+            enableControls();
+            onEdit.run();
+        });
         showDepth();
     }
 
@@ -70,16 +84,32 @@ public class RiverbedSettings extends JPanel
         onEdit = listener;
     }
 
-    /** Shows a node's bed. {@code editable}: else only its blocks. */
-    void show(Riverbed riverbed, float radius, int waterLevel, boolean editable) {
+    /** Whether the node has no form and depth of its own. */
+    boolean fromNeighbors() {
+        return fromNeighbors.isSelected();
+    }
+
+    private void enableControls() {
+        boolean own = editor.isEnabled() && !fromNeighbors();
+        editor.setInherited(fromNeighbors());
+        depthSpinner.setEnabled(own);
+        unit.setEnabled(own);
+    }
+
+    /**
+     * Shows a node's bed, {@code inherited} from its neighbors or its own.
+     * {@code editable}: else only its blocks.
+     */
+    void show(Riverbed riverbed, boolean inherited, float radius, int waterLevel, boolean editable) {
         showing = true;
         try {
             editor.setRadius(radius);
             editor.setWaterLevel(waterLevel);
             editor.setRiverbed(riverbed);
             editor.setEnabled(editable);
-            depthSpinner.setEnabled(editable);
-            unit.setEnabled(editable);
+            fromNeighbors.setEnabled(editable);
+            fromNeighbors.setSelected(inherited);
+            enableControls();
             showDepth();
         } finally {
             showing = false;

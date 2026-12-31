@@ -73,6 +73,8 @@ public class PathProfileDemo
                             MouseEvent.BUTTON1));
                 }
                 boolean riverbed = args.length > 0 && args[0].equals("riverbed");
+                if (riverbed)
+                    tool.setPathKind(PathTool.PathKind.RIVER);
                 tool.setEditMode(riverbed ? PathTool.EditMode.RIVERBED : PathTool.EditMode.HEIGHT);
 
                 var frame = new JFrame("Path Tool - height profile (isolated)");

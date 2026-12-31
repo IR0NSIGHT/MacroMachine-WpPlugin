@@ -369,10 +369,11 @@ class Demo {
                     : demo + "-" + section.title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
             Path clip = work.resolve(name + ".webp");
             fresh.add(clip);
+            fresh.add(webm(clip));
             var task = new FutureTask<Void>(() -> {
                 render(work.resolve("film.mkv"), log, section, from, to, clip);
-                System.out.printf(Locale.ROOT, "%s: %.0f s, %.1f MB%n", clip.getFileName(), (to - from) / 1000,
-                        Files.size(clip) / 1048576.0);
+                System.out.printf(Locale.ROOT, "%s: %.0f s, %.1f MB, as WebM %.1f MB%n", clip.getFileName(),
+                        (to - from) / 1000, Files.size(clip) / 1048576.0, Files.size(webm(clip)) / 1048576.0);
                 return null;
             });
             rendering.add(task);
@@ -386,6 +387,11 @@ class Demo {
             Files.copy(clip, clips.resolve(clip.getFileName()), StandardCopyOption.REPLACE_EXISTING);
     }
 
+    /** The same clip as a video, for the website. */
+    static Path webm(Path clip) {
+        return clip.resolveSibling(clip.getFileName().toString().replaceFirst("\\.webp$", ".webm"));
+    }
+
     static void render(Path film, Log log, Section section, double from, double to, Path clip) throws Exception {
         String size = log.width + "x" + log.height;
         // a time without the waits is never later in the film than it says, so nothing is missed
@@ -397,7 +403,9 @@ class Demo {
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
         Process writer = new ProcessBuilder("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo",
                 "-pix_fmt", "bgr0", "-s", size, "-r", "" + FILM_FPS, "-i", "-", "-vf", "fps=" + CLIP_FPS, "-c:v",
-                "libwebp_anim", "-quality", "80", "-compression_level", "4", "-loop", "0", clip.toString())
+                "libwebp_anim", "-quality", "80", "-compression_level", "4", "-loop", "0", clip.toString(), "-vf",
+                "fps=" + CLIP_FPS + ",format=yuv420p", "-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0", "-row-mt", "1",
+                "-cpu-used", "3", webm(clip).toString())
                 .redirectError(ProcessBuilder.Redirect.INHERIT).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         var picture = new BufferedImage(log.width, log.height, BufferedImage.TYPE_INT_RGB);
         int[] pixels = ((DataBufferInt) picture.getRaster().getDataBuffer()).getData();
@@ -495,16 +503,16 @@ class Demo {
         }
         arrow(g, mouse);
 
-        int bottom = log.height - 14; // over the status bar: messages of the tools are above it
+        int left = 14, bottom = log.height - 14; // over the status bar: messages and controls of the tools stay visible
         String text = "";
         for (Caption caption : section.captions)
             if (log.steps.ceilingEntry(caption.from) != null && log.steps.ceilingEntry(caption.from).getValue() <= at
                     || caption == section.captions.getFirst())
                 text = caption.text;
         if (!text.isEmpty())
-            bottom -= box(g, text, new Font("Segoe UI", Font.BOLD, 34), Color.WHITE, log.width / 2.0, bottom, 26) + 12;
+            bottom -= box(g, text, new Font("Segoe UI", Font.BOLD, 34), Color.WHITE, left, bottom, 26) + 12;
         if (!keys.isEmpty() && (at - shown < KEY_MS || !down.isEmpty()))
-            box(g, String.join(" + ", keys), new Font("Segoe UI", Font.BOLD, 26), ACCENT, log.width / 2.0, bottom, 18);
+            box(g, String.join(" + ", keys), new Font("Segoe UI", Font.BOLD, 26), ACCENT, left, bottom, 18);
     }
 
     static Ellipse2D circle(double[] centre, double radius) {
@@ -512,19 +520,18 @@ class Demo {
     }
 
     /** Its height. */
-    static int box(Graphics2D g, String text, Font font, Color colour, double centre, int bottom, int padding) {
+    static int box(Graphics2D g, String text, Font font, Color colour, int left, int bottom, int padding) {
         g.setFont(font);
         FontMetrics metrics = g.getFontMetrics();
         int width = metrics.stringWidth(text) + 2 * padding, height = metrics.getHeight() + padding;
-        var box = new RoundRectangle2D.Double(centre - width / 2.0, bottom - height, width, height, 18, 18);
+        var box = new RoundRectangle2D.Double(left, bottom - height, width, height, 18, 18);
         g.setColor(SURFACE);
         g.fill(box);
         g.setColor(EDGE);
         g.setStroke(new BasicStroke(1.5f));
         g.draw(box);
         g.setColor(colour);
-        g.drawString(text, (float) (centre - metrics.stringWidth(text) / 2.0),
-                bottom - height + padding / 2f + metrics.getAscent());
+        g.drawString(text, left + padding, bottom - height + padding / 2f + metrics.getAscent());
         return height;
     }
 

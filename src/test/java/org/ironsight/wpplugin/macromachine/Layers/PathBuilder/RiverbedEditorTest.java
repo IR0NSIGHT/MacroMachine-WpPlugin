@@ -24,16 +24,43 @@ class RiverbedEditorTest
     private final RiverbedSettings settings = new RiverbedSettings();
     private final RiverbedEditor editor = settings.editor();
 
+    /** Straight down to the middle, half as deep as wide. */
+    static final Riverbed STRAIGHT = new Riverbed(
+            new RiverbedShape(new Handle(1 / 3f, 1 / 3f), new Handle(2 / 3f, 2 / 3f)), new RiverDepth(0.5f, false));
+
     RiverbedEditorTest() {
         editor.setSize(560, 300);
+        editor.setRiverbed(STRAIGHT);
+    }
+
+    @Test
+    void theDefaultIsAnSCurveThreeTimesAsWideAsDeep() {
+        assertEquals(4, Riverbed.DEFAULT.depth().blocks(12), 1e-5f);
+        var shape = Riverbed.DEFAULT.shape();
+        assertEquals(0.5, shape.depthAt(0.5), 1e-6);
+        // level at both ends, and the same upside down
+        assertTrue(shape.depthAt(0.05) < 0.01);
+        for (double position = 0; position <= 0.5; position += 0.05)
+            assertEquals(1 - shape.depthAt(1 - position), shape.depthAt(position), 1e-6);
+    }
+
+    @Test
+    void anInheritedBedHasOnlyItsWidthToEdit() {
+        editor.setInherited(true);
+        for (var grip : Grip.values()) {
+            drag(grip, 40, 40);
+            assertEquals(STRAIGHT, editor.riverbed(), grip.toString());
+            assertEquals(grip == Grip.BANK, editor.riverWidth() != 16, grip.toString());
+            editor.setRadius(8);
+        }
     }
 
     /** One block deeper for every block towards the middle, never dry. */
     @ParameterizedTest
     @ValueSource(floats = {1, 3, 7, 8, 11, 13, 4.5f, 29, 100})
-    void theDefaultFallsStraightToTheMiddle(float radius) {
+    void aStraightBedFallsABlockForABlock(float radius) {
         for (float distance = 0.5f; distance <= radius; distance++)
-            assertEquals(Math.max(1, Math.round(radius - distance)), Riverbed.DEFAULT.blocksAt(radius, distance),
+            assertEquals(Math.max(1, Math.round(radius - distance)), STRAIGHT.blocksAt(radius, distance),
                     "distance " + distance);
     }
 
@@ -209,6 +236,33 @@ class RiverbedEditorTest
         ((JToggleButton) find(settings, "PathTool.RiverbedFractions")).doClick();
         assertEquals(61.5, editor.bedAt(8));
         assertEquals(61.5, editor.bedAt(7.5f), 1 / 8d);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Grip.class)
+    void aPressedGripShowsTheWaysItCanMove(Grip grip) {
+        Point at = editor.pointOf(grip);
+        int reach = RiverbedEditor.ARROW_REACH;
+        var ways = new Point[]{new Point(-reach, 0), new Point(reach, 0), new Point(0, -reach), new Point(0, reach)};
+        for (var way : ways)
+            assertEquals(false, isWhite(at.x + way.x, at.y + way.y), "not pressed: " + way);
+        press(at);
+        for (var way : ways)
+            assertEquals(way.x != 0 ? grip != Grip.MIDDLE : grip != Grip.BANK, isWhite(at.x + way.x, at.y + way.y),
+                    way.toString());
+        send(MouseEvent.MOUSE_RELEASED, at, 0);
+        for (var way : ways)
+            assertEquals(false, isWhite(at.x + way.x, at.y + way.y), "released: " + way);
+    }
+
+    /** Nearly: the arrows are smoothed. */
+    private boolean isWhite(int x, int y) {
+        var image = new BufferedImage(560, 300, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        editor.paint(g);
+        g.dispose();
+        var color = new java.awt.Color(image.getRGB(x, y));
+        return Math.min(color.getRed(), Math.min(color.getGreen(), color.getBlue())) > 170;
     }
 
     private int curvePixels() {

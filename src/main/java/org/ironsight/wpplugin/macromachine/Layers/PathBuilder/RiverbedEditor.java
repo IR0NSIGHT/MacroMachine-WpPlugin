@@ -15,8 +15,13 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
+import java.util.List;
+import java.util.function.IntConsumer;
+import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JToggleButton;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import org.ironsight.wpplugin.macromachine.Gui.OverlayStyle;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.RiverbedShape.Handle;
@@ -27,7 +32,8 @@ import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.RiverbedShape.Hand
  * Bézier handles, the right half mirrors it. Dragging the middle up or down
  * changes the river's depth, the bank sideways its width, the handles the bed's
  * form. Fires the properties {@link #RIVERBED}, {@link #RIVER_WIDTH} and
- * {@link #DRAGGING}. Disabled, it shows only the blocks.
+ * {@link #DRAGGING}. Disabled, it shows only the blocks; an inherited bed has
+ * only its width to edit.
  */
 public class RiverbedEditor extends JComponent
 {
@@ -67,7 +73,13 @@ public class RiverbedEditor extends JComponent
     private final JToggleButton fractions = new JToggleButton(tr("pathTool.riverbed.blocks"));
     /** Snow has eight layers a block, also in WorldPainter's smooth snow. */
     static final int SNOW_LAYERS = 8;
+    /** To the nodes before and after the one shown; hidden without a path. */
+    private final JButton previous = new JButton("<"), next = new JButton(">");
+    private final JLabel nodeNumber = OverlayStyle.label(new JLabel("", SwingConstants.CENTER), true);
+    private IntConsumer onStep = step -> {
+    };
     private Riverbed riverbed = Riverbed.DEFAULT;
+    private boolean inherited;
     private float radius = 8;
     private int waterLevel = 62;
     private Grip hovered, dragged;
@@ -107,6 +119,33 @@ public class RiverbedEditor extends JComponent
             repaint();
         });
         add(fractions);
+        previous.setName("PathTool.RiverbedPreviousNode");
+        previous.addActionListener(event -> onStep.accept(-1));
+        next.setName("PathTool.RiverbedNextNode");
+        next.addActionListener(event -> onStep.accept(1));
+        for (var button : new JButton[]{previous, next}) {
+            button.setFocusable(false);
+            OverlayStyle.smallButton(button);
+        }
+        for (var component : new JComponent[]{previous, nodeNumber, next}) {
+            component.setVisible(false);
+            add(component);
+        }
+    }
+
+    /** Called with -1 or 1 to show the node before or after this one. */
+    void onStep(IntConsumer listener) {
+        onStep = listener;
+    }
+
+    /** Which node of how many the bed belongs to, and where one can go from it. */
+    void showNode(int number, int count, boolean hasPrevious, boolean hasNext) {
+        nodeNumber.setText(number + " / " + count);
+        previous.setEnabled(hasPrevious);
+        next.setEnabled(hasNext);
+        for (var component : new JComponent[]{previous, nodeNumber, next})
+            component.setVisible(true);
+        doLayout();
     }
 
     @Override
@@ -115,6 +154,10 @@ public class RiverbedEditor extends JComponent
         overlay.setBounds(getWidth() - size.width - 6, 4, size.width, size.height);
         int width = fractions.getPreferredSize().width;
         fractions.setBounds(overlay.getX() - width - 6, 4, width, size.height);
+        int button = next.getPreferredSize().width, number = nodeNumber.getPreferredSize().width + 12;
+        next.setBounds(fractions.getX() - 12 - button, 4, button, size.height);
+        nodeNumber.setBounds(next.getX() - number, 4, number, size.height);
+        previous.setBounds(nodeNumber.getX() - button, 4, button, size.height);
     }
 
     public Riverbed riverbed() {
@@ -125,6 +168,13 @@ public class RiverbedEditor extends JComponent
         var before = this.riverbed;
         this.riverbed = riverbed;
         firePropertyChange(RIVERBED, before, riverbed);
+        repaint();
+    }
+
+    /** Form and depth come from other nodes: not to edit here. */
+    void setInherited(boolean inherited) {
+        this.inherited = inherited;
+        hovered = null;
         repaint();
     }
 
@@ -143,6 +193,10 @@ public class RiverbedEditor extends JComponent
     /** Only the blocks are left without them. */
     private boolean showsGrips() {
         return isEnabled() && overlay.isSelected();
+    }
+
+    private List<Grip> grips() {
+        return inherited ? List.of(Grip.BANK) : List.of(Grip.values());
     }
 
     float riverWidth() {
@@ -201,7 +255,7 @@ public class RiverbedEditor extends JComponent
             return null;
         Grip nearest = null;
         double best = PathTool.NODE_HIT_RADIUS * PathTool.NODE_HIT_RADIUS;
-        for (var grip : Grip.values()) {
+        for (var grip : grips()) {
             double distance = pointOf(grip).distanceSq(point);
             if (distance <= best) {
                 best = distance;
@@ -224,7 +278,7 @@ public class RiverbedEditor extends JComponent
             // whole blocks, and never out of sight
             setRadius(Math.round(-dragView.offsetAt(Math.max(NODE_MARGIN, mouse.x + grabX))));
             // the river stays as deep: its relation to the width has to follow
-            if (!dragStart.depth().absoluteDepth())
+            if (!inherited && !dragStart.depth().absoluteDepth())
                 setRiverbed(new Riverbed(dragStart.shape(), new RiverDepth(dragStartBlocks / riverWidth(), false)));
             return;
         }
@@ -299,7 +353,10 @@ public class RiverbedEditor extends JComponent
             var strip = new Rectangle(0, 0, getWidth(), getHeight());
             g.setFont(OverlayStyle.font(Font.BOLD, 13f));
             g.setColor(OverlayStyle.TEXT_MUTED);
-            g.drawString(tr("pathTool.riverbed.strip"), 10, 15);
+            var title = (Graphics2D) g.create(); // up to the buttons in a narrow view
+            title.clipRect(0, 0, (previous.isVisible() ? previous : fractions).getX() - 6, getHeight());
+            title.drawString(tr("pathTool.riverbed.strip"), 10, 15);
+            title.dispose();
             g.clipRect(2, 18, getWidth() - 4, getHeight() - 18);
             g.setFont(OverlayStyle.font(Font.PLAIN, 11f));
             paintSection(g, strip, view());
@@ -368,15 +425,43 @@ public class RiverbedEditor extends JComponent
                         Math.min(axis.bottom(), axis.yAt(waterLevel + 1 - RiverDepth.MAX_BLOCKS))));
     }
 
+    /** From a pressed grip's centre to the tips of its arrows. */
+    static final int ARROW_REACH = 19;
+
+    /** Little arrows around the pressed grip: the ways it can move. */
+    private void paintMoveArrows(Graphics2D g) {
+        var at = pointOf(dragged);
+        var arrows = new Path2D.Double();
+        for (int way : new int[]{-1, 1}) {
+            int tip = way * ARROW_REACH, back = way * (ARROW_REACH - 4);
+            if (dragged != Grip.MIDDLE) {
+                arrows.moveTo(at.x + back, at.y - 4);
+                arrows.lineTo(at.x + tip, at.y);
+                arrows.lineTo(at.x + back, at.y + 4);
+            }
+            if (dragged != Grip.BANK) {
+                arrows.moveTo(at.x - 4, at.y + back);
+                arrows.lineTo(at.x, at.y + tip);
+                arrows.lineTo(at.x + 4, at.y + back);
+            }
+        }
+        PathTool.strokeHandle(g, arrows, 2f);
+    }
+
     private void paintGrips(Graphics2D g) {
-        PathTool.strokeHandle(g, new Line2D.Double(pointOf(Grip.BANK), pointOf(Grip.BANK_HANDLE)), 1.5f);
-        PathTool.strokeHandle(g, new Line2D.Double(pointOf(Grip.MIDDLE), pointOf(Grip.MIDDLE_HANDLE)), 1.5f);
+        if (!inherited) {
+            PathTool.strokeHandle(g, new Line2D.Double(pointOf(Grip.BANK), pointOf(Grip.BANK_HANDLE)), 1.5f);
+            PathTool.strokeHandle(g, new Line2D.Double(pointOf(Grip.MIDDLE), pointOf(Grip.MIDDLE_HANDLE)), 1.5f);
+        }
         var active = dragged != null ? dragged : hovered;
-        for (var end : new Grip[]{Grip.BANK, Grip.MIDDLE})
-            PathTool.paintNode(g, pointOf(end), dragged == end, dragged == null && hovered == end,
-                    PathTool.STRIP_INACTIVE);
-        for (var handle : new Grip[]{Grip.BANK_HANDLE, Grip.MIDDLE_HANDLE})
-            PathTool.paintRoundHandle(g, pointOf(handle), active == handle);
+        for (var grip : grips())
+            if (grip == Grip.BANK || grip == Grip.MIDDLE)
+                PathTool.paintNode(g, pointOf(grip), dragged == grip, dragged == null && hovered == grip,
+                        PathTool.STRIP_INACTIVE);
+            else
+                PathTool.paintRoundHandle(g, pointOf(grip), active == grip);
+        if (dragged != null)
+            paintMoveArrows(g);
         if (active == Grip.BANK || active == Grip.MIDDLE) {
             float blocks = active == Grip.BANK ? riverWidth() : depthBlocks();
             var point = pointOf(active);

@@ -126,6 +126,8 @@ final class PathOperations
             float z = 0, w = 0;
             boolean selected = false, isNew = true;
             for (int k = i; k <= end; k++) {
+                if (node.riverbed == null)
+                    node.riverbed = PathNode.riverbedOf(path.get(k));
                 z += path.get(k).z;
                 w += path.get(k).w;
                 selected |= result.selection().contains(k);
@@ -186,9 +188,8 @@ final class PathOperations
                 double[] position = pointAtFraction(polyline, t);
                 inserted.add(path.size());
                 newSelection.add(path.size());
-                float radius = lerp(from.w, to.w, t);
-                path.add(new PathNode(Math.round(position[0]), Math.round(position[1]), lerp(from.z, to.z, t), radius,
-                        Riverbed.between(PathNode.riverbedOf(from), PathNode.riverbedOf(to), t, 2 * radius)));
+                path.add(new PathNode(Math.round(position[0]), Math.round(position[1]), lerp(from.z, to.z, t),
+                        lerp(from.w, to.w, t), null)); // its riverbed from the nodes around it
             }
         }
         return new Result(path, newSelection, inserted);

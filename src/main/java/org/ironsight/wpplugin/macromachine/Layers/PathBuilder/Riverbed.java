@@ -1,10 +1,12 @@
 package org.ironsight.wpplugin.macromachine.Layers.PathBuilder;
 
+import java.util.Collections;
 import java.util.List;
 import org.ironsight.wpplugin.macromachine.Layers.PathBuilder.RiverbedShape.Handle;
 
 /** A river's bed: its form, and how deep that form is carved. */
 public record Riverbed(RiverbedShape shape, RiverDepth depth) {
+    /** The bed of a river none of whose nodes has one. */
     public static final Riverbed DEFAULT = new Riverbed(RiverbedShape.DEFAULT, RiverDepth.DEFAULT);
     /** Numbers {@link #toFloats} saves per riverbed. */
     static final int FLOATS = 6;
@@ -68,14 +70,21 @@ public record Riverbed(RiverbedShape shape, RiverDepth depth) {
         return a + (b - a) * t;
     }
 
-    List<Float> toFloats() {
+    /** To save a node's; {@code null}, a node without one, has depth 0. */
+    static List<Float> toFloats(Riverbed riverbed) {
+        if (riverbed == null)
+            return Collections.nCopies(FLOATS, 0f);
+        var shape = riverbed.shape;
+        var depth = riverbed.depth;
         return List.of(shape.bankHandle().position(), shape.bankHandle().depth(), shape.middleHandle().position(),
                 shape.middleHandle().depth(), depth.depth(), depth.absoluteDepth() ? 1f : 0f);
     }
 
     static Riverbed fromFloats(List<Float> data) {
-        return new Riverbed(
-                new RiverbedShape(new Handle(data.get(0), data.get(1)), new Handle(data.get(2), data.get(3))),
-                new RiverDepth(data.get(4), data.get(5) != 0));
+        return data.get(4) == 0
+                ? null
+                : new Riverbed(
+                        new RiverbedShape(new Handle(data.get(0), data.get(1)), new Handle(data.get(2), data.get(3))),
+                        new RiverDepth(data.get(4), data.get(5) != 0));
     }
 }
