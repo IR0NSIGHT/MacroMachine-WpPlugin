@@ -21,7 +21,7 @@ import org.pepsoft.worldpainter.Dimension;
  * with hills, a valley and a lake, a river path through it, shown in the height
  * editor so the unravelled height profile (terrain, water, path) is visible.
  * Run its main; pass a PNG path as the first argument to also save a
- * screenshot.
+ * screenshot, or "riverbed" to start in the riverbed editor.
  */
 public class PathProfileDemo
 {
@@ -72,7 +72,10 @@ public class PathProfileDemo
                     view.dispatchEvent(new MouseEvent(view, MouseEvent.MOUSE_RELEASED, 0, modifiers, x, y, 1, false,
                             MouseEvent.BUTTON1));
                 }
-                tool.setEditMode(PathTool.EditMode.HEIGHT);
+                boolean riverbed = args.length > 0 && args[0].equals("riverbed");
+                if (riverbed)
+                    tool.setPathKind(PathTool.PathKind.RIVER);
+                tool.setEditMode(riverbed ? PathTool.EditMode.RIVERBED : PathTool.EditMode.HEIGHT);
 
                 var frame = new JFrame("Path Tool - height profile (isolated)");
                 frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
@@ -83,6 +86,9 @@ public class PathProfileDemo
                 frame.pack();
                 frame.setLocationRelativeTo(null);
                 frame.setVisible(true);
+                view.moveTo(new java.awt.Point(325, 320)); // the path above the strip
+                if (riverbed)
+                    return;
 
                 if (args.length > 0 && args[0].equals("bench")) {
                     // repaint cost of the overlay (map overlay + strip) in the height view

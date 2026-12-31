@@ -45,6 +45,8 @@ function layout({ title, description, active = 'home', body, features, image = '
 }
 
 function picture(media, { eager = false, className = '', caption = true } = {}) {
+  // app.js plays a clip while it is in view; its own controls pause and enlarge it
+  if (media.src.endsWith('.webm')) return `<figure class="screenshot ${className}"><video src="${imageUrl(media.src)}" aria-label="${escape(media.alt)}" controls muted loop playsinline preload="metadata"></video>${caption ? `<figcaption>${escape(media.caption)}</figcaption>` : ''}</figure>`;
   return `<figure class="screenshot ${className}"><button class="image-expand" type="button" data-image="${imageUrl(media.src)}" data-caption="${escape(media.caption)}" aria-label="Enlarge: ${escape(media.alt)}"><img src="${imageUrl(media.src)}" alt="${escape(media.alt)}" loading="${eager ? 'eager' : 'lazy'}" decoding="async"><span class="expand-mark" aria-hidden="true">↗</span></button>${caption ? `<figcaption>${escape(media.caption)}</figcaption>` : ''}</figure>`;
 }
 

@@ -1,0 +1,26 @@
+# Make a river
+52 Choose the Path Tool
+81 Drag a box to select the nodes
+222 Node menu: Randomize position
+321 Drag the circle: how far they may move
+405 Apply
+457 Path menu: Make path a river
+# Shape the riverbed
+536 Middle button: move the map
+643 Click empty map: deselect
+675 Click a node: its riverbed opens below
+744 Drag the handles to shape the bed
+870 Drag the middle for the depth
+920 The bed changes while you drag
+969 Automatic: the node follows its neighbors
+1073 Shape another node
+1312 And one more: nodes with an A follow
+# Dig the river
+1557 Path menu: Apply as river
+1628 Switch off Set water
+1690 Apply
+1744 Close the dialog
+1854 Hide the overlays
+1874 Ctrl + mouse wheel: zoom
+1957 The Sponge takes the water away
+2175 The dry riverbed

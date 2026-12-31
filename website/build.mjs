@@ -23,7 +23,7 @@ export async function listImages(directory = imageRoot, prefix = '') {
   const result = await Promise.all(entries.map(async (entry) => {
     const relative = prefix + entry.name;
     if (entry.isDirectory()) return listImages(join(directory, entry.name), relative + '/');
-    return /\.(png|jpe?g|svg|gif|webp|avif)$/i.test(entry.name) ? [relative] : [];
+    return /\.(png|jpe?g|svg|gif|webp|avif|webm)$/i.test(entry.name) ? [relative] : [];
   }));
   return result.flat().sort();
 }

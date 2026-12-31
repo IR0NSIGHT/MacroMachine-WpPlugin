@@ -558,7 +558,7 @@ public final class OverlayStyle
     }
 
     /** Small plain button, e.g. the strip's "Reset zoom". */
-    public static JButton smallButton(JButton button) {
+    public static <B extends AbstractButton> B smallButton(B button) {
         button(button);
         button.setFont(font(Font.PLAIN, 12.5f));
         button.setBorder(new EmptyBorder(2, 8, 2, 8));

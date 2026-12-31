@@ -122,10 +122,12 @@ final class PathOperations
             int end = i;
             if (run < runs.size() && runs.get(run)[0] == i)
                 end = runs.get(run++)[runs.get(run - 1).length - 1];
-            var node = new Point4f(path.get(i));
+            var node = PathNode.copyOf(path.get(i));
             float z = 0, w = 0;
             boolean selected = false, isNew = true;
             for (int k = i; k <= end; k++) {
+                if (node.riverbed == null)
+                    node.riverbed = PathNode.riverbedOf(path.get(k));
                 z += path.get(k).z;
                 w += path.get(k).w;
                 selected |= result.selection().contains(k);
@@ -170,7 +172,7 @@ final class PathOperations
         for (int i = 0; i < nodes.size(); i++) {
             if (selection.contains(i))
                 newSelection.add(path.size());
-            path.add(new Point4f(nodes.get(i)));
+            path.add(PathNode.copyOf(nodes.get(i)));
             if (!segments.contains(i) || cuts <= 0)
                 continue;
             Point4f from = nodes.get(i), to = nodes.get(i + 1);
@@ -186,8 +188,8 @@ final class PathOperations
                 double[] position = pointAtFraction(polyline, t);
                 inserted.add(path.size());
                 newSelection.add(path.size());
-                path.add(new Point4f(Math.round(position[0]), Math.round(position[1]), lerp(from.z, to.z, t),
-                        lerp(from.w, to.w, t)));
+                path.add(new PathNode(Math.round(position[0]), Math.round(position[1]), lerp(from.z, to.z, t),
+                        lerp(from.w, to.w, t), null)); // its riverbed from the nodes around it
             }
         }
         return new Result(path, newSelection, inserted);
@@ -231,7 +233,7 @@ final class PathOperations
         var random = new Random(seed);
         var path = new ArrayList<Point4f>(nodes.size());
         for (int i = 0; i < nodes.size(); i++) {
-            var node = new Point4f(nodes.get(i));
+            var node = PathNode.copyOf(nodes.get(i));
             if (selection.contains(i)) {
                 double range = Math.max(0, radius);
                 double angle = random.nextDouble() * 2 * Math.PI;
@@ -253,7 +255,7 @@ final class PathOperations
         double low = Math.max(1, Math.min(min, max)), high = Math.max(low, Math.max(min, max));
         var path = new ArrayList<Point4f>(nodes.size());
         for (int i = 0; i < nodes.size(); i++) {
-            var node = new Point4f(nodes.get(i));
+            var node = PathNode.copyOf(nodes.get(i));
             if (selection.contains(i))
                 node.w = Math.round((low + random.nextDouble() * (high - low)) * 10) / 10f;
             path.add(node);
@@ -271,7 +273,7 @@ final class PathOperations
     static Result onlyDownhill(List<Point4f> nodes, Set<Integer> selection) {
         var path = new ArrayList<Point4f>(nodes.size());
         for (int i = 0; i < nodes.size(); i++) {
-            var node = new Point4f(nodes.get(i));
+            var node = PathNode.copyOf(nodes.get(i));
             if (selection.contains(i) && i > 0)
                 node.z = Math.min(node.z, path.get(i - 1).z);
             path.add(node);
@@ -288,7 +290,7 @@ final class PathOperations
             HeightAt heights) {
         var path = new ArrayList<Point4f>(nodes.size());
         for (int i = 0; i < nodes.size(); i++) {
-            var node = new Point4f(nodes.get(i));
+            var node = PathNode.copyOf(nodes.get(i));
             if (selection.contains(i)) {
                 int[] best = snapPosition(Math.round(node.x), Math.round(node.y), Math.max(0, radius), target, heights);
                 if (best != null) {

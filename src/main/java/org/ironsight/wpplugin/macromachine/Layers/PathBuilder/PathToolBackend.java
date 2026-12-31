@@ -43,25 +43,26 @@ public class PathToolBackend
             // put neighbouring nodes on the same block.
             if (!handles.isEmpty() && sameBlock(handles.getLast(), node))
                 continue;
-            handles.add(new Point4f(node));
+            handles.add(PathNode.copyOf(node));
         }
         if (handles.isEmpty())
             return new PathResult(List.of(), new HashMap<>());
         if (handles.size() == 1) {
             var first = handles.getFirst();
-            handles.addFirst(new Point4f(first.x + .1f, first.y, first.z, first.w));
-            handles.addFirst(new Point4f(first.x + .2f, first.y, first.z, first.w));
-            handles.addFirst(new Point4f(first.x + .3f, first.y, first.z, first.w));
+            handles.addFirst(besides(first, .1f));
+            handles.addFirst(besides(first, .2f));
+            handles.addFirst(besides(first, .3f));
         } else if (handles.size() == 2) {
-            var first = handles.getFirst();
-            handles.addFirst(new Point4f(first.x + .1f, first.y, first.z, first.w));
-            var last = handles.getFirst();
-            handles.addFirst(new Point4f(last.x + .1f, last.y, last.z, last.w));
+            handles.addFirst(besides(handles.getFirst(), .1f));
+            handles.addFirst(besides(handles.getFirst(), .1f));
         } else if (handles.size() == 3) {
-            var first = handles.getFirst();
-            handles.addFirst(new Point4f(first.x + .1f, first.y, first.z, first.w));
+            handles.addFirst(besides(handles.getFirst(), .1f));
         }
         return getPathFromHandles(handles, handleStrength);
+    }
+
+    private static Point4f besides(Point4f node, float dx) {
+        return new PathNode(node.x + dx, node.y, node.z, node.w, PathNode.riverbedOf(node));
     }
 
     private static boolean sameBlock(Point4f a, Point4f b) {
@@ -80,19 +81,75 @@ public class PathToolBackend
         type.handleStrengthIndex = 4;
 
         var path = api.handlesToConnectedBezierPath(handlesData, type);
-        var curve = path.stream().map(p -> p.data).map(arr -> new Point4f(arr[0], arr[1], arr[2], arr[3])).toList();
+        var curve = path.stream()
+                .map(p -> p.data)
+                .<Point4f>map(arr -> new PathNode(arr[0], arr[1], arr[2], arr[3], Riverbed.DEFAULT))
+                .toList();
         var handlesToPathIndex = new HashMap<Point4f, Integer>(handles.size());
-        for (int curveIdx = 0, handleIdx = 0; curveIdx < curve.size() && handleIdx < handles.size(); curveIdx++) {
-            var curvePoint = new Point2f(curve.get(curveIdx).x, curve.get(curveIdx).y);
-            var handlePoint = new Point2f(handles.get(handleIdx).x, handles.get(handleIdx).y);
-            if (curvePoint.equals(handlePoint)) {
-                handlesToPathIndex.put(handles.get(handleIdx), curveIdx);
-                handleIdx++;
-            }
+        int next = 0;
+        for (Point4f handle : handles) {
+            int index = indexOnCurve(curve, handle, next);
+            if (index < 0)
+                continue;
+            handlesToPathIndex.put(handle, index);
+            next = index + 1;
         }
 
         monotoneHeightAndRadius(curve, handles, handlesToPathIndex);
+        riverbedsBetweenNodes(curve, handles);
         return new PathResult(curve, handlesToPathIndex);
+    }
+
+    /**
+     * Where the curve passes a handle, from point {@code start} on; -1 for the ones
+     * that only pad a short path and do not lie on the curve.
+     */
+    private static int indexOnCurve(List<Point4f> curve, Point4f handle, int start) {
+        for (int i = start; i < curve.size(); i++)
+            if (curve.get(i).x == handle.x && curve.get(i).y == handle.y)
+                return i;
+        return -1;
+    }
+
+    /**
+     * Every point of the curve gets the riverbed of the nearest nodes around it
+     * that have one, mixed by the distance along the curve; the default if none
+     * has. Mutates the curve's points; their radius must be final.
+     */
+    private static void riverbedsBetweenNodes(List<Point4f> curve, List<Point4f> handles) {
+        float[] along = distancesAlong(curve);
+        int from = -1, next = 0;
+        Riverbed before = Riverbed.DEFAULT;
+        for (Point4f handle : handles) {
+            int to = indexOnCurve(curve, handle, next);
+            if (to < 0)
+                continue;
+            next = to + 1;
+            var bed = PathNode.riverbedOf(handle);
+            if (bed == null)
+                continue;
+            if (from < 0)
+                before = bed;
+            float start = along[Math.max(from, 0)], length = along[to] - start;
+            for (int i = from + 1; i <= to; i++) {
+                var point = (PathNode) curve.get(i);
+                point.riverbed = Riverbed.between(before, bed, length > 0 ? (along[i] - start) / length : 1,
+                        2 * point.w);
+            }
+            from = to;
+            before = bed;
+        }
+        for (int i = from + 1; i < curve.size(); i++)
+            ((PathNode) curve.get(i)).riverbed = before;
+    }
+
+    private static float[] distancesAlong(List<Point4f> curve) {
+        float[] along = new float[curve.size()];
+        for (int i = 1; i < curve.size(); i++) {
+            Point4f a = curve.get(i - 1), b = curve.get(i);
+            along[i] = along[i - 1] + (float) Math.hypot(b.x - a.x, b.y - a.y);
+        }
+        return along;
     }
 
     /**
@@ -105,11 +162,7 @@ public class PathToolBackend
             Map<Point4f, Integer> handlesToPathIndex) {
         if (curve.isEmpty())
             return;
-        float[] along = new float[curve.size()];
-        for (int i = 1; i < curve.size(); i++) {
-            Point4f a = curve.get(i - 1), b = curve.get(i);
-            along[i] = along[i - 1] + (float) Math.hypot(b.x - a.x, b.y - a.y);
-        }
+        float[] along = distancesAlong(curve);
         int count = 0;
         float[] knots = new float[handles.size()], heights = new float[handles.size()],
                 radii = new float[handles.size()];
@@ -410,7 +463,6 @@ public class PathToolBackend
                 var distance = closest == null
                         ? Float.MAX_VALUE
                         : Math.sqrt(xyDistSq(closest, new Point4f(query.x, query.y, 0, 0)));
-                float distanceToBrushEdge = closest == null ? 0 : Math.max(0, closest.w - (float) distance);
 
                 // calculate height based on closest point and filter
                 float originalHeight = heightInputTile.getValueAt(xx, yy);
@@ -429,7 +481,10 @@ public class PathToolBackend
                         outHeight = closest.z;
                         filterStrength = 1;
                     } else {
-                        outHeight = outWaterHeight - distanceToBrushEdge - 1; // FIXME apply a river bed profile here
+                        // from the whole block the water is filled up to, not from the path's
+                        // height: else the shore would fall dry where the river runs downhill
+                        outHeight = Math.round(outWaterHeight)
+                                - (float) PathNode.riverbedOf(closest).depthAt(closest.w, (float) distance);
                         filterStrength = 1;
                     }
                 } else {

@@ -136,6 +136,7 @@ h3 { font-size: 1.25rem; letter-spacing: -.015em; }
 .screenshot { min-width: 0; }
 .image-expand { padding: 0; border: 1px solid var(--border); background: var(--image-bg); width: 100%; display: flex; position: relative; justify-content: center; align-items: center; overflow: hidden; }
 .image-expand img { width: 100%; height: auto; max-height: 550px; object-fit: contain; }
+.screenshot video { display: block; width: 100%; height: auto; aspect-ratio: auto 16 / 9; border: 1px solid var(--border); background: var(--image-bg); }
 .home-preview { min-width: 0; width: 100%; text-align: center; }
 .home-preview [hidden] { display: none; }
 .hero-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 10px; }
