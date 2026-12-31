@@ -96,6 +96,12 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     private static final AttributeKey<ArrayList<Float>> PATHHANDLES_KEY = new AttributeKey<>("PATHTOOL-PATHHANDLES",
             new ArrayList<Float>());
     /**
+     * The nodes' riverbeds, {@link Riverbed#FLOATS} numbers each, in the nodes'
+     * order; empty if all have the default (as in worlds from before).
+     */
+    private static final AttributeKey<ArrayList<Float>> RIVERBEDS_KEY = new AttributeKey<>("PATHTOOL-RIVERBEDS",
+            new ArrayList<Float>());
+    /**
      * The path's curve strength, saved with the world next to its nodes. Outside
      * undo, like the Apply settings: undo never changed it.
      */
@@ -271,7 +277,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     static final Color UNSELECTED_NODE_FILL = org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.MAP_INACTIVE;
     /** The unselected path in the (dark) profile strip. */
     static final Color STRIP_INACTIVE = org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.MAP_INACTIVE_ON_DARK;
-    private static final int NODE_HIT_RADIUS = 18;
+    static final int NODE_HIT_RADIUS = 18;
     private final JToggleButton showLabel = hudButton(tr("pathTool.overlay.label"), "ShowLabel");
     private final JToggleButton showRadius = hudButton(tr("pathTool.overlay.radius"), "ShowRadius");
     private final JToggleButton showLine = hudButton(tr("pathTool.overlay.line"), "ShowLine");
@@ -358,28 +364,41 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     /** The river or road and its transition cut open (Apply as river / road). */
     private final CrossSectionView crossSectionView = new CrossSectionView();
 
-    /** The river's water level: the nodes' mean height (62 without nodes). */
-    int sectionWaterLevel() {
+    /**
+     * The road's height in its cross section: the nodes' mean (62 without nodes).
+     */
+    int sectionRoadHeight() {
         var nodes = getCurrentPath();
         return nodes.isEmpty() ? 62 : (int) Math.round(nodes.stream().mapToDouble(n -> n.z).average().orElse(62));
     }
 
     /**
-     * The river and its transition as the apply builds them, one column a block
-     * from bank to bank: inside the radius the water at the path height over the
-     * carved bed (one block deep at the banks, one deeper for every block towards
-     * the middle) of sand; beside it the terrain blends from the water level up to
-     * the bank ({@link #SECTION_BANK} blocks higher).
+     * The node the river's cross section shows: the middle one of the path (the
+     * first of two); a new one without nodes.
+     */
+    private PathNode sectionNode() {
+        var nodes = getCurrentPath();
+        return nodes.isEmpty()
+                ? new PathNode(0, 0, 62, NEW_NODE_RADIUS, Riverbed.DEFAULT)
+                : (PathNode) nodes.get((nodes.size() - 1) / 2);
+    }
+
+    /**
+     * The river and its transition at its middle node as the apply builds them, one
+     * column a block from bank to bank: inside the node's radius the water at its
+     * height over its carved bed of sand; beside it the terrain blends from the
+     * water level up to the bank ({@link #SECTION_BANK} blocks higher).
      */
     List<CrossSectionView.Column> riverColumns() {
-        float radius = averageRadius();
-        int water = sectionWaterLevel();
+        var node = sectionNode();
+        float radius = node.w;
+        int water = Math.round(node.z);
         int half = (int) Math.ceil(radius * getTransitionMultiplier()) + 2;
         var columns = new ArrayList<CrossSectionView.Column>();
         for (int i = -half; i < half; i++) {
             float distance = Math.abs(i + 0.5f);
             if (distance <= radius) {
-                int bed = terrainMode == TerrainMode.CARVE ? water - Math.round(radius - distance + 1) : water;
+                int bed = terrainMode == TerrainMode.CARVE ? water - node.riverbed.blocksAt(radius, distance) : water;
                 columns.add(new CrossSectionView.Column(bed, water, CROSS_SECTION_SAND));
             } else {
                 float strength = distance > radius * getTransitionMultiplier()
@@ -401,7 +420,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
      */
     List<CrossSectionView.Column> roadColumns() {
         float radius = averageRadius();
-        int road = sectionWaterLevel();
+        int road = sectionRoadHeight();
         int half = (int) Math.ceil(radius * getTransitionMultiplier()) + 2;
         boolean flatten = terrainMode == TerrainMode.FLATTEN;
         boolean painted = roadPaintRow == null || roadPaintRow.get().enabled();
@@ -539,7 +558,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         RADIUS(tr("pathTool.editor.radius"), tr("pathTool.editor.radius.long")), CURVE(tr("pathTool.editor.curve"),
                 tr("pathTool.editor.curve.long")), HEIGHT(tr("pathTool.editor.height"),
                         tr("pathTool.editor.height.long")), TRANSFORM(tr("pathTool.editor.transform"),
-                                tr("pathTool.editor.transform.long"));
+                                tr("pathTool.editor.transform.long")), RIVERBED(tr("pathTool.riverbed.group"),
+                                        tr("pathTool.riverbed.group"));
 
         final String title;
         final String label;
@@ -741,8 +761,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         if (!cursorOverMap || overlayView == null)
             return false;
         if (operationPanel == null && !selectedNodes.isEmpty()
-                && !(editMode == EditMode.TRANSFORM && selectedNodes.size() < 2) && gestureStart == null
-                && !e.isControlDown() && !e.isAltDown() && !e.isMetaDown()
+                && !(editMode == EditMode.TRANSFORM && selectedNodes.size() < 2) && editMode != EditMode.RIVERBED
+                && gestureStart == null && !e.isControlDown() && !e.isAltDown() && !e.isMetaDown()
                 && NumericInput.startsTyping(e.getKeyCode(), e.getKeyChar())) {
             startKeyboardTransform();
             handleNumericKey(e);
@@ -889,6 +909,9 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 transformEditor.typedRotation(transformPivotWorld(), edited ? numericInput.apply(0) : 0, edited);
                 movedPath = transformEditor.op() == null ? null : transformedPath(transformViewNow());
                 gestureHeader = header(tr("transform.rotate"), "0\u00b0");
+            }
+            case RIVERBED -> {
+                // typed into its view's own field
             }
         }
         overlay.repaint();
@@ -1159,12 +1182,12 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     private PathOperations.Result keepHeightAboveGround(List<Point4f> base, PathOperations.Result result) {
         var path = new ArrayList<Point4f>(result.path().size());
         for (int i = 0; i < result.path().size(); i++) {
-            var node = new Point4f(result.path().get(i));
+            var node = PathNode.copyOf(result.path().get(i));
             var original = base.get(i);
             if (node.x != original.x || node.y != original.y) {
                 Float oldGround = groundAt(original), newGround = groundAt(node);
                 if (newGround == null)
-                    node = new Point4f(original);
+                    node = PathNode.copyOf(original);
                 else
                     node.z = clampHeight(newGround + (oldGround == null ? 0 : original.z - oldGround));
             }
@@ -1389,6 +1412,15 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     ? tr("pathTool.header.none", editMode.title)
                     : tr("pathTool.header.nodes", editMode.title, selectedNodes.size());
         var path = getCurrentPath();
+        if (editMode == EditMode.RIVERBED) {
+            int index = firstSelectedNode(path.size());
+            if (index < 0)
+                return tr("pathTool.header.none", editMode.title);
+            var node = (movedPath != null ? movedPath : path).get(index);
+            float depth = PathNode.riverbedOf(node).depth().blocks(2 * node.w);
+            return editMode.title + ": \u2194 " + formatValue(Math.round(20 * node.w) / 10f) + "   \u2193 "
+                    + formatValue(Math.round(10 * depth) / 10f);
+        }
         var values = new ArrayList<Float>();
         for (int i : selectedNodes) {
             if (i >= path.size())
@@ -1756,7 +1788,8 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             }
             return hit != null ? hit : node >= 0 ? new Hit(HitKind.NODE, node, 0) : null;
         }
-        for (int i : showOverlays.isSelected() && operationPreview == null ? selectedNodes : Set.<Integer>of()) {
+        boolean handles = showOverlays.isSelected() && operationPreview == null && editMode != EditMode.RIVERBED;
+        for (int i : handles ? selectedNodes : Set.<Integer>of()) {
             if (i >= path.size())
                 continue;
             if (editMode == EditMode.RADIUS) {
@@ -1832,7 +1865,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     private ArrayList<Point4f> raisedPath(float delta) {
         var result = new ArrayList<Point4f>(gesturePath.size());
         for (int i = 0; i < gesturePath.size(); i++) {
-            var node = new Point4f(gesturePath.get(i));
+            var node = PathNode.copyOf(gesturePath.get(i));
             if (selectedNodes.contains(i))
                 node.z = clampHeight(node.z + delta);
             result.add(node);
@@ -1871,7 +1904,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     private ArrayList<Point4f> resizedPath(float factor) {
         var result = new ArrayList<Point4f>(gesturePath.size());
         for (int i = 0; i < gesturePath.size(); i++) {
-            var node = new Point4f(gesturePath.get(i));
+            var node = PathNode.copyOf(gesturePath.get(i));
             if (selectedNodes.contains(i))
                 node.w = PathEditHandles.scaledRadius(node.w, factor, i == radiusHandleNode);
             result.add(node);
@@ -1884,7 +1917,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         float value = Math.max(1f, Math.round(radius * 100) / 100f);
         var result = new ArrayList<Point4f>(gesturePath.size());
         for (int i = 0; i < gesturePath.size(); i++) {
-            var node = new Point4f(gesturePath.get(i));
+            var node = PathNode.copyOf(gesturePath.get(i));
             if (selectedNodes.contains(i))
                 node.w = value;
             result.add(node);
@@ -1900,7 +1933,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         float value = Math.round(relative * 100) / 100f;
         var result = new ArrayList<Point4f>(gesturePath.size());
         for (int i = 0; i < gesturePath.size(); i++) {
-            var node = new Point4f(gesturePath.get(i));
+            var node = PathNode.copyOf(gesturePath.get(i));
             Float ground = selectedNodes.contains(i) ? groundAt(node) : null;
             if (ground != null)
                 node.z = clampHeight(ground + value);
@@ -2108,7 +2141,47 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             case CURVE -> "spline";
             case HEIGHT -> "arrow-up-from-line";
             case TRANSFORM -> "scaling";
+            case RIVERBED -> "droplets";
         }, 16, org.ironsight.wpplugin.macromachine.Gui.OverlayStyle.TEXT);
+    }
+
+    /** The selected node with the lowest number, or -1. */
+    private int firstSelectedNode(int pathSize) {
+        return selectedNodes.stream().filter(index -> index < pathSize).min(Integer::compare).orElse(-1);
+    }
+
+    /**
+     * The path with what the riverbed view changed (of the first selected node) on
+     * all selected nodes. The width is their radius: it scales, like in the radius
+     * editor, and the river stays as deep.
+     */
+    private ArrayList<Point4f> riverbedPath(RiverbedEditor editor, float shownWidth) {
+        var path = getCurrentPath();
+        int first = firstSelectedNode(path.size());
+        if (first < 0)
+            return path;
+        var before = PathNode.riverbedOf(path.get(first));
+        var after = editor.riverbed();
+        float width = editor.riverWidth();
+        for (int i : selectedNodes) {
+            if (i >= path.size())
+                continue;
+            var node = (PathNode) path.get(i);
+            var shape = after.shape().equals(before.shape()) ? node.riverbed.shape() : after.shape();
+            var depth = node.riverbed.depth();
+            float blocks = depth.blocks(2 * node.w);
+            if (width != shownWidth) {
+                node.w = i == first ? width / 2 : PathEditHandles.scaledRadius(node.w, width / shownWidth, false);
+                if (!depth.absoluteDepth())
+                    depth = new RiverDepth(blocks / (2 * node.w), false);
+            } else if (after.depth().absoluteDepth() != before.depth().absoluteDepth()) {
+                if (depth.absoluteDepth() != after.depth().absoluteDepth())
+                    depth = RiverDepth.ofBlocks(blocks, after.depth().absoluteDepth(), 2 * node.w);
+            } else if (!after.depth().equals(before.depth()))
+                depth = after.depth();
+            node.riverbed = new Riverbed(shape, depth);
+        }
+        return path;
     }
 
     private void selectionChanged() {
@@ -2309,7 +2382,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     private ArrayList<Point4f> transformedPath(java.awt.geom.AffineTransform view) {
         var result = new ArrayList<Point4f>(gesturePath.size());
         for (int i = 0; i < gesturePath.size(); i++) {
-            var node = new Point4f(gesturePath.get(i));
+            var node = PathNode.copyOf(gesturePath.get(i));
             if (selectedNodes.contains(i)) {
                 var moved = toWorldExact(view.transform(toViewExact(new Point2D.Double(node.x, node.y)), null));
                 int x = (int) Math.round(moved.x), y = (int) Math.round(moved.y);
@@ -2360,7 +2433,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         int dy = (int) Math.round(world.y - gestureWorldStart.y);
         var result = new ArrayList<Point4f>();
         for (int i = 0; i < gesturePath.size(); i++) {
-            var node = new Point4f(gesturePath.get(i));
+            var node = PathNode.copyOf(gesturePath.get(i));
             if (selectedNodes.contains(i)) {
                 node.x += dx;
                 node.y += dy;
@@ -2425,9 +2498,17 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         private final DropdownButton segmentMenuButton = new DropdownButton(tr("pathTool.menu.segment"));
         private final DropdownButton pathMenuButton = new DropdownButton(tr("pathTool.menu.path"));
         private final JToggleButton addButton = new JToggleButton(tr("common.add"), addIcon());
+        /** The riverbed editor's view; in its place the others paint the strip. */
+        private final RiverbedSettings riverbedView = new RiverbedSettings();
+        /** What it shows, to update it only when that changes. */
+        private List<Object> riverbedViewKey;
+        private float riverbedViewWidth;
 
         PathOverlay() {
             super(MapToolOverlay.overlayIcon("/icons/waypoints.svg"));
+            riverbedView.setVisible(false);
+            riverbedView.onEdit(this::riverbedEdited);
+            add(riverbedView);
             modeButton.setName("PathTool.EditorMode");
             modeButton.setToolTipText(tr("pathTool.editor.tooltip"));
             modeButton.addActionListener(event -> {
@@ -2641,7 +2722,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         private List<Point4f> curveFor(List<Point4f> nodes) {
             float strength = displayedStrength();
             if (cachedNodes == null || !cachedNodes.equals(nodes) || Float.compare(cachedStrength, strength) != 0) {
-                cachedNodes = nodes.stream().map(Point4f::new).toList();
+                cachedNodes = nodes.stream().<Point4f>map(PathNode::copyOf).toList();
                 cachedStrength = strength;
                 cachedCurve = nodes.size() < 2 ? List.of() : getPathFromNodes(cachedNodes, strength).path;
                 cachedSegments = PathEditHandles.segmentIndices(cachedNodes, cachedCurve);
@@ -3014,7 +3095,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             var mouse = new MouseAdapter() {
                 @Override
                 public void mousePressed(MouseEvent event) {
-                    if (!unravelledBounds().contains(event.getPoint()))
+                    if (editMode == EditMode.RIVERBED || !unravelledBounds().contains(event.getPoint()))
                         return;
                     if (SwingUtilities.isLeftMouseButton(event)) {
                         zoomDragStart = event.getPoint();
@@ -3055,7 +3136,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
 
                 @Override
                 public void mouseWheelMoved(java.awt.event.MouseWheelEvent event) {
-                    if (unravelledBounds().contains(event.getPoint()))
+                    if (editMode != EditMode.RIVERBED && unravelledBounds().contains(event.getPoint()))
                         zoomStripAround(event.getPoint(), event.getWheelRotation());
                 }
             };
@@ -3083,42 +3164,6 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         /** Block a height belongs to, rounded like WorldPainter's int heights. */
         private static int blockOf(float height) {
             return Math.round(height);
-        }
-
-        /**
-         * Surface of a height profile block by block: flat across each block's column
-         * at the top of its block, with vertical steps between blocks.
-         */
-        private static Path2D blockSteps(int[] blocks, int from, int to, double[] columnLeft, double[] columnRight,
-                java.util.function.DoubleUnaryOperator yAt) {
-            var steps = new Path2D.Double();
-            for (int k = from; k <= to; k++) {
-                double y = yAt.applyAsDouble(blocks[k] + 1);
-                if (k == from)
-                    steps.moveTo(columnLeft[k], y);
-                else
-                    steps.lineTo(columnLeft[k], y);
-                steps.lineTo(columnRight[k], y);
-            }
-            return steps;
-        }
-
-        private static void closeRun(Path2D shape, double x, double floor) {
-            shape.lineTo(x, floor);
-            shape.closePath();
-        }
-
-        /** Closes a water run: back along the terrain surface under it. */
-        private static void closeWaterRun(Path2D shape, HeightProfile profile, int end, double[] columnLeft,
-                double[] columnRight, java.util.function.DoubleUnaryOperator yAt) {
-            int k = end;
-            while (k >= 0 && profile.water()[k] != null && profile.terrain()[k] != null) {
-                double groundY = yAt.applyAsDouble(profile.terrain()[k] + 1);
-                shape.lineTo(columnRight[k], groundY);
-                shape.lineTo(columnLeft[k], groundY);
-                k--;
-            }
-            shape.closePath();
         }
 
         /**
@@ -3170,28 +3215,6 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             return cachedProfile;
         }
 
-        /** Block height numbers along the left edge, spaced to stay readable. */
-        private static void paintHeightScale(Graphics2D g, Rectangle strip, double lowest, double range,
-                java.util.function.DoubleUnaryOperator yAt) {
-            double pixelsPerBlock = (yAt.applyAsDouble(lowest) - yAt.applyAsDouble(lowest + range)) / range;
-            int step = 1;
-            for (int candidate : new int[]{1, 2, 5, 10, 20, 50, 100})
-                if (candidate * pixelsPerBlock >= 16) {
-                    step = candidate;
-                    break;
-                } else
-                    step = candidate;
-            Font previous = g.getFont();
-            g.setFont(previous.deriveFont(Font.PLAIN, 11f));
-            g.setColor(new Color(255, 255, 255, 170));
-            for (int height = (int) Math.ceil(lowest / step) * step; height <= lowest + range; height += step) {
-                int y = (int) Math.round(yAt.applyAsDouble(height));
-                g.drawLine(strip.x + 2, y, strip.x + 6, y);
-                g.drawString(Integer.toString(height), strip.x + 2, y - 2);
-            }
-            g.setFont(previous);
-        }
-
         /**
          * Bounds of the unravelled path strip at the bottom of the viewport (exposed
          * for tests).
@@ -3215,7 +3238,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
             lastBottomReserve = reserve;
             SwingUtilities.invokeLater(() -> {
                 setBottomReserve(reserve);
-                resetZoomButton.setVisible(reserve > 0);
+                resetZoomButton.setVisible(reserve > 0 && editMode != EditMode.RIVERBED);
                 layoutResetZoomButton();
             });
         }
@@ -3271,7 +3294,60 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     displayedStrength(), operationPreview);
         }
 
+        /** Shown while dragging, saved (one undo) when the mouse lets go. */
+        private void riverbedEdited() {
+            var edited = riverbedPath(riverbedView.editor(), riverbedViewWidth);
+            if (riverbedView.editor().dragging())
+                movedPath = edited;
+            else {
+                movedPath = null;
+                if (!edited.equals(getCurrentPath()))
+                    completeEdit(edited);
+                updateRiverbedView();
+            }
+            repaint();
+        }
+
+        private boolean showsRiverbedView() {
+            return editMode == EditMode.RIVERBED && shows(showProfile) && !getCurrentPath().isEmpty();
+        }
+
+        /** The view's node: the first selected one, else (only to look at) node 1. */
+        private List<Object> currentRiverbedViewKey() {
+            if (!showsRiverbedView())
+                return List.of();
+            var path = getCurrentPath();
+            int selected = firstSelectedNode(path.size());
+            return List.of(path.get(Math.max(0, selected)), selected >= 0 && operationPanel == null,
+                    unravelledBounds());
+        }
+
+        private void updateRiverbedView() {
+            if (riverbedView.editor().dragging())
+                return;
+            var key = currentRiverbedViewKey();
+            riverbedViewKey = key;
+            riverbedView.setVisible(!key.isEmpty());
+            resetZoomButton.setVisible(key.isEmpty() && lastBottomReserve > 0);
+            if (key.isEmpty())
+                return;
+            var node = (PathNode) key.get(0);
+            riverbedView.setBounds((Rectangle) key.get(2));
+            riverbedView.validate();
+            riverbedView.show(node.riverbed, node.w, Math.round(node.z), (boolean) key.get(1));
+            riverbedViewWidth = riverbedView.editor().riverWidth();
+        }
+
         private void paintUnravelled(Graphics2D g, List<Point4f> path) {
+            if (editMode == EditMode.RIVERBED) {
+                stripImage = null; // its height is another one now
+                stripHeight = Math.max(stripMinimumHeight(), Math.min(stripMaximumHeight(), RIVERBED_VIEW_HEIGHT));
+                reserveStripSpace(showsRiverbedView() ? stripHeight + 12 : 0);
+            }
+            if (!currentRiverbedViewKey().equals(riverbedViewKey))
+                SwingUtilities.invokeLater(this::updateRiverbedView); // not while painting
+            if (editMode == EditMode.RIVERBED)
+                return;
             if (!(shows(showProfile) && path.size() >= 2)) {
                 reserveStripSpace(0);
                 return;
@@ -3363,7 +3439,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 case RADIUS -> tr("pathTool.strip.radius");
                 case HEIGHT -> tr("pathTool.strip.height");
                 case CURVE -> number(tr("pathTool.strip.curve"), displayedStrength());
-                case TRANSFORM -> tr("pathTool.menu.path");
+                case TRANSFORM, RIVERBED -> tr("pathTool.menu.path");
             }, strip.x + 10, strip.y + 15);
             g.setFont(previous);
             Shape oldClip = g.getClip();
@@ -3385,7 +3461,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 double lowest = (zoomCentre != null ? zoomCentre : autoCentre) - range / 2;
                 stripLowest = lowest;
                 stripRange = range;
-                java.util.function.DoubleUnaryOperator yAt = v -> bottom - (v - lowest) / range * (bottom - top);
+                var axis = new BlockProfile.HeightAxis(top, bottom, lowest, range);
                 // only the columns that are visible (zoomed in: a small part of the path)
                 int from = first, to = last;
                 while (from < last && xAt.applyAsDouble(along[from + 1]) < strip.x)
@@ -3398,70 +3474,9 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     columnLeft[k] = xAt.applyAsDouble(k > first ? (along[k - 1] + along[k]) / 2 : along[k]);
                     columnRight[k] = xAt.applyAsDouble(k < last ? (along[k] + along[k + 1]) / 2 : along[k]);
                 }
-                // terrain and water as one stepped outline each (not a shape per block)
-                double floor = strip.y + strip.height;
-                var terrainShape = new Path2D.Double();
-                var waterShape = new Path2D.Double();
-                boolean inTerrain = false, inWater = false;
-                for (int k = from; k <= to; k++) {
-                    Integer ground = profile.terrain()[k];
-                    if (ground == null) {
-                        if (inTerrain)
-                            closeRun(terrainShape, columnRight[k - 1], floor);
-                        if (inWater)
-                            closeWaterRun(waterShape, profile, k - 1, columnLeft, columnRight, yAt);
-                        inTerrain = inWater = false;
-                        continue;
-                    }
-                    double groundY = yAt.applyAsDouble(ground + 1);
-                    if (!inTerrain) {
-                        terrainShape.moveTo(columnLeft[k], floor);
-                        inTerrain = true;
-                    }
-                    terrainShape.lineTo(columnLeft[k], groundY);
-                    terrainShape.lineTo(columnRight[k], groundY);
-                    Integer level = profile.water()[k];
-                    if (level != null) {
-                        double surfaceY = yAt.applyAsDouble(level + 1);
-                        if (!inWater) {
-                            waterShape.moveTo(columnLeft[k], surfaceY);
-                            inWater = true;
-                        }
-                        waterShape.lineTo(columnLeft[k], surfaceY);
-                        waterShape.lineTo(columnRight[k], surfaceY);
-                    } else if (inWater) {
-                        closeWaterRun(waterShape, profile, k - 1, columnLeft, columnRight, yAt);
-                        inWater = false;
-                    }
-                }
-                if (inTerrain)
-                    closeRun(terrainShape, columnRight[to], floor);
-                if (inWater)
-                    closeWaterRun(waterShape, profile, to, columnLeft, columnRight, yAt);
-                g.setColor(PROFILE_TERRAIN);
-                g.fill(terrainShape);
-                g.setColor(PROFILE_WATER);
-                g.fill(waterShape);
-                // zoomed in far enough: block grid as lines (one per visible row and column
-                // edge), clipped to terrain and water, instead of an outline per block
-                if (perBlock >= BLOCK_GRID_MIN_PX) {
-                    Shape clipBefore = g.getClip();
-                    var solid = new java.awt.geom.Area(terrainShape);
-                    solid.add(new java.awt.geom.Area(waterShape));
-                    g.clip(solid);
-                    g.setStroke(new BasicStroke(1f));
-                    g.setColor(new Color(0, 0, 0, 70));
-                    for (int block = (int) Math.floor(lowest); block <= lowest + range + 1; block++) {
-                        int y = (int) Math.round(yAt.applyAsDouble(block));
-                        g.drawLine(strip.x, y, strip.x + strip.width, y);
-                    }
-                    for (int k = from; k <= to; k++) {
-                        int x = (int) Math.round(columnLeft[k]);
-                        g.drawLine(x, strip.y, x, (int) floor);
-                    }
-                    g.setClip(clipBefore);
-                }
-                paintHeightScale(g, strip, lowest, range, yAt);
+                var columns = new BlockProfile.Columns(from, to, columnLeft, columnRight);
+                BlockProfile.paintGround(g, strip, profile.terrain(), profile.water(), columns, axis);
+                BlockProfile.paintHeightScale(g, strip, axis);
                 // the path's height per segment, block by block: red where it rises from the
                 // previous node, green where it falls or stays level; selected segments get a
                 // cyan underlay
@@ -3469,7 +3484,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     int start = Math.max(nodeSample[i], from), stop = Math.min(nodeSample[i + 1], to);
                     if (stop <= start)
                         continue;
-                    var segment = blockSteps(profile.heights(), start, stop, columnLeft, columnRight, yAt);
+                    var segment = BlockProfile.steps(profile.heights(), start, stop, columns, axis);
                     if (PathEditHandles.segmentSelected(i, selection)) {
                         g.setStroke(new BasicStroke(6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                         g.setColor(SELECTED_NODE_FILL);
@@ -3481,7 +3496,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                     g.draw(segment);
                 }
                 for (int i = 0; i < n; i++)
-                    nodeY[i] = yAt.applyAsDouble(blockOf(path.get(i).z) + 1);
+                    nodeY[i] = axis.yAt(blockOf(path.get(i).z) + 1);
             } else {
                 double middle = (top + bottom) / 2.0;
                 if (editMode == EditMode.RADIUS) {
@@ -3655,10 +3670,12 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 if (i >= path.size())
                     continue;
                 Point2D.Double center = view.get(i);
-                if (editMode == EditMode.RADIUS) {
+                if (editMode == EditMode.RADIUS || editMode == EditMode.RIVERBED) {
                     double radius = radiusInView(path.get(i));
                     var circle = new Ellipse2D.Double(center.x - radius, center.y - radius, 2 * radius, 2 * radius);
                     strokeHandle(g, circle, 2f);
+                    if (editMode == EditMode.RIVERBED)
+                        continue; // its width has its handle in the view below
                     var handle = PathEditHandles.radiusHandle(center, radius);
                     if (handle.x - center.x > radius + 1)
                         strokeHandle(g, new Line2D.Double(center.x + radius, center.y, handle.x, handle.y), 1f);
@@ -3844,14 +3861,10 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
 
     /** Height of the unravelled path strip at the bottom of the viewport. */
     static final int UNRAVELLED_HEIGHT = 120;
+    /** The riverbed view's height, if that is within the strip's shares. */
+    static final int RIVERBED_VIEW_HEIGHT = 320;
     /** Share of the viewport's height the path profile strip takes: 20% to 50%. */
     static final double STRIP_MIN_SHARE = 0.2, STRIP_MAX_SHARE = 0.5;
-    static final Color PROFILE_TERRAIN = new Color(136, 110, 84, 235);
-    static final Color PROFILE_WATER = new Color(64, 128, 214, 235);
-    /**
-     * Block outlines in the height profile appear from this many pixels per block.
-     */
-    static final double BLOCK_GRID_MIN_PX = 6;
     /**
      * Height view: segment rising from its previous node (red) / falling or level
      * (green).
@@ -4771,8 +4784,16 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         var pathHandles = new ArrayList<Point4f>();
         var rawData = dimension.getAttribute(PATHHANDLES_KEY);
         assert rawData.size() % 4 == 0;
-        for (int i = 0; i < rawData.size(); i += 4) {
-            pathHandles.add(new Point4f(rawData.get(i), rawData.get(i + 1), rawData.get(i + 2), rawData.get(i + 3)));
+        var beds = dimension.getAttribute(RIVERBEDS_KEY);
+        // an older version of the plugin edits only the nodes: then the beds are not
+        // theirs any more
+        boolean saved = beds.size() / Riverbed.FLOATS == rawData.size() / 4;
+        for (int i = 0; i < rawData.size() / 4; i++) {
+            var data = rawData.subList(4 * i, 4 * i + 4);
+            pathHandles.add(new PathNode(data.get(0), data.get(1), data.get(2), data.get(3),
+                    saved
+                            ? Riverbed.fromFloats(beds.subList(Riverbed.FLOATS * i, Riverbed.FLOATS * (i + 1)))
+                            : Riverbed.DEFAULT));
         }
         return pathHandles;
     }
@@ -4825,6 +4846,12 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
                 flatData.add(point.w);
             }
             dimension.setAttribute(PATHHANDLES_KEY, flatData, true);
+            var beds = new ArrayList<Float>();
+            if (pathHandles.stream().anyMatch(point -> !PathNode.riverbedOf(point).equals(Riverbed.DEFAULT)))
+                for (var point : pathHandles)
+                    beds.addAll(PathNode.riverbedOf(point).toFloats());
+            if (!beds.equals(dimension.getAttribute(RIVERBEDS_KEY)))
+                dimension.setAttribute(RIVERBEDS_KEY, beds, true);
         }
     }
 
@@ -4880,7 +4907,7 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
     }
 
     private static ArrayList<Point4f> copyPath(List<Point4f> path) {
-        return new ArrayList<>(path.stream().map(Point4f::new).toList());
+        return new ArrayList<>(path.stream().map(PathNode::copyOf).toList());
     }
 
     private void schedulePreview() {
@@ -5012,7 +5039,11 @@ public class PathTool extends AbstractBrushOperation implements PaintOperation, 
         var pathHandles = getCurrentPath();
         float pathRadius = NEW_NODE_RADIUS; // never the brush radius
         int index = insertionIndex(selectedNodes, pathHandles.size());
-        pathHandles.add(index, new Point4f(centreX, centreY, dim.getHeightAt(centreX, centreY), pathRadius));
+        // the river goes on as it was: the bed of the node before
+        var riverbed = pathHandles.isEmpty()
+                ? Riverbed.DEFAULT
+                : PathNode.riverbedOf(pathHandles.get(Math.max(0, index - 1)));
+        pathHandles.add(index, new PathNode(centreX, centreY, dim.getHeightAt(centreX, centreY), pathRadius, riverbed));
         boolean inserting = !selectedNodes.isEmpty();
         completeEdit(pathHandles);
         if (inserting) {

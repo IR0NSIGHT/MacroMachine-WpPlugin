@@ -1269,15 +1269,15 @@ class PathToolSelectionTest
                     // radius view: strip drawn, no water
                     var radius = paintOverlay300(overlay);
                     assertNotEquals(0, radius.getRGB(strip.x + 4, strip.y + 4), "strip background");
-                    assertEquals(0, colourPixels(radius, strip, PathTool.PROFILE_WATER), "no water in the radius view");
+                    assertEquals(0, colourPixels(radius, strip, BlockProfile.WATER), "no water in the radius view");
                     // height view: terrain and the water above it, read from the dimension
                     tool.setEditMode(PathTool.EditMode.HEIGHT);
                     paintOverlay300(overlay);
                     strip = tool.stripBounds(); // the height view's strip is taller
                     overlay.clearInfoText(); // the editor's info message would cover the short strip
                     var height = paintOverlay300(overlay);
-                    assertTrue(colourPixels(height, strip, PathTool.PROFILE_WATER) > 20, "water drawn");
-                    assertTrue(colourPixels(height, strip, PathTool.PROFILE_TERRAIN) > 100, "terrain drawn");
+                    assertTrue(colourPixels(height, strip, BlockProfile.WATER) > 20, "water drawn");
+                    assertTrue(colourPixels(height, strip, BlockProfile.TERRAIN) > 100, "terrain drawn");
                     // toggled off with its overlay part
                     overlayPart(tool, "PathTool.ShowProfile").doClick();
                     assertEquals(0, paintOverlay300(overlay).getRGB(strip.x + 4, strip.y + 4));
@@ -2143,7 +2143,7 @@ class PathToolSelectionTest
                     assertTrue(section.isVisible());
                     var columns = section.getColumns();
                     var middle = columns.get(columns.size() / 2);
-                    int riverWater = tool.sectionWaterLevel();
+                    int riverWater = 70; // the nodes' height
                     assertTrue(middle.hasWater());
                     assertEquals(riverWater, middle.waterHeight());
                     assertEquals(PathTool.CROSS_SECTION_SAND, middle.surface());
@@ -2205,7 +2205,7 @@ class PathToolSelectionTest
                     // the road's cross section: level in its paint across a hillside
                     var roadColumns = tool.crossSectionView().getColumns();
                     var roadMiddle = roadColumns.get(roadColumns.size() / 2);
-                    assertEquals(tool.sectionWaterLevel(), roadMiddle.terrainHeight());
+                    assertEquals(tool.sectionRoadHeight(), roadMiddle.terrainHeight());
                     assertEquals(PathTool.CROSS_SECTION_ROAD, roadMiddle.surface());
                     assertEquals(roadMiddle.terrainHeight(),
                             roadColumns.get(roadColumns.size() / 2 - 1).terrainHeight(), "level road");
@@ -3177,6 +3177,8 @@ class PathToolSelectionTest
                     assertEquals(PathTool.EditMode.HEIGHT, tool.editMode());
                     click(view, 10, 10);
                     assertEquals(PathTool.EditMode.TRANSFORM, tool.editMode());
+                    click(view, 10, 10);
+                    assertEquals(PathTool.EditMode.RIVERBED, tool.editMode());
                     click(view, 10, 10);
                     assertEquals(PathTool.EditMode.RADIUS, tool.editMode());
                     click(view, 10, 10);
